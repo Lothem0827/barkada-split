@@ -34,11 +34,10 @@ function ShotStage({ ratio, children }: { ratio: ShotRatio; children: ReactNode 
   const padY = landscape ? 0.04 : 0.07
 
   useLayoutEffect(() => {
-    const host = hostRef.current
-    const card = cardRef.current
-    if (!host || !card) return
-
     function measure() {
+      const host = hostRef.current
+      const card = cardRef.current
+      if (!host || !card) return
       const pw = host.clientWidth
       const ph = host.clientHeight
       if (!pw || !ph) return
@@ -58,6 +57,9 @@ function ShotStage({ ratio, children }: { ratio: ShotRatio; children: ReactNode 
       )
     }
 
+    const host = hostRef.current
+    const card = cardRef.current
+    if (!host || !card) return
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(host)
