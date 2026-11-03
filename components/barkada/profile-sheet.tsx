@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
   CheckIcon,
+  ChevronDownIcon,
   MoonIcon,
   RefreshCwIcon,
   SmartphoneIcon,
@@ -24,7 +25,15 @@ import { sanitizeGcash } from "@/lib/gcash"
 import { linkGoogleCopyKey, t, type CopyKey } from "@/lib/i18n"
 import { sampleReminder } from "@/lib/reminders"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
-import { getAuthUser, isSupabaseConfigured, linkGoogle } from "@/lib/supabase"
+import {
+  getAuthUser,
+  isSupabaseConfigured,
+  linkGoogle,
+  signInWithGoogle,
+  signOutDevice,
+  stashRebindFromUid,
+  unlinkGoogleAccount,
+} from "@/lib/supabase"
 import {
   AVATARS,
   PERSONAS,
@@ -86,24 +95,21 @@ export function useGoogleAccount() {
 
 export function ProfilePill({ onClick }: { onClick: () => void }) {
   const { state, trip } = useBarkada()
-  const { linked } = useGoogleAccount()
   const fromTrip = trip ? memberName(trip, state.as) : ""
   const name = state.profile.name || fromTrip || t(state.lang, "openProfile")
-  const mark = state.profile.avatar || initial(name)
+  const mark = initial(name)
 
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={t(state.lang, "openProfile")}
-      className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 transition active:scale-95"
+      className="flex shrink-0 items-center gap-1 rounded-xl bg-card py-1 pr-2 pl-1 transition active:scale-95"
     >
-      <span className="shrink-0 text-base">{mark}</span>
-      <span className="max-w-[72px] truncate text-sm font-bold">{name}</span>
-      <span
-        className={`size-2 shrink-0 rounded-full ${linked ? "bg-emerald-500" : "bg-amber-400"}`}
-        aria-hidden
-      />
+      <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-extrabold text-brand-foreground">
+        {mark}
+      </span>
+      <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
     </button>
   )
 }
@@ -166,8 +172,18 @@ function TimeTravelBar({ className }: { className?: string }) {
 
 export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter()
-  const { state, saveProfile, setPersona, setRecoveryPin, setMockGoogleEmail, replayOnboarding } = useBarkada()
-  const { lang, profile, persona, lastSyncedAt, recoveryPinHash, showTestTools } = state
+  const {
+    state,
+    saveProfile,
+    setPersona,
+    setRecoveryPin,
+    setMockGoogleEmail,
+    setAuthUid,
+    rebindClaimedUids,
+    signOutLocal,
+    replayOnboarding,
+  } = useBarkada()
+  const { lang, profile, persona, lastSyncedAt, recoveryPinHash, showTestTools, authUid } = state
   const { theme, setTheme } = useTheme()
   const { email, linked, refresh } = useGoogleAccount()
   const [mounted, setMounted] = useState(false)
@@ -176,6 +192,8 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   const [bankNote, setBankNote] = useState(profile.bankNote)
   const [avatar, setAvatar] = useState(profile.avatar)
   const [pin, setPin] = useState("")
+  const [accountActionsOpen, setAccountActionsOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -188,6 +206,7 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
     setBankNote(profile.bankNote)
     setAvatar(profile.avatar)
     setPin("")
+    setAccountActionsOpen(false)
   }, [open, profile])
 
   const currentTheme: ThemeChoice =
@@ -221,6 +240,83 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
       })
       refresh()
     })
+  }
+
+  async function keepLocalUnlink() {
+    if (!isSupabaseConfigured()) {
+      setMockGoogleEmail("")
+      setAccountActionsOpen(false)
+      refresh()
+      notify(t(lang, "unlinkGoogleDone"))
+      return { ok: true as const, fromUid: authUid, toUid: authUid }
+    }
+    const result = await unlinkGoogleAccount()
+    if (!result.ok) {
+      toast.add({
+        title: result.message || t(lang, "googleLinkFailed"),
+        timeout: 4200,
+        type: "error",
+      })
+      return { ok: false as const, fromUid: "", toUid: "" }
+    }
+    if (result.mode === "rotated" && result.previousUid && result.newUid) {
+      rebindClaimedUids(result.previousUid, result.newUid)
+    } else if (result.newUid) {
+      setAuthUid(result.newUid)
+    }
+    setMockGoogleEmail("")
+    refresh()
+    return { ok: true as const, fromUid: result.previousUid || authUid, toUid: result.newUid || authUid }
+  }
+
+  function unlinkAccount() {
+    if (busy) return
+    setBusy(true)
+    void keepLocalUnlink()
+      .then((result) => {
+        if (result.ok) {
+          setAccountActionsOpen(false)
+          notify(t(lang, "unlinkGoogleDone"))
+        }
+      })
+      .finally(() => setBusy(false))
+  }
+
+  function switchGoogle() {
+    if (busy) return
+    setBusy(true)
+    void keepLocalUnlink()
+      .then(async (result) => {
+        if (!result.ok) return
+        if (!isSupabaseConfigured()) {
+          notify(t(lang, "unlinkGoogleDone"))
+          return
+        }
+        const fromUid = result.toUid || authUid
+        stashRebindFromUid(fromUid)
+        const oauth = await signInWithGoogle({ selectAccount: true })
+        toast.add({
+          title: t(lang, linkGoogleCopyKey(oauth.reason)),
+          timeout: oauth.ok ? 1800 : 4200,
+          ...(oauth.ok ? {} : { type: "error" as const }),
+        })
+      })
+      .finally(() => setBusy(false))
+  }
+
+  function confirmSignOut() {
+    if (busy) return
+    setBusy(true)
+    void (async () => {
+      const local = signOutLocal()
+      if (isSupabaseConfigured()) {
+        const session = await signOutDevice()
+        if (session.ok && session.newUid) setAuthUid(session.newUid)
+      }
+      notify(local.message || t(lang, "signOutDone"))
+      onOpenChange(false)
+      router.replace("/onboarding")
+    })().finally(() => setBusy(false))
   }
 
   function savePin() {
@@ -341,7 +437,57 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
                 <Button className="min-h-[48px] w-full" variant="outline" onClick={linkAccount}>
                   {t(lang, "linkGoogleBackup")}
                 </Button>
-              ) : null}
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-[38px] w-full justify-center text-xs font-semibold"
+                    disabled={busy}
+                    onClick={() => setAccountActionsOpen((open) => !open)}
+                  >
+                    {t(lang, accountActionsOpen ? "disconnectSwitchHide" : "disconnectSwitch")}
+                  </Button>
+                  {accountActionsOpen ? (
+                    <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-background/60 p-3">
+                      <div className="flex flex-col gap-1.5">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="btn-soft min-h-[44px] w-full"
+                          disabled={busy}
+                          onClick={unlinkAccount}
+                        >
+                          {t(lang, "unlinkGoogleKeep")}
+                        </Button>
+                        <p className="text-xs text-muted-foreground">
+                          {t(lang, "unlinkGoogleHint").replace("{email}", email || "Google")}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px] w-full"
+                        disabled={busy}
+                        onClick={switchGoogle}
+                      >
+                        {t(lang, "switchGoogleAccount")}
+                      </Button>
+                      <div className="flex flex-col gap-1.5">
+                        <ArmButton
+                          className="min-h-[44px] w-full border border-destructive/30 text-destructive"
+                          variant="outline"
+                          label={t(lang, "signOutDevice")}
+                          armedLabel={t(lang, "signOutSure")}
+                          cancelLabel={t(lang, "cancel")}
+                          onConfirm={confirmSignOut}
+                        />
+                        <p className="text-xs text-muted-foreground">{t(lang, "signOutDeviceHint")}</p>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
               <Field>
                 <FieldLabel htmlFor="profile-pin">{t(lang, "recoveryPin")}</FieldLabel>
                 <div className="flex gap-2">

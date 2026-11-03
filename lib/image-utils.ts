@@ -61,11 +61,15 @@ export function memoryPhotosOf(trip: Trip): MemoryPhoto[] {
   return out
 }
 
-export function tripCoverUrl(trip: Trip) {
-  if (trip.coverPhotoUrl) return trip.coverPhotoUrl
+export function getTripCoverPhoto(trip: Trip): string | null {
+  if (typeof trip.coverPhotoUrl === "string" && trip.coverPhotoUrl) return trip.coverPhotoUrl
   return (
     trip.expenses.find(
       (expense) => expense.status === "approved" && expense.photoUrl && expense.photoType !== "receipt"
-    )?.photoUrl || ""
+    )?.photoUrl || null
   )
+}
+
+export function tripCoverUrl(trip: Trip) {
+  return getTripCoverPhoto(trip) ?? ""
 }

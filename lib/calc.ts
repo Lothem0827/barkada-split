@@ -27,6 +27,18 @@ export function peso(cents: number) {
   return (neg ? "−" : "") + "₱" + whole + "." + String(value % 100).padStart(2, "0")
 }
 
+/** Split peso for display: whole bold, cents muted (Figma amount pattern). */
+export function pesoParts(cents: number) {
+  const value = Math.round(cents || 0)
+  const neg = value < 0
+  const abs = Math.abs(value)
+  return {
+    sign: neg ? "−" : "",
+    whole: "₱" + Math.floor(abs / 100).toLocaleString("en-PH"),
+    cents: "." + String(abs % 100).padStart(2, "0"),
+  }
+}
+
 export function plain(cents: number) {
   const value = Math.abs(Math.round(cents || 0))
   const leftover = value % 100

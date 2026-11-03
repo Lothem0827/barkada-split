@@ -6,7 +6,7 @@ import { GhostIcon, GiftIcon, LandmarkIcon, SmileIcon, ZapIcon } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { dayStr, fmtDate, fmtDays, peso, wrappedStats } from "@/lib/calc"
 import { cycleWrappedRoast, getWrappedVerdict, wrappedRoastSeed } from "@/lib/companion-ai"
-import { memoryPhotosOf, type MemoryPhoto } from "@/lib/image-utils"
+import { getTripCoverPhoto, memoryPhotosOf, type MemoryPhoto } from "@/lib/image-utils"
 import { t } from "@/lib/i18n"
 import { activeMembers, memberName, type Lang, type Trip } from "@/lib/types"
 
@@ -91,9 +91,14 @@ export function WrappedCard({
     : t(lang, "noLakad")
   const nameOf = (id: string) => memberName(trip, id)
   const verdict = getWrappedVerdict(trip, now, seed)
+  const pinnedWrapped = (trip.wrappedPhotos || []).filter(Boolean)
   const shots = memoryPhotosOf(trip).slice(0, 4)
-  const hero = shots[0]
-  const rest = shots.slice(1)
+  const coverUrl = getTripCoverPhoto(trip)
+  const hero: MemoryPhoto | undefined =
+    !pinnedWrapped.length && coverUrl
+      ? shots.find((shot) => shot.url === coverUrl) || { url: coverUrl }
+      : shots[0]
+  const rest = shots.filter((shot) => shot.url !== hero?.url).slice(0, 3)
 
   return (
     <article className="receipt relative shrink-0 overflow-hidden bg-paper px-4 pt-6 pb-5 font-mono text-paper-ink shadow-sm">

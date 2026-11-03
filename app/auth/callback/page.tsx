@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { useBarkadaStore } from "@/lib/store"
-import { fetchMyRemoteLakads, getSupabase, oauthErrorFromUrl } from "@/lib/supabase"
+import { fetchMyRemoteLakads, getSupabase, oauthErrorFromUrl, takeRebindFromUid } from "@/lib/supabase"
 
 export default function AuthCallbackPage() {
   const router = useRouter()
@@ -44,7 +44,12 @@ export default function AuthCallbackPage() {
     void supabase.auth.getSession().then(async ({ data }) => {
       const uid = data.session?.user.id || ""
       const store = useBarkadaStore.getState()
-      if (uid) store.setAuthUid(uid)
+      const fromUid = takeRebindFromUid()
+      if (uid && fromUid && fromUid !== uid) {
+        store.rebindClaimedUids(fromUid, uid)
+      } else if (uid) {
+        store.setAuthUid(uid)
+      }
       const trips = await fetchMyRemoteLakads()
       if (trips.length) useBarkadaStore.getState().restoreFromCloud(trips)
       const { profile, onboarded } = useBarkadaStore.getState().state

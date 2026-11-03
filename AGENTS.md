@@ -44,6 +44,11 @@ All money is integer centavos. Format only at display with `peso()`.
 Treasurer taps Invite Barkada → `navigator.share` of `/join/<joinCode>` (clipboard fallback).
 Join page fetches preview by `join_code`, shows seat grid, GCash + optional PIN, then binds `claimedByUid` and redirects to `/lakad/[id]`.
 
+## Figma → code
+
+Follow [docs/FIGMA-TO-CODE.md](docs/FIGMA-TO-CODE.md). Project skill: `.cursor/skills/tally-figma-to-code`.
+Map every Figma spacing/type/radius/color to Tailwind classes; never hardcode; extend `app/globals.css` `@theme` if missing.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -50,7 +50,7 @@ import {
   wrappedShareText,
 } from "../lib/activity.ts"
 import { flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
-import { memoryPhotosOf } from "../lib/image-utils.ts"
+import { getTripCoverPhoto, memoryPhotosOf } from "../lib/image-utils.ts"
 import { exportTrip, importTrip, sanitizeTrip } from "../lib/snapshot.ts"
 import {
   ACTIVITY_LOG_CAP,
@@ -1533,6 +1533,12 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(clean.coverPhotoUrl, "https://example.com/c.jpg")
   assert.equal(clean.expenses[0]?.photoUrl, "data:image/jpeg;base64,abc")
   assert.equal(memoryPhotosOf(clean).length, 3)
+  assert.equal(getTripCoverPhoto(clean), "https://example.com/c.jpg")
+  assert.equal(
+    getTripCoverPhoto({ ...clean, coverPhotoUrl: undefined }),
+    "data:image/jpeg;base64,abc"
+  )
+  assert.equal(getTripCoverPhoto({ ...empty, expenses: [] }), null)
   const back = importTrip(exportTrip(clean))
   assert.equal(back.coverPhotoUrl, "https://example.com/c.jpg")
   assert.equal(back.expenses[0]?.photoUrl, undefined)

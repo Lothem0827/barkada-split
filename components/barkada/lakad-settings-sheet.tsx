@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   CrownIcon,
+  ImageIcon,
   SettingsIcon,
   SirenIcon,
   TriangleAlertIcon,
@@ -19,6 +20,7 @@ import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "@/components/ui/toast"
 import { canMemberLeaveTrip, getTripDeleteStatus, peso } from "@/lib/calc"
+import { compressImage, getTripCoverPhoto } from "@/lib/image-utils"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { activeMembers, emergencyLogOf, type EmergencyAction, type Lang, type RoundTo } from "@/lib/types"
@@ -31,11 +33,13 @@ export function LakadSettingsSheet({
   onOpenChange: (open: boolean) => void
 }) {
   const router = useRouter()
+  const coverInputRef = useRef<HTMLInputElement>(null)
   const {
     state,
     trip,
     treasurer,
     renameTrip,
+    setTripPhotos,
     setOpen,
     setRoundTo,
     setTab,
@@ -53,6 +57,7 @@ export function LakadSettingsSheet({
   const [takeoverError, setTakeoverError] = useState("")
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [confirmingLeave, setConfirmingLeave] = useState(false)
+  const [coverBusy, setCoverBusy] = useState(false)
 
   useEffect(() => {
     if (!open) {
@@ -79,6 +84,19 @@ export function LakadSettingsSheet({
     takeoverCandidates.some((member) => member.id === takeoverId) ? takeoverId : takeoverCandidates[0]?.id || ""
   const deleteStatus = getTripDeleteStatus(live)
   const leaveStatus = canMemberLeaveTrip(live, as)
+  const coverUrl = getTripCoverPhoto(live)
+  const memoryThumbs = live.expenses
+    .filter(
+      (expense) =>
+        expense.status === "approved" && !!expense.photoUrl && expense.photoType !== "receipt"
+    )
+    .map((expense) => expense.photoUrl as string)
+  const uniqueMemories = [...new Set(memoryThumbs)]
+  const coverStatus = live.coverPhotoUrl
+    ? t(lang, "tripCoverCustom")
+    : coverUrl
+      ? t(lang, "tripCoverAuto")
+      : t(lang, "tripCoverNone")
 
   function notify(message: string) {
     toast.add({ title: message, timeout: 1800 })
@@ -93,6 +111,30 @@ export function LakadSettingsSheet({
       return
     }
     notify(result.message)
+  }
+
+  async function pickCover(file: File | undefined) {
+    if (!file) return
+    setCoverBusy(true)
+    try {
+      const url = await compressImage(file, 960, 0.75)
+      const result = setTripPhotos({ coverPhotoUrl: url })
+      notify(result.ok ? t(lang, "tripCoverUpdated") : result.message)
+    } catch {
+      notify(t(lang, "photoFailed"))
+    } finally {
+      setCoverBusy(false)
+    }
+  }
+
+  function pinCover(url: string) {
+    const result = setTripPhotos({ coverPhotoUrl: url })
+    notify(result.ok ? t(lang, "tripCoverUpdated") : result.message)
+  }
+
+  function resetCover() {
+    const result = setTripPhotos({ coverPhotoUrl: null })
+    notify(result.ok ? t(lang, "tripCoverReverted") : result.message)
   }
 
   return (
@@ -146,6 +188,79 @@ export function LakadSettingsSheet({
               >
                 {t(lang, "goToRoster")}
               </button>
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">{t(lang, "tripCover")}</p>
+            <div className="rounded-2xl bg-muted px-4 py-3">
+              <div className="flex items-start gap-3">
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt=""
+                    className="size-16 shrink-0 rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-background text-muted-foreground">
+                    <ImageIcon className="size-5" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm leading-snug">{coverStatus}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="btn-soft min-h-[40px] text-xs"
+                      disabled={coverBusy}
+                      onClick={() => coverInputRef.current?.click()}
+                    >
+                      <ImageIcon data-icon="inline-start" />
+                      {t(lang, "tripCoverUpload")}
+                    </Button>
+                    {live.coverPhotoUrl ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-[40px] text-xs text-destructive"
+                        onClick={resetCover}
+                      >
+                        {t(lang, "tripCoverReset")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              {uniqueMemories.length >= 2 ? (
+                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                  {uniqueMemories.map((url) => (
+                    <button
+                      key={url}
+                      type="button"
+                      className={`size-11 shrink-0 overflow-hidden rounded-lg border ${
+                        live.coverPhotoUrl === url ? "border-primary ring-2 ring-primary/30" : "border-border"
+                      }`}
+                      onClick={() => pinCover(url)}
+                      aria-label={t(lang, "tripCoverSet")}
+                    >
+                      <img src={url} alt="" className="size-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) => {
+                  void pickCover(event.target.files?.[0])
+                  event.target.value = ""
+                }}
+              />
             </div>
           </section>
 

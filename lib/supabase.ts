@@ -139,6 +139,62 @@ export async function signInWithGoogle(options?: { selectAccount?: boolean }) {
   return { ok: true as const, reason: "opening" as const, message: "Opening Google…" }
 }
 
+/** Stashed before Switch OAuth so auth/callback can remap claimedByUid after uid change. */
+export const REBIND_FROM_UID_KEY = "barkada-rebind-from-uid"
+
+export function stashRebindFromUid(uid: string) {
+  if (typeof sessionStorage === "undefined" || !uid) return
+  sessionStorage.setItem(REBIND_FROM_UID_KEY, uid)
+}
+
+export function takeRebindFromUid() {
+  if (typeof sessionStorage === "undefined") return ""
+  const uid = sessionStorage.getItem(REBIND_FROM_UID_KEY) || ""
+  sessionStorage.removeItem(REBIND_FROM_UID_KEY)
+  return uid
+}
+
+export async function unlinkGoogleAccount() {
+  const supabase = getSupabase()
+  if (!supabase) return { ok: false as const, reason: "offline" as const, mode: "none" as const, previousUid: "", newUid: "" }
+
+  const { data: userData } = await supabase.auth.getUser()
+  const previousUid = userData.user?.id || ""
+  const identities = userData.user?.identities || []
+  const googleIdentity = identities.find((identity) => identity.provider === "google")
+
+  if (googleIdentity && identities.length > 1) {
+    const { error } = await supabase.auth.unlinkIdentity(googleIdentity)
+    if (error) return { ok: false as const, reason: "error" as const, mode: "none" as const, previousUid, newUid: "", message: error.message }
+    return { ok: true as const, reason: "" as const, mode: "unlinked" as const, previousUid, newUid: previousUid }
+  }
+
+  await supabase.auth.signOut()
+  const { data, error } = await supabase.auth.signInAnonymously()
+  if (error || !data.user) {
+    return {
+      ok: false as const,
+      reason: "error" as const,
+      mode: "none" as const,
+      previousUid,
+      newUid: "",
+      message: error?.message || "no anonymous user",
+    }
+  }
+  return { ok: true as const, reason: "" as const, mode: "rotated" as const, previousUid, newUid: data.user.id }
+}
+
+export async function signOutDevice() {
+  const supabase = getSupabase()
+  if (!supabase) return { ok: false as const, reason: "offline" as const, newUid: "" }
+  await supabase.auth.signOut()
+  const { data, error } = await supabase.auth.signInAnonymously()
+  if (error || !data.user) {
+    return { ok: false as const, reason: "error" as const, newUid: "", message: error?.message || "no anonymous user" }
+  }
+  return { ok: true as const, reason: "" as const, newUid: data.user.id }
+}
+
 export async function fetchMyRemoteLakads(): Promise<Trip[]> {
   const supabase = getSupabase()
   if (!supabase) return []

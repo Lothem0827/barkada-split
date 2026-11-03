@@ -20,7 +20,6 @@ import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
 import { ProfilePill, ProfileSheet } from "@/components/barkada/profile-sheet"
 import {
   CopySheet,
-  EstimatorSheet,
   JoinSheet,
   TripSheet,
 } from "@/components/barkada/sheets"
@@ -100,7 +99,6 @@ function AppFrame() {
   const [inviteSkip, setInviteSkip] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
-  const [estimatorOpen, setEstimatorOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyValue, setCopyValue] = useState("")
   const [wrappedTripId, setWrappedTripId] = useState<string | null>(null)
@@ -194,28 +192,28 @@ function AppFrame() {
   }
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-background">
+    <div
+      className={`min-h-dvh overflow-x-hidden ${
+        tab === "home" || !trip ? "bg-surface" : "bg-background"
+      }`}
+    >
       <Tabs
         value={tab}
         onValueChange={(value) => store.setTab(value as Tab)}
-        className={`min-h-dvh w-full gap-0 bg-background ${tab === "home" || !trip ? "" : "pb-20"}`}
+        className={`min-h-dvh w-full gap-0 ${
+          tab === "home" || !trip ? "bg-surface" : "bg-background"
+        } ${tab === "home" || !trip ? "" : "pb-20"}`}
       >
         {tab === "home" || !trip ? (
-          <header className="flex items-start justify-between gap-3 border-b px-4 pt-[max(12px,env(safe-area-inset-top))] pb-4">
-            <div className="min-w-0">
-              <h1 className="font-heading text-2xl font-extrabold tracking-tight wrap-break-word">
-                {t(lang, "homeHello").replace(
-                  "{name}",
-                  state.profile.name.trim() ||
-                    state.lakads.flatMap((item) => item.members).find((member) => member.id === as)?.name ||
-                    t(lang, "homeFriend")
-                )}
-              </h1>
-              <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-                <HouseIcon className="size-3" />
-                {t(lang, "home")}
-              </p>
-            </div>
+          <header className="flex items-center justify-between gap-3 px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
+            <h1 className="min-w-0 font-heading text-welcome font-bold tracking-tight text-foreground wrap-break-word">
+              {t(lang, "homeHello").replace(
+                "{name}",
+                state.profile.name.trim() ||
+                  state.lakads.flatMap((item) => item.members).find((member) => member.id === as)?.name ||
+                  t(lang, "homeFriend")
+              )}
+            </h1>
             <ProfilePill onClick={() => setProfileOpen(true)} />
           </header>
         ) : (
@@ -282,16 +280,18 @@ function AppFrame() {
         ) : null}
 
         <main
-          className={`flex flex-col gap-4 px-4 py-4 ${
-            tab === "home" || !trip ? "pb-40" : trip ? "pb-28" : ""
+          className={`flex flex-col px-4 ${
+            tab === "home" || !trip
+              ? "gap-0 py-5 pb-40"
+              : trip
+                ? "gap-4 py-4 pb-28"
+                : "gap-4 py-4"
           }`}
         >
           <TabsContent value="home">
             <HomeView
               onNewTrip={() => setTripOpen(true)}
               onJoin={() => setJoinOpen(true)}
-              onEstimator={() => setEstimatorOpen(true)}
-              onOpenWrapped={viewWrapped}
             />
           </TabsContent>
           <TabsContent value="gastos">
@@ -405,9 +405,6 @@ function AppFrame() {
             }
           }}
         />
-      ) : null}
-      {estimatorOpen ? (
-        <EstimatorSheet key="est" open onOpenChange={setEstimatorOpen} onCopy={copy} />
       ) : null}
       {copyOpen ? <CopySheet key="copy" open text={copyValue} onOpenChange={setCopyOpen} /> : null}
       <LakadWrappedModal

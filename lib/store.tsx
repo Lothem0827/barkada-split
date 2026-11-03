@@ -290,6 +290,8 @@ type BarkadaStore = {
   finishOnboarding: () => ActionResult
   setRecoveryPin: (pin: string) => Promise<ActionResult>
   setMockGoogleEmail: (email: string) => void
+  rebindClaimedUids: (fromUid: string, toUid: string) => ActionResult
+  signOutLocal: () => ActionResult
   claimSeat: (
     trip: Trip,
     memberId: string | "new",
@@ -559,6 +561,38 @@ export const useBarkadaStore = create<BarkadaStore>()(
           set((store) => ({
             state: { ...store.state, mockGoogleEmail: email.trim().slice(0, 80) },
           })),
+        rebindClaimedUids: (fromUid, toUid) => {
+          const { state } = get()
+          if (!fromUid || !toUid || fromUid === toUid) {
+            if (toUid && state.authUid !== toUid) set({ state: { ...state, authUid: toUid } })
+            return { ok: true, message: "" }
+          }
+          let next = { ...state, authUid: toUid }
+          const dirty: string[] = []
+          next = {
+            ...next,
+            lakads: next.lakads.map((trip) => {
+              let changed = false
+              const members = trip.members.map((member) => {
+                if (member.claimedByUid !== fromUid) return member
+                changed = true
+                return { ...member, claimedByUid: toUid }
+              })
+              if (!changed) return trip
+              dirty.push(trip.id)
+              return { ...trip, members }
+            }),
+          }
+          for (const id of dirty) next = markDirty(next, id)
+          set({ state: next })
+          if (dirty.length) queueCloudFlush()
+          return { ok: true, message: "" }
+        },
+        signOutLocal: () => {
+          const lang = langOf()
+          set({ state: emptyState(lang) })
+          return { ok: true, message: t(lang, "signOutDone") }
+        },
         claimSeat: async (trip, memberId, draft) => {
           const { state } = get()
           const lang = state.lang

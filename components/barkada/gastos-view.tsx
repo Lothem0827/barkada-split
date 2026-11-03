@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   CheckIcon,
   ClockIcon,
   EllipsisVerticalIcon,
+  ImageIcon,
   PencilIcon,
   ReceiptIcon,
   Share2Icon,
@@ -28,7 +29,9 @@ import {
 } from "@/components/ui/card"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { toast } from "@/components/ui/toast"
 import { balances, fmtDate, namesList, peso, sharesOf, totalOf, wrappedStats } from "@/lib/calc"
+import { compressImage, getTripCoverPhoto } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -380,12 +383,14 @@ export function GastosView({
   onOpenWrapped: () => void
   hiddenExpenseId?: string | null
 }) {
-  const { state, trip, now } = useBarkada()
+  const coverInputRef = useRef<HTMLInputElement>(null)
+  const { state, trip, now, setTripPhotos } = useBarkada()
   if (!trip) return null
   const { lang, as } = state
   const treasurer = isTreasurer(state, trip)
   const stats = wrappedStats(trip, now)
   const net = balances(trip)[as] || 0
+  const heroPhoto = getTripCoverPhoto(trip)
   const line =
     net < 0
       ? `${t(lang, "youOwe")}: ${peso(-net)}`
@@ -409,16 +414,42 @@ export function GastosView({
   const waiting = activeMembers(trip).filter((member) => !member.claimedByUid)
   const showInvite = waiting.length > 0 && !isSeedTripId(trip.id)
 
+  async function pickCover(file: File | undefined) {
+    if (!file) return
+    try {
+      const url = await compressImage(file, 960, 0.75)
+      const result = setTripPhotos({ coverPhotoUrl: url })
+      toast.add({
+        title: result.ok ? t(lang, "tripCoverUpdated") : result.message,
+        timeout: 1800,
+      })
+    } catch {
+      toast.add({ title: t(lang, "photoFailed"), timeout: 1800 })
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardDescription>{t(lang, "totalGastos")}</CardDescription>
-          <CardTitle className="font-mono text-3xl font-extrabold tabular-nums">{peso(stats.total)}</CardTitle>
+      <Card className={heroPhoto ? "relative overflow-hidden border-0 pb-12 text-white shadow-md" : "relative pb-12"}>
+        {heroPhoto ? (
+          <>
+            <img src={heroPhoto} alt="" className="absolute inset-0 size-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/25" />
+          </>
+        ) : null}
+        <CardHeader className="relative z-10">
+          <CardDescription className={heroPhoto ? "text-white/80" : undefined}>
+            {t(lang, "totalGastos")}
+          </CardDescription>
+          <CardTitle
+            className={`font-mono text-3xl font-extrabold tabular-nums ${heroPhoto ? "text-white" : ""}`}
+          >
+            {peso(stats.total)}
+          </CardTitle>
           <CardAction className="self-center">
             <WrappedCta trip={trip} variant="hero" lang={lang} onOpen={onOpenWrapped} />
           </CardAction>
-          <CardDescription>
+          <CardDescription className={heroPhoto ? "text-white/85" : undefined}>
             {memberName(trip, as)},{" "}
             {net === 0 ? (
               <span className="inline-flex items-center gap-1">
@@ -430,9 +461,31 @@ export function GastosView({
             )}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="relative z-10">
           <TaliStrip trip={trip} viewerId={as} activeTab="gastos" now={now} lang={lang} />
         </CardContent>
+        <button
+          type="button"
+          className={`absolute right-3 bottom-3 z-20 flex min-h-[34px] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur-md ${
+            heroPhoto
+              ? "bg-black/30 text-white hover:bg-black/45"
+              : "bg-foreground/10 text-foreground hover:bg-foreground/15"
+          }`}
+          onClick={() => coverInputRef.current?.click()}
+        >
+          <ImageIcon className="size-3.5" />
+          {trip.coverPhotoUrl ? t(lang, "tripCoverSet") : t(lang, "tripCoverUnset")}
+        </button>
+        <input
+          ref={coverInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(event) => {
+            void pickCover(event.target.files?.[0])
+            event.target.value = ""
+          }}
+        />
       </Card>
 
       {showInvite ? (
