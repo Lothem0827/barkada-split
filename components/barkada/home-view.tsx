@@ -145,7 +145,7 @@ export function HomeView({
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20">
-        <div className="pointer-events-auto flex gap-2 bg-transparent px-4 pb-[max(8px,env(safe-area-inset-bottom))] pt-0">
+        <div className="pointer-events-auto flex gap-2 bg-transparent px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-0">
           <Button size="dock" variant="inverse" onClick={onJoin}>
             <QrCodeIcon data-icon="inline-start" />
             {t(lang, "homeJoin")}

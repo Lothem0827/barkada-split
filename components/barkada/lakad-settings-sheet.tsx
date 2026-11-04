@@ -1,29 +1,44 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  CrownIcon,
-  ImageIcon,
-  SettingsIcon,
-  SirenIcon,
-  TriangleAlertIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  RotateCcwIcon,
+  SaveIcon,
+  Trash2Icon,
   XIcon,
 } from "lucide-react"
 
-import { ArmButton } from "@/components/barkada/arm-button"
+import { PreferenceField } from "@/components/barkada/preference-field"
+import { PreferenceSection } from "@/components/barkada/preference-section"
+import { PreferenceSwitchRow } from "@/components/barkada/preference-switch-row"
+import { SecurityHistoryEvent } from "@/components/barkada/security-history-event"
+import { SettingsOptionChip } from "@/components/barkada/settings-option-chip"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Separator } from "@/components/ui/separator"
 import { toast } from "@/components/ui/toast"
-import { canMemberLeaveTrip, getTripDeleteStatus, peso } from "@/lib/calc"
-import { compressImage, getTripCoverPhoto } from "@/lib/image-utils"
+import { getTripDeleteStatus, peso } from "@/lib/calc"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { activeMembers, emergencyLogOf, type EmergencyAction, type Lang, type RoundTo } from "@/lib/types"
+import {
+  activeMembers,
+  emergencyLogOf,
+  initial,
+  type EmergencyAction,
+  type Lang,
+  type RoundTo,
+} from "@/lib/types"
+import { cn } from "cn"
+
+const fieldInputClass =
+  "h-auto min-h-0 rounded-none border-0 bg-transparent p-0 text-base font-bold text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0"
+
+const ROUND_OPTIONS: RoundTo[] = [0, 100, 500]
 
 export function LakadSettingsSheet({
   open,
@@ -33,514 +48,367 @@ export function LakadSettingsSheet({
   onOpenChange: (open: boolean) => void
 }) {
   const router = useRouter()
-  const coverInputRef = useRef<HTMLInputElement>(null)
   const {
     state,
     trip,
     treasurer,
     renameTrip,
-    setTripPhotos,
     setOpen,
     setRoundTo,
     setTab,
     handoff,
-    emergencyTakeover,
     deleteTrip,
-    hideTripFromHome,
   } = useBarkada()
-  const { lang, as } = state
-  const [lakadName, setLakadName] = useState("")
-  const [pendingHandoffId, setPendingHandoffId] = useState("")
-  const [takeoverOpen, setTakeoverOpen] = useState(false)
-  const [takeoverId, setTakeoverId] = useState("")
-  const [takeoverReason, setTakeoverReason] = useState("")
-  const [takeoverError, setTakeoverError] = useState("")
+  const { lang } = state
+  const [draftName, setDraftName] = useState("")
+  const [draftOpen, setDraftOpen] = useState(false)
+  const [draftRoundTo, setDraftRoundTo] = useState<RoundTo>(0)
+  const [draftHandoffId, setDraftHandoffId] = useState("")
+  const [roundOpen, setRoundOpen] = useState(false)
+  const [handoffOpen, setHandoffOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [confirmingLeave, setConfirmingLeave] = useState(false)
-  const [coverBusy, setCoverBusy] = useState(false)
 
   useEffect(() => {
     if (!open) {
-      setPendingHandoffId("")
-      setTakeoverOpen(false)
-      setTakeoverReason("")
-      setTakeoverError("")
+      setRoundOpen(false)
+      setHandoffOpen(false)
       setConfirmingDelete(false)
-      setConfirmingLeave(false)
       return
     }
-    if (trip) setLakadName(trip.name)
+    if (!trip) return
+    setDraftName(trip.name)
+    setDraftOpen(trip.open)
+    setDraftRoundTo(trip.roundTo || 0)
+    setDraftHandoffId(trip.treasurer)
+    setRoundOpen(false)
+    setHandoffOpen(false)
+    setConfirmingDelete(false)
   }, [open, trip])
 
   if (!trip) return null
   const live = trip
   const roster = activeMembers(live)
-  const others = roster.filter((member) => member.id !== live.treasurer)
-  const pending = others.find((member) => member.id === pendingHandoffId) ?? null
-  const treasName = roster.find((member) => member.id === live.treasurer)?.name || "?"
+  const handoffMember = roster.find((member) => member.id === draftHandoffId) ?? null
   const emergencyLog = emergencyLogOf(live)
-  const takeoverCandidates = roster.filter((member) => member.id !== live.treasurer)
-  const selectedTakeover =
-    takeoverCandidates.some((member) => member.id === takeoverId) ? takeoverId : takeoverCandidates[0]?.id || ""
   const deleteStatus = getTripDeleteStatus(live)
-  const leaveStatus = canMemberLeaveTrip(live, as)
-  const coverUrl = getTripCoverPhoto(live)
-  const memoryThumbs = live.expenses
-    .filter(
-      (expense) =>
-        expense.status === "approved" && !!expense.photoUrl && expense.photoType !== "receipt"
-    )
-    .map((expense) => expense.photoUrl as string)
-  const uniqueMemories = [...new Set(memoryThumbs)]
-  const coverStatus = live.coverPhotoUrl
-    ? t(lang, "tripCoverCustom")
-    : coverUrl
-      ? t(lang, "tripCoverAuto")
-      : t(lang, "tripCoverNone")
 
   function notify(message: string) {
     toast.add({ title: message, timeout: 1800 })
   }
 
-  function commitName() {
-    if (lakadName.trim() === live.name) return
-    const result = renameTrip(lakadName)
-    if (!result.ok) {
-      setLakadName(live.name)
-      notify(result.message)
-      return
+  function seedDrafts() {
+    setDraftName(live.name)
+    setDraftOpen(live.open)
+    setDraftRoundTo(live.roundTo || 0)
+    setDraftHandoffId(live.treasurer)
+    setRoundOpen(false)
+    setHandoffOpen(false)
+  }
+
+  function resetDrafts() {
+    seedDrafts()
+    notify(t(lang, "resetPrefsDone"))
+  }
+
+  function saveAll() {
+    let lastMessage = t(lang, "save")
+
+    if (draftName.trim() !== live.name) {
+      const result = renameTrip(draftName)
+      lastMessage = result.message
+      if (!result.ok) {
+        setDraftName(live.name)
+        notify(result.message)
+        return
+      }
     }
-    notify(result.message)
-  }
 
-  async function pickCover(file: File | undefined) {
-    if (!file) return
-    setCoverBusy(true)
-    try {
-      const url = await compressImage(file, 960, 0.75)
-      const result = setTripPhotos({ coverPhotoUrl: url })
-      notify(result.ok ? t(lang, "tripCoverUpdated") : result.message)
-    } catch {
-      notify(t(lang, "photoFailed"))
-    } finally {
-      setCoverBusy(false)
+    if (treasurer && draftOpen !== live.open) {
+      const result = setOpen(draftOpen)
+      lastMessage = result.message
+      if (!result.ok) {
+        notify(result.message)
+        return
+      }
     }
+
+    if (treasurer && draftRoundTo !== (live.roundTo || 0)) {
+      const result = setRoundTo(draftRoundTo)
+      lastMessage = result.message
+      if (!result.ok) {
+        notify(result.message)
+        return
+      }
+    }
+
+    if (treasurer && draftHandoffId && draftHandoffId !== live.treasurer) {
+      const result = handoff(draftHandoffId)
+      lastMessage = result.message
+      if (!result.ok) {
+        notify(result.message)
+        return
+      }
+    }
+
+    notify(lastMessage)
   }
 
-  function pinCover(url: string) {
-    const result = setTripPhotos({ coverPhotoUrl: url })
-    notify(result.ok ? t(lang, "tripCoverUpdated") : result.message)
-  }
-
-  function resetCover() {
-    const result = setTripPhotos({ coverPhotoUrl: null })
-    notify(result.ok ? t(lang, "tripCoverReverted") : result.message)
+  function roundLabel(value: RoundTo) {
+    if (value === 100) return t(lang, "round1")
+    if (value === 500) return t(lang, "round5")
+    return t(lang, "round0")
   }
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto">
-        <DrawerHeader>
-          <div className="flex items-start justify-between gap-2 text-left">
-            <DrawerTitle className="flex items-start gap-2 wrap-break-word pr-2">
-              <SettingsIcon className="mt-0.5 size-4 shrink-0" />
-              <span>{t(lang, "lakadSettings").replace("{name}", live.name)}</span>
+      <DrawerContent className="mx-auto bg-muted">
+        <DrawerHeader className="px-4 py-5">
+          <div className="flex items-center justify-between gap-2 text-left">
+            <DrawerTitle className="font-heading text-2xl font-bold text-foreground">
+              {t(lang, "lakadSettings")}
             </DrawerTitle>
             <Button
               variant="ghost"
               size="icon"
-              className="size-11 shrink-0"
+              className="size-10 shrink-0 rounded-header bg-card hover:bg-card/80"
               aria-label={t(lang, "done")}
               onClick={() => onOpenChange(false)}
             >
-              <XIcon />
+              <XIcon className="size-5" />
             </Button>
           </div>
         </DrawerHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
-          <section className="flex flex-col gap-2">
-            <label htmlFor="t-lakad-name" className="text-sm text-muted-foreground">
-              {t(lang, "tripName")}
-            </label>
-            <div className="overflow-hidden rounded-2xl bg-muted">
-              <div className="px-4 py-3">
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
+          <div className="flex flex-col gap-5">
+            <PreferenceSection title={t(lang, "tripPrefsSection")}>
+              <PreferenceField label={t(lang, "tripName")}>
                 <Input
                   id="t-lakad-name"
                   maxLength={80}
-                  value={lakadName}
-                  onChange={(event) => setLakadName(event.target.value)}
-                  onBlur={commitName}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault()
-                      commitName()
-                    }
-                  }}
+                  value={draftName}
+                  onChange={(event) => setDraftName(event.target.value)}
+                  className={fieldInputClass}
                 />
-              </div>
-              <button
-                type="button"
-                className="w-full border-t border-border/60 px-4 py-3 text-left text-sm text-muted-foreground"
-                onClick={() => {
-                  onOpenChange(false)
-                  setTab("barkada")
-                }}
-              >
-                {t(lang, "goToRoster")}
-              </button>
-            </div>
-          </section>
+              </PreferenceField>
 
-          <section className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t(lang, "tripCover")}</p>
-            <div className="rounded-2xl bg-muted px-4 py-3">
-              <div className="flex items-start gap-3">
-                {coverUrl ? (
-                  <img
-                    src={coverUrl}
-                    alt=""
-                    className="size-16 shrink-0 rounded-xl object-cover"
+              {treasurer ? (
+                <PreferenceField label={t(lang, "approvalSection")}>
+                  <PreferenceSwitchRow
+                    title={t(lang, "openModeOn")}
+                    description={t(lang, draftOpen ? "openOn" : "openOff")}
+                    checked={draftOpen}
+                    onCheckedChange={setDraftOpen}
                   />
-                ) : (
-                  <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-background text-muted-foreground">
-                    <ImageIcon className="size-5" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm leading-snug">{coverStatus}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="btn-soft min-h-[40px] text-xs"
-                      disabled={coverBusy}
-                      onClick={() => coverInputRef.current?.click()}
-                    >
-                      <ImageIcon data-icon="inline-start" />
-                      {t(lang, "tripCoverUpload")}
-                    </Button>
-                    {live.coverPhotoUrl ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="min-h-[40px] text-xs text-destructive"
-                        onClick={resetCover}
-                      >
-                        {t(lang, "tripCoverReset")}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-              {uniqueMemories.length >= 2 ? (
-                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                  {uniqueMemories.map((url) => (
-                    <button
-                      key={url}
-                      type="button"
-                      className={`size-11 shrink-0 overflow-hidden rounded-lg border ${
-                        live.coverPhotoUrl === url ? "border-primary ring-2 ring-primary/30" : "border-border"
-                      }`}
-                      onClick={() => pinCover(url)}
-                      aria-label={t(lang, "tripCoverSet")}
-                    >
-                      <img src={url} alt="" className="size-full object-cover" />
-                    </button>
-                  ))}
-                </div>
+                </PreferenceField>
               ) : null}
-              <input
-                ref={coverInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(event) => {
-                  void pickCover(event.target.files?.[0])
-                  event.target.value = ""
-                }}
-              />
-            </div>
-          </section>
 
-          {treasurer ? (
-            <section className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(lang, "approvalSection")}</p>
-              <div className="rounded-2xl bg-muted px-4 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{t(lang, "openModeOn")}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t(lang, live.open ? "openOn" : "openOff")}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={live.open}
-                    onCheckedChange={(checked) => {
-                      const result = setOpen(checked)
-                      notify(result.message)
+              {treasurer ? (
+                <PreferenceField
+                  label={t(lang, "barya")}
+                  className="gap-2 p-2"
+                  trailing={
+                    <div className="flex shrink-0 items-center gap-2">
+                      <SettingsOptionChip
+                        label={roundLabel(draftRoundTo)}
+                        selected
+                        onClick={() => setRoundOpen((next) => !next)}
+                      />
+                      <button
+                        type="button"
+                        aria-expanded={roundOpen}
+                        aria-label={t(lang, "barya")}
+                        className="flex size-5 items-center justify-center text-muted-foreground"
+                        onClick={() => setRoundOpen((next) => !next)}
+                      >
+                        <ChevronRightIcon
+                          className={cn("size-5 transition", roundOpen ? "rotate-90" : "")}
+                          aria-hidden
+                        />
+                      </button>
+                    </div>
+                  }
+                  footer={
+                    roundOpen ? (
+                      <div className="no-scrollbar flex gap-2 overflow-x-auto px-2 pb-1">
+                        {ROUND_OPTIONS.map((value) => (
+                          <SettingsOptionChip
+                            key={value}
+                            label={roundLabel(value)}
+                            selected={draftRoundTo === value}
+                            onClick={() => {
+                              setDraftRoundTo(value)
+                              setRoundOpen(false)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : null
+                  }
+                />
+              ) : null}
+
+              {treasurer && roster.length > 1 ? (
+                <PreferenceField
+                  label={t(lang, "handoff")}
+                  className="gap-2 p-2"
+                  trailing={
+                    <div className="flex shrink-0 items-center gap-2">
+                      {handoffMember ? (
+                        <SettingsOptionChip
+                          label={handoffMember.name}
+                          selected
+                          leading={
+                            <span className="flex size-5 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
+                              {initial(handoffMember.name)}
+                            </span>
+                          }
+                          onClick={() => setHandoffOpen((next) => !next)}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-expanded={handoffOpen}
+                        aria-label={t(lang, "handoff")}
+                        className="flex size-5 items-center justify-center text-muted-foreground"
+                        onClick={() => setHandoffOpen((next) => !next)}
+                      >
+                        <ChevronRightIcon
+                          className={cn("size-5 transition", handoffOpen ? "rotate-90" : "")}
+                          aria-hidden
+                        />
+                      </button>
+                    </div>
+                  }
+                  footer={
+                    handoffOpen ? (
+                      <div className="no-scrollbar flex gap-2 overflow-x-auto px-2 pb-1">
+                        {roster.map((member) => (
+                          <SettingsOptionChip
+                            key={member.id}
+                            label={member.name}
+                            selected={draftHandoffId === member.id}
+                            leading={
+                              <span className="flex size-5 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
+                                {initial(member.name)}
+                              </span>
+                            }
+                            onClick={() => {
+                              setDraftHandoffId(member.id)
+                              setHandoffOpen(false)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : null
+                  }
+                />
+              ) : null}
+            </PreferenceSection>
+
+            {treasurer ? (
+              <PreferenceSection title={t(lang, "dangerSection")}>
+                {!deleteStatus.canDelete ? (
+                  <LockedDeleteCard
+                    lang={lang}
+                    status={deleteStatus}
+                    onGoReview={() => {
+                      onOpenChange(false)
+                      setTab(deleteStatus.pendingExpenseCount > 0 ? "gastos" : "hatian")
                     }}
                   />
-                </div>
-              </div>
-            </section>
-          ) : null}
-
-          {treasurer ? (
-            <section className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(lang, "barya")}</p>
-              <div className="rounded-2xl bg-muted px-4 py-3">
-                <ToggleGroup
-                  variant="outline"
-                  spacing={1}
-                  className="flex-wrap"
-                  value={[String(live.roundTo || 0)]}
-                  onValueChange={(next) => {
-                    const picked = next[next.length - 1]
-                    if (picked === "0" || picked === "100" || picked === "500") {
-                      const result = setRoundTo(Number(picked) as RoundTo)
-                      notify(result.message)
-                    }
-                  }}
-                >
-                  <ToggleGroupItem value="0" className="min-h-[40px] px-3.5">
-                    {t(lang, "round0")}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="100" className="min-h-[40px] px-3.5">
-                    {t(lang, "round1")}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="500" className="min-h-[40px] px-3.5">
-                    {t(lang, "round5")}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-                <p className="mt-2 text-xs text-muted-foreground">{t(lang, "butalRoundHint")}</p>
-              </div>
-            </section>
-          ) : null}
-
-          {treasurer && others.length ? (
-            <section className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(lang, "dangerSection")}</p>
-              <div className="rounded-2xl bg-muted px-4 py-3">
-                <p className="mb-2 text-sm font-medium">{t(lang, "handoff")}</p>
-                <div className="flex flex-wrap gap-2">
-                  {others.map((member) => (
-                    <Button
-                      key={member.id}
-                      size="touch"
-                      variant={pendingHandoffId === member.id ? "default" : "outline"}
-                      aria-pressed={pendingHandoffId === member.id}
-                      onClick={() =>
-                        setPendingHandoffId((current) => (current === member.id ? "" : member.id))
-                      }
-                    >
-                      <CrownIcon data-icon="inline-start" />
-                      {member.name}
-                    </Button>
-                  ))}
-                </div>
-                {pending ? (
-                  <div className="mt-3">
-                    <p className="text-sm">{t(lang, "crownPassAsk").replace("{name}", pending.name)}</p>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <Button
-                        className="btn-primary min-h-[44px]"
-                        onClick={() => {
-                          const result = handoff(pending.id)
-                          if (result.ok) setPendingHandoffId("")
-                          notify(result.message)
-                        }}
-                      >
-                        <CrownIcon data-icon="inline-start" />
-                        {t(lang, "crownPassConfirm").replace("{name}", pending.name)}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        className="btn-soft min-h-[44px]"
-                        onClick={() => setPendingHandoffId("")}
-                      >
-                        {t(lang, "cancel")}
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
-
-          {!treasurer && takeoverCandidates.length ? (
-            <section className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(lang, "dangerSection")}</p>
-              <div className="overflow-hidden rounded-2xl bg-muted">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-1 px-4 py-3 text-left text-sm font-medium text-destructive"
-                  onClick={() => {
-                    setTakeoverOpen((next) => !next)
-                    setTakeoverError("")
-                    if (!takeoverId) {
-                      setTakeoverId(takeoverCandidates.some((member) => member.id === as) ? as : takeoverCandidates[0].id)
-                    }
-                  }}
-                >
-                  <TriangleAlertIcon className="size-3.5" />
-                  {t(lang, "emergencyTakeoverBtn")}
-                </button>
-                {takeoverOpen ? (
-                  <div className="flex flex-col gap-3 border-t border-border/60 px-4 py-3">
-                    <p className="text-xs text-muted-foreground">
-                      {t(lang, "emergencyTakeoverWarn").replace("{name}", treasName)}
-                    </p>
-                    <FieldGroup>
-                      <Field>
-                        <FieldLabel htmlFor="f-takeover-who">{t(lang, "emergencyTakeoverWho")}</FieldLabel>
-                        <select
-                          id="f-takeover-who"
-                          className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base"
-                          value={selectedTakeover}
-                          onChange={(event) => {
-                            setTakeoverId(event.target.value)
-                            setTakeoverError("")
-                          }}
-                        >
-                          {takeoverCandidates.map((member) => (
-                            <option key={member.id} value={member.id}>
-                              {member.name}
-                              {member.id === as ? ` (${t(lang, "you")})` : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field data-invalid={takeoverError ? true : undefined}>
-                        <FieldLabel htmlFor="f-takeover-reason">{t(lang, "emergencyTakeoverReason")}</FieldLabel>
-                        <Input
-                          id="f-takeover-reason"
-                          autoComplete="off"
-                          maxLength={180}
-                          value={takeoverReason}
-                          placeholder={t(lang, "emergencyTakeoverReasonPh")}
-                          aria-invalid={takeoverError ? true : undefined}
-                          aria-describedby={takeoverError ? "f-takeover-reason-error" : undefined}
-                          onChange={(event) => {
-                            setTakeoverReason(event.target.value)
-                            setTakeoverError("")
-                          }}
-                        />
-                        {takeoverError ? <FieldError id="f-takeover-reason-error">{takeoverError}</FieldError> : null}
-                      </Field>
-                    </FieldGroup>
-                    <ArmButton
-                      variant="destructive"
-                      className="btn-danger min-h-[48px] w-full"
-                      label={
-                        <>
-                          <SirenIcon className="size-4" />
-                          {t(lang, "emergencyTakeoverConfirm")}
-                        </>
-                      }
-                      armedLabel={t(lang, "sure")}
-                      cancelLabel={t(lang, "cancel")}
-                      onConfirm={() => {
-                        const result = emergencyTakeover(selectedTakeover, takeoverReason)
-                        if (!result.ok) {
-                          setTakeoverError(result.message)
-                          return
-                        }
-                        setTakeoverOpen(false)
-                        setTakeoverReason("")
-                        setTakeoverError("")
-                        toast.add({ title: result.message, timeout: 3200 })
-                      }}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
-
-          {treasurer ? (
-            !deleteStatus.canDelete ? (
-              <LockedDeleteCard
-                lang={lang}
-                status={deleteStatus}
-                onGoReview={() => {
-                  onOpenChange(false)
-                  setTab(deleteStatus.pendingExpenseCount > 0 ? "gastos" : "hatian")
-                }}
-              />
-            ) : (
-              <div className="space-y-2 rounded-2xl border border-border bg-muted p-3.5">
-                <p className="text-xs font-medium text-emerald-600">{t(lang, "delTripSquare")}</p>
-                {!deleteStatus.isEmptyTrip ? (
-                  <p className="text-xs text-muted-foreground">{t(lang, "delTripWrappedTip")}</p>
-                ) : null}
-                {confirmingDelete ? (
-                  <div>
-                    <p className="text-sm">{t(lang, "delTripWarn").replace("{name}", live.name)}</p>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <Button
-                        className="btn-danger min-h-[44px] font-extrabold"
-                        onClick={() => {
-                          const result = deleteTrip(live.id)
-                          notify(result.message)
-                          if (!result.ok) return
-                          onOpenChange(false)
-                          router.push("/")
-                        }}
-                      >
-                        {t(lang, "delTripYes")}
-                      </Button>
-                      <Button variant="secondary" className="btn-soft min-h-[44px]" onClick={() => setConfirmingDelete(false)}>
-                        {t(lang, "cancel")}
-                      </Button>
-                    </div>
-                  </div>
                 ) : (
-                  <Button className="btn-danger min-h-[44px] w-full" onClick={() => setConfirmingDelete(true)}>
-                    {t(lang, "delTripForever")}
-                  </Button>
+                  <div className="flex w-full flex-col gap-4 rounded-3xl bg-card p-4">
+                    <div className="flex items-center gap-2">
+                      <CheckIcon className="size-4 shrink-0 text-success-foreground" aria-hidden />
+                      <p className="text-sm font-medium text-success-foreground">
+                        {t(lang, "delTripSquare")}
+                      </p>
+                    </div>
+                    {confirmingDelete ? (
+                      <div className="flex flex-col gap-2">
+                        <p className="text-sm">{t(lang, "delTripWarn").replace("{name}", live.name)}</p>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="destructive"
+                            size="dock"
+                            onClick={() => {
+                              const result = deleteTrip(live.id)
+                              notify(result.message)
+                              if (!result.ok) return
+                              onOpenChange(false)
+                              router.push("/")
+                            }}
+                          >
+                            <Trash2Icon className="size-4" aria-hidden />
+                            {t(lang, "delTripYes")}
+                          </Button>
+                          <Button
+                            variant="inverse"
+                            size="dock"
+                            onClick={() => setConfirmingDelete(false)}
+                          >
+                            {t(lang, "cancel")}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="destructive"
+                        size="dock"
+                        className="w-full"
+                        onClick={() => setConfirmingDelete(true)}
+                      >
+                        <Trash2Icon className="size-4" aria-hidden />
+                        {t(lang, "delTripForever")}
+                      </Button>
+                    )}
+                  </div>
                 )}
-              </div>
-            )
-          ) : (
-            <MemberLeaveCard
-              lang={lang}
-              treasName={treasName}
-              leaveStatus={leaveStatus}
-              confirming={confirmingLeave}
-              onArm={() => setConfirmingLeave(true)}
-              onCancel={() => setConfirmingLeave(false)}
-              onLeave={() => {
-                const result = hideTripFromHome(live.id)
-                notify(result.message)
-                if (!result.ok) return
-                onOpenChange(false)
-                router.push("/")
-              }}
-            />
-          )}
+              </PreferenceSection>
+            ) : null}
 
-          {emergencyLog.length ? (
-            <section className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(lang, "emergencyHistory")}</p>
-              <details className="rounded-2xl bg-muted px-4 py-3">
-                <summary className="cursor-pointer text-sm font-medium">{t(lang, "emergencyHistory")}</summary>
-                <ul className="mt-3 flex flex-col gap-3">
-                  {[...emergencyLog]
-                    .sort((a, b) => b.ts - a.ts)
-                    .map((entry) => (
-                      <li key={entry.id} className="flex flex-col gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0">
-                        <p className="text-sm font-medium">{emergencyActionLabel(lang, entry.action)}</p>
-                        <p className="text-xs text-muted-foreground">{entry.actorName}</p>
-                        {entry.details ? <p className="text-xs text-muted-foreground">{entry.details}</p> : null}
-                        <p className="text-xs text-muted-foreground">{formatEmergencyTime(entry.ts)}</p>
-                      </li>
-                    ))}
-                </ul>
+            {emergencyLog.length ? (
+              <details open className="group flex w-full flex-col items-stretch">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-2 py-4 text-base font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
+                  <span>{t(lang, "emergencyHistory")}</span>
+                  <ChevronDownIcon
+                    className="size-5 transition group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
+                <div className="rounded-3xl border border-border bg-card p-4">
+                  <ul className="flex flex-col">
+                    {[...emergencyLog]
+                      .sort((a, b) => b.ts - a.ts)
+                      .map((entry, index) => (
+                        <li key={entry.id}>
+                          {index > 0 ? <Separator className="my-3" /> : null}
+                          <SecurityHistoryEvent
+                            title={emergencyActionLabel(lang, entry.action)}
+                            description={entry.details || entry.actorName}
+                            timestamp={formatEmergencyTime(entry.ts)}
+                          />
+                        </li>
+                      ))}
+                  </ul>
+                </div>
               </details>
-            </section>
-          ) : null}
+            ) : null}
+          </div>
+        </div>
+
+        <div className="shrink-0 px-4 pb-[max(8px,env(safe-area-inset-bottom))] pt-2">
+          <div className="flex w-full gap-2">
+            <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
+              <RotateCcwIcon className="size-4" aria-hidden />
+              {t(lang, "resetPrefs")}
+            </Button>
+            <Button type="button" variant="brand" size="dock" onClick={saveAll}>
+              <SaveIcon className="size-4" aria-hidden />
+              {t(lang, "save")}
+            </Button>
+          </div>
         </div>
       </DrawerContent>
     </Drawer>
@@ -557,11 +425,11 @@ function LockedDeleteCard({
   onGoReview: () => void
 }) {
   return (
-    <div className="space-y-2 rounded-2xl border border-destructive/20 bg-destructive/5 p-3.5">
-      <div className="flex min-h-[44px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-border bg-background text-sm font-bold text-muted-foreground opacity-75">
+    <div className="flex w-full flex-col gap-3 rounded-3xl bg-card p-4">
+      <div className="flex min-h-14 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border border-border bg-muted text-sm font-bold text-muted-foreground opacity-75">
         {t(lang, "delTripLocked")}
       </div>
-      <ul className="space-y-1 text-xs text-muted-foreground">
+      <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
         <li>{t(lang, "delTripProtect")}</li>
         {status.unsettledTransferCount > 0 ? (
           <li>
@@ -577,53 +445,9 @@ function LockedDeleteCard({
           <li>{t(lang, "delTripUnconfirmed").replace("{n}", String(status.unconfirmedPaymentCount))}</li>
         ) : null}
       </ul>
-      <Button type="button" variant="secondary" className="btn-soft min-h-[38px] w-full text-xs" onClick={onGoReview}>
+      <Button type="button" variant="secondary" size="dock" className="w-full" onClick={onGoReview}>
         {t(lang, "delTripGoSettle")}
       </Button>
-    </div>
-  )
-}
-
-function MemberLeaveCard({
-  lang,
-  treasName,
-  leaveStatus,
-  confirming,
-  onArm,
-  onCancel,
-  onLeave,
-}: {
-  lang: Lang
-  treasName: string
-  leaveStatus: ReturnType<typeof canMemberLeaveTrip>
-  confirming: boolean
-  onArm: () => void
-  onCancel: () => void
-  onLeave: () => void
-}) {
-  return (
-    <div className="space-y-2 rounded-2xl bg-muted p-3.5">
-      <p className="text-xs text-muted-foreground">{t(lang, "delTripOnlyT").replace("{name}", treasName)}</p>
-      {leaveStatus.canLeave ? (
-        confirming ? (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button className="btn-soft min-h-[44px]" onClick={onLeave}>
-              {t(lang, "hideTripYes")}
-            </Button>
-            <Button variant="secondary" className="btn-soft min-h-[44px]" onClick={onCancel}>
-              {t(lang, "cancel")}
-            </Button>
-          </div>
-        ) : (
-          <Button variant="secondary" className="btn-soft min-h-[44px] w-full" onClick={onArm}>
-            {t(lang, "hideTripBtn")}
-          </Button>
-        )
-      ) : (
-        <p className="rounded-full bg-background px-3 py-2 text-center text-xs text-muted-foreground">
-          {t(lang, "hideTripLocked").replace("{amt}", peso(Math.abs(leaveStatus.myNetBalance)))}
-        </p>
-      )}
     </div>
   )
 }
