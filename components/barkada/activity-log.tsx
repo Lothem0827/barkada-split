@@ -4,7 +4,6 @@ import { useMemo, useState, type ComponentType } from "react"
 import {
   BanknoteIcon,
   CircleCheckIcon,
-  CopyIcon,
   CrownIcon,
   EyeIcon,
   HandIcon,
@@ -22,21 +21,25 @@ import {
   type LucideProps,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
+import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { activityAgo, activityResiboText, isDramaticActivity, tripActivityLog } from "@/lib/activity"
-import { peso } from "@/lib/calc"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+import { activityAgo, tripActivityLog } from "@/lib/activity"
 import { t } from "@/lib/i18n"
 import { type ActivityCategory, type ActivityLogItem, type Lang, type Trip } from "@/lib/types"
-
-const PILL =
-  "min-h-[36px] shrink-0 rounded-full px-3 text-xs font-bold transition active:scale-95"
+import { cn } from "@/lib/utils"
 
 type LucideIcon = ComponentType<LucideProps>
 
+type BadgeTone = "unlock" | "lock" | "edit" | "expense" | "member" | "muted"
+
 const ACTIVITY_ICONS: Record<string, LucideIcon> = {
-  "🧾": ReceiptIcon,
+  "🧾": BanknoteIcon,
   "✓": CircleCheckIcon,
   "✅": CircleCheckIcon,
   "↩️": Undo2Icon,
@@ -53,6 +56,15 @@ const ACTIVITY_ICONS: Record<string, LucideIcon> = {
   "🚨": SirenIcon,
 }
 
+const BADGE_TONE_CLASS: Record<BadgeTone, string> = {
+  unlock: "bg-activity-unlock text-activity-unlock-foreground",
+  lock: "bg-activity-lock text-activity-lock-foreground",
+  edit: "bg-activity-edit text-activity-edit-foreground",
+  expense: "bg-activity-expense text-activity-expense-foreground",
+  member: "bg-activity-member text-activity-member-foreground",
+  muted: "bg-muted text-muted-foreground",
+}
+
 const FILTERS: {
   id: "all" | ActivityCategory
   label: "activityAll" | "activityGastos" | "activityBayad" | "activityAdmin"
@@ -65,10 +77,30 @@ const FILTERS: {
   { id: "admin", label: "activityAdmin", empty: "activityEmptyAdmin", icon: UsersIcon },
 ]
 
-function ActivityIcon({ icon }: { icon: string }) {
-  const Icon = ACTIVITY_ICONS[icon] ?? ACTIVITY_ICONS[icon.replace(/\uFE0F/g, "")]
-  if (!Icon) return icon
-  return <Icon className="size-4" />
+function badgeToneFor(item: ActivityLogItem): BadgeTone {
+  const icon = item.icon.replace(/\uFE0F/g, "")
+  if (icon === "🔓") return "unlock"
+  if (icon === "🔒") return "lock"
+  if (icon === "✏️") return "edit"
+  if (icon === "🔢") return "muted"
+  if (item.category === "gastos" || item.category === "bayad") return "expense"
+  if (item.category === "admin") return "member"
+  return "muted"
+}
+
+function ActivityIconBadge({ item }: { item: ActivityLogItem }) {
+  const Icon = ACTIVITY_ICONS[item.icon] ?? ACTIVITY_ICONS[item.icon.replace(/\uFE0F/g, "")]
+  const tone = badgeToneFor(item)
+  return (
+    <span
+      className={cn(
+        "flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-header",
+        BADGE_TONE_CLASS[tone]
+      )}
+    >
+      {Icon ? <Icon className="size-4" /> : item.icon}
+    </span>
+  )
 }
 
 function ActivityMessage({ item }: { item: ActivityLogItem }) {
@@ -88,7 +120,7 @@ export function ActivityLogCard({
   trip,
   now,
   lang,
-  onCopy,
+  onCopy: _onCopy,
 }: {
   trip: Trip
   now: number
@@ -96,95 +128,71 @@ export function ActivityLogCard({
   onCopy: (text: string, label: string) => boolean | void | Promise<boolean | void>
 }) {
   const [filter, setFilter] = useState<"all" | ActivityCategory>("all")
+  const [filterOpen, setFilterOpen] = useState(false)
   const items = useMemo(() => tripActivityLog(trip), [trip])
-  const counts = useMemo(
-    () => ({
-      all: items.length,
-      gastos: items.filter((item) => item.category === "gastos").length,
-      bayad: items.filter((item) => item.category === "bayad").length,
-      admin: items.filter((item) => item.category === "admin").length,
-    }),
-    [items]
-  )
   const active = FILTERS.find((pill) => pill.id === filter) ?? FILTERS[0]
   const filtered = filter === "all" ? items : items.filter((item) => item.category === filter)
   const EmptyIcon = active.empty === "activityEmptyBayad" ? EyeIcon : active.icon
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="sticky top-0 z-10 -mx-4 bg-background px-4 pb-1">
-        <ToggleGroup
-          variant="outline"
-          spacing={0}
-          className="no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto py-1"
-          value={[filter]}
-          onValueChange={(next) => {
-            const picked = next[next.length - 1]
-            if (picked === "all" || picked === "gastos" || picked === "bayad" || picked === "admin") {
-              setFilter(picked)
-            }
-          }}
-        >
-          {FILTERS.map((pill) => {
-            const Icon = pill.icon
-            return (
-              <ToggleGroupItem key={pill.id} value={pill.id} className={PILL}>
-                <Icon data-icon="inline-start" />
-                {t(lang, pill.label)} ({counts[pill.id]})
-              </ToggleGroupItem>
-            )
-          })}
-        </ToggleGroup>
-      </div>
+    <div className="flex flex-col gap-6">
+      <SectionFilterHeader
+        lang={lang}
+        title={t(lang, "activityLog")}
+        onFilter={() => setFilterOpen(true)}
+      />
+
       {filtered.length ? (
-        <ol className="relative flex flex-col gap-3 pl-1">
-          <span aria-hidden className="absolute top-2 bottom-2 left-[15px] w-px bg-border" />
+        <ul className="flex w-full flex-col divide-y divide-border px-2">
           {filtered.map((item) => (
-            <li key={item.id} className="relative flex gap-3">
-              <span className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm ring-2 ring-background">
-                <ActivityIcon icon={item.icon} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-sm leading-snug text-muted-foreground">
-                    <ActivityMessage item={item} />
-                  </p>
-                  {isDramaticActivity(item) ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="min-h-[36px] shrink-0 px-2 text-xs"
-                      onClick={() => void onCopy(activityResiboText(item, trip, now), t(lang, "resiboCopied"))}
-                    >
-                      <CopyIcon data-icon="inline-start" />
-                      {t(lang, "copyResibo")}
-                    </Button>
-                  ) : (
-                    <time className="shrink-0 text-xs text-muted-foreground" dateTime={new Date(item.ts).toISOString()}>
-                      {activityAgo(item.ts, now)}
-                    </time>
-                  )}
-                </div>
-                {isDramaticActivity(item) ? (
-                  <time className="text-xs text-muted-foreground" dateTime={new Date(item.ts).toISOString()}>
-                    {activityAgo(item.ts, now)}
-                  </time>
-                ) : null}
-                {item.amount != null ? (
-                  <Badge variant="secondary" className="mt-1 font-mono">
-                    {peso(item.amount)}
-                  </Badge>
-                ) : null}
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <ActivityIconBadge item={item} />
+                <p className="min-w-0 text-sm leading-snug text-muted-foreground">
+                  <ActivityMessage item={item} />
+                </p>
               </div>
+              <time
+                className="shrink-0 text-sm text-muted-foreground"
+                dateTime={new Date(item.ts).toISOString()}
+              >
+                {activityAgo(item.ts, now)}
+              </time>
             </li>
           ))}
-        </ol>
+        </ul>
       ) : (
-        <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+        <p className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
           <EmptyIcon className="size-3.5 shrink-0" />
           {t(lang, active.empty)}
         </p>
       )}
+
+      <Drawer open={filterOpen} onOpenChange={setFilterOpen} swipeDirection="down" showSwipeHandle>
+        <DrawerContent className="mx-auto">
+          <DrawerHeader>
+            <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
+          </DrawerHeader>
+          <div className="flex flex-col gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+            {FILTERS.map((pill) => (
+              <Button
+                key={pill.id}
+                variant={filter === pill.id ? "default" : "outline"}
+                size="cta"
+                onClick={() => {
+                  setFilter(pill.id)
+                  setFilterOpen(false)
+                }}
+              >
+                {t(lang, pill.label)}
+              </Button>
+            ))}
+          </div>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }

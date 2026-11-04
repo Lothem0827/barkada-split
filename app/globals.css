@@ -50,14 +50,43 @@
     --color-owed-foreground: var(--owed-foreground);
     --color-meter: var(--meter);
     --color-meter-soft: var(--meter-soft);
+    --color-meter-owe: var(--meter-owe);
+    --color-meter-others: var(--meter-others);
+    --color-mascot-peach: var(--mascot-peach);
+    --color-treat: var(--treat);
+    --color-treat-foreground: var(--treat-foreground);
+    --color-share-chip: var(--share-chip);
+    --color-share-chip-foreground: var(--share-chip-foreground);
     --color-l0: var(--l0);
     --color-l1: var(--l1);
     --color-l2: var(--l2);
     --color-l3: var(--l3);
     --color-l4: var(--l4);
+    --color-avatar-blue: var(--avatar-blue);
+    --color-expense-selected: var(--expense-selected);
+    --color-expense-selected-border: var(--expense-selected-border);
+    --color-expense-selected-foreground: var(--expense-selected-foreground);
+    --color-expense-amount: var(--expense-amount);
+    --color-expense-sheet: var(--expense-sheet);
+    --shadow-expense-cta: var(--expense-cta-shadow);
+    --shadow-invite-pass: var(--invite-pass-shadow);
+    --size-invite-qr: 9.375rem;
+    --aspect-invite-recipient: 386 / 250;
+    --color-settle-arrow: var(--settle-arrow);
+    --radius-settle-tabs: 1.125rem;
     --color-paper: var(--paper);
     --color-paper-ink: var(--paper-ink);
     --color-paper-line: var(--paper-line);
+    --color-activity-unlock: var(--activity-unlock);
+    --color-activity-unlock-foreground: var(--activity-unlock-foreground);
+    --color-activity-lock: var(--activity-lock);
+    --color-activity-lock-foreground: var(--activity-lock-foreground);
+    --color-activity-edit: var(--activity-edit);
+    --color-activity-edit-foreground: var(--activity-edit-foreground);
+    --color-activity-expense: var(--activity-expense);
+    --color-activity-expense-foreground: var(--activity-expense-foreground);
+    --color-activity-member: var(--activity-member);
+    --color-activity-member-foreground: var(--activity-member-foreground);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -68,8 +97,11 @@
     --tracking-code: 0.135em;
     --text-welcome: 1.75rem;
     --text-welcome--line-height: 1.15;
+    --text-amount: 2.75rem;
+    --text-amount--line-height: 1.1;
     --text-2xs: 0.625rem;
     --text-2xs--line-height: 1;
+    --radius-header: 0.875rem;
 }
 
 :root {
@@ -117,14 +149,40 @@
     --owed-foreground: oklch(0.45 0.1 70);
     --meter: oklch(0.7 0.18 25);
     --meter-soft: oklch(0.9 0.05 25);
+    --meter-owe: oklch(0.84 0.16 85);
+    --meter-others: oklch(0.62 0.19 145);
+    --mascot-peach: oklch(0.96 0.05 100);
+    --treat: oklch(0.95 0.06 120);
+    --treat-foreground: oklch(0.48 0.14 145);
+    --share-chip: oklch(0.96 0.07 100);
+    --share-chip-foreground: oklch(0.45 0.1 70);
     --l0: oklch(0.62 0.19 145);
     --l1: oklch(0.72 0.15 115);
     --l2: oklch(0.78 0.14 85);
     --l3: oklch(0.68 0.17 50);
     --l4: oklch(0.62 0.18 18);
+    --avatar-blue: oklch(0.7 0.15 230);
+    --expense-selected: oklch(0.96 0.06 120);
+    --expense-selected-border: oklch(0.84 0.2 120);
+    --expense-selected-foreground: oklch(0.52 0.14 145);
+    --expense-amount: oklch(0.62 0.17 145);
+    --expense-sheet: oklch(0.96 0.003 264);
+    --expense-cta-shadow: 0 20px 60px oklch(0.9 0.08 145);
+    --invite-pass-shadow: 0 32px 50px oklch(0.9 0.1 145 / 0.6);
+    --settle-arrow: oklch(0.95 0.08 125);
     --paper: oklch(0.985 0.012 90);
     --paper-ink: oklch(0.22 0.02 70);
     --paper-line: oklch(0.82 0.02 85);
+    --activity-unlock: oklch(0.97 0.02 290);
+    --activity-unlock-foreground: oklch(0.5 0.2 290);
+    --activity-lock: oklch(0.97 0.02 250);
+    --activity-lock-foreground: oklch(0.5 0.16 250);
+    --activity-edit: oklch(0.99 0.04 100);
+    --activity-edit-foreground: oklch(0.45 0.1 70);
+    --activity-expense: oklch(0.98 0.05 125);
+    --activity-expense-foreground: oklch(0.48 0.14 145);
+    --activity-member: oklch(0.98 0.03 60);
+    --activity-member-foreground: oklch(0.5 0.12 50);
 }
 
 .dark {
@@ -171,14 +229,40 @@
     --owed-foreground: oklch(0.9 0.08 95);
     --meter: oklch(0.65 0.18 25);
     --meter-soft: oklch(0.4 0.08 25);
+    --meter-owe: oklch(0.7 0.14 85);
+    --meter-others: oklch(0.68 0.18 145);
+    --mascot-peach: oklch(0.35 0.04 100);
+    --treat: oklch(0.35 0.08 120);
+    --treat-foreground: oklch(0.85 0.1 145);
+    --share-chip: oklch(0.35 0.08 95);
+    --share-chip-foreground: oklch(0.9 0.08 95);
     --l0: oklch(0.68 0.18 145);
     --l1: oklch(0.78 0.14 115);
     --l2: oklch(0.82 0.13 85);
     --l3: oklch(0.74 0.16 50);
     --l4: oklch(0.7 0.16 18);
+    --avatar-blue: oklch(0.72 0.14 230);
+    --expense-selected: oklch(0.35 0.08 120);
+    --expense-selected-border: oklch(0.75 0.18 120);
+    --expense-selected-foreground: oklch(0.78 0.14 145);
+    --expense-amount: oklch(0.72 0.16 145);
+    --expense-sheet: oklch(0.18 0.005 264);
+    --expense-cta-shadow: 0 20px 60px oklch(0.35 0.08 145 / 0.5);
+    --invite-pass-shadow: 0 32px 50px oklch(0.45 0.1 145 / 0.45);
+    --settle-arrow: oklch(0.45 0.1 125);
     --paper: oklch(0.94 0.02 90);
     --paper-ink: oklch(0.22 0.02 70);
     --paper-line: oklch(0.78 0.03 85);
+    --activity-unlock: oklch(0.3 0.06 290);
+    --activity-unlock-foreground: oklch(0.78 0.12 290);
+    --activity-lock: oklch(0.3 0.05 250);
+    --activity-lock-foreground: oklch(0.75 0.1 250);
+    --activity-edit: oklch(0.32 0.05 100);
+    --activity-edit-foreground: oklch(0.85 0.08 95);
+    --activity-expense: oklch(0.32 0.06 125);
+    --activity-expense-foreground: oklch(0.85 0.1 145);
+    --activity-member: oklch(0.32 0.05 60);
+    --activity-member-foreground: oklch(0.85 0.08 50);
 }
 
 @layer base {
@@ -186,10 +270,11 @@
     @apply border-border outline-ring/50;
     }
   html {
-    @apply font-sans;
+    @apply min-h-dvh font-sans;
     }
   body {
-    @apply overflow-x-hidden bg-background text-foreground;
+    @apply min-h-dvh overflow-x-hidden bg-background text-foreground;
+    overscroll-behavior: none;
     }
   button,
   a,

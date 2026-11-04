@@ -201,7 +201,7 @@ export function JoinView({
         </header>
       )}
 
-      <main className={`flex flex-1 flex-col gap-5 overflow-y-auto ${embedded ? "px-0 py-1" : "px-4 py-5"} ${selected ? "pb-40" : ""}`}>
+      <main className={`flex flex-1 flex-col gap-5 overflow-y-auto ${embedded ? "px-0 py-1" : "px-2 py-5"} ${selected ? "pb-40" : ""}`}>
         {inAppBrowser ? (
           <Alert className="border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-50">
             <TriangleAlertIcon />
@@ -319,7 +319,7 @@ export function JoinView({
         {error ? <FieldError>{error}</FieldError> : null}
       </main>
       {trip && selected && !recoverId ? (
-        <footer className={`border-t bg-background/95 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur ${embedded ? "px-0" : "px-4"}`}>
+        <footer className={`border-t bg-background/95 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur ${embedded ? "px-0" : "px-2"}`}>
           <p className="mb-3 text-sm wrap-break-word">
             {t(lang, "obWelcomeSeat").replace("{name}", seatName || "…")}
           </p>

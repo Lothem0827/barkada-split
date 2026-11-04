@@ -2,13 +2,14 @@
 
 import { useState } from "react"
 
+import { TallyMascot } from "@/components/barkada/tally-mascot"
 import { Button } from "@/components/ui/button"
 import { getHeroCommentary } from "@/lib/companion-ai"
 import { t } from "@/lib/i18n"
 import type { Lang, Trip } from "@/lib/types"
 
 export function MascotAvatar() {
-  return <span aria-hidden="true" className="h-9 w-9 shrink-0 rounded-lg bg-emerald-500" />
+  return <TallyMascot size={40} className="rounded-lg" />
 }
 
 export function TaliStrip({

@@ -290,7 +290,6 @@ export function BarkadaGallery() {
           <BarkadaView
             onResetLock={() => undefined}
             onInvite={() => openSheet("invite")}
-            onOpenWrapped={() => openSheet("wrapped")}
           />
         </PreviewFrame>
 

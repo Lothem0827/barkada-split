@@ -21,6 +21,8 @@ const badgeVariants = cva(
         success: "rounded-md bg-success text-success-foreground",
         owe: "rounded-md bg-owe text-owe-foreground",
         owed: "rounded-md bg-owed text-owed-foreground",
+        treat: "rounded-lg bg-treat text-treat-foreground",
+        share: "rounded-lg bg-share-chip text-share-chip-foreground",
       },
     },
     defaultVariants: {

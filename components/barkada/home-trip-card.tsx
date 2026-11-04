@@ -5,17 +5,10 @@ import { Link2Icon, UsersIcon } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarGroup } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
+import { avatarToneAt } from "@/lib/avatar-tones"
 import { pesoParts } from "@/lib/calc"
 import { t } from "@/lib/i18n"
 import { activeMembers, initial, type Lang, type Trip } from "@/lib/types"
-
-const AVATAR_TONES = [
-  "bg-l2 text-foreground",
-  "bg-brand text-brand-foreground",
-  "bg-l1 text-foreground",
-  "bg-l3 text-foreground",
-  "bg-l4 text-brand-foreground",
-] as const
 
 export function HomeTripCard({
   trip,
@@ -68,7 +61,7 @@ export function HomeTripCard({
                 <Avatar
                   key={member.id}
                   size="sm"
-                  className={`size-5 border border-card ${AVATAR_TONES[index % AVATAR_TONES.length]}`}
+                  className={`size-5 border border-card ${avatarToneAt(index)}`}
                 >
                   <AvatarFallback className="bg-transparent text-2xs font-bold text-inherit">
                     {initial(member.name)}
@@ -88,7 +81,9 @@ export function HomeTripCard({
                 {total.sign}
                 {total.whole}
               </span>
-              <span className="text-sm text-muted-foreground">{total.cents}</span>
+              {total.cents ? (
+                <span className="text-sm text-muted-foreground">{total.cents}</span>
+              ) : null}
             </p>
           </div>
         </div>

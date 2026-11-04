@@ -2,22 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useTheme } from "next-themes"
 import {
-  CheckIcon,
   ChevronDownIcon,
-  MoonIcon,
-  RefreshCwIcon,
-  SmartphoneIcon,
-  SunIcon,
+  ChevronRightIcon,
+  InfoIcon,
+  LogOutIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SaveIcon,
   XIcon,
 } from "lucide-react"
 
-import { ArmButton } from "@/components/barkada/arm-button"
-import { Badge } from "@/components/ui/badge"
+import { GcashMark, GoogleMark } from "@/components/barkada/brand-mark"
+import { PersonaOption } from "@/components/barkada/persona-option"
+import { PreferenceField } from "@/components/barkada/preference-field"
+import { PreferenceSection } from "@/components/barkada/preference-section"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "@/components/ui/toast"
@@ -29,19 +30,16 @@ import {
   getAuthUser,
   isSupabaseConfigured,
   linkGoogle,
-  signInWithGoogle,
   signOutDevice,
-  stashRebindFromUid,
-  unlinkGoogleAccount,
 } from "@/lib/supabase"
 import {
-  AVATARS,
   PERSONAS,
   activeMembers,
   initial,
   memberName,
   type Persona,
 } from "@/lib/types"
+import { cn } from "cn"
 
 const PERSONA_COPY: Record<Persona, CopyKey> = {
   default: "personaDefault",
@@ -51,13 +49,8 @@ const PERSONA_COPY: Record<Persona, CopyKey> = {
   guilttrip: "personaGuilt",
 }
 
-const THEME_COPY = {
-  system: "themeSystem",
-  light: "themeLight",
-  dark: "themeDark",
-} as const
-
-type ThemeChoice = keyof typeof THEME_COPY
+const fieldInputClass =
+  "h-auto min-h-0 rounded-none border-0 bg-transparent p-0 text-base font-bold text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0"
 
 export function useGoogleAccount() {
   const mockGoogleEmail = useBarkadaStore((store) => store.state.mockGoogleEmail)
@@ -120,7 +113,7 @@ export function ViewAsBar({ className }: { className?: string }) {
   if (!trip) return null
 
   return (
-    <div className={`flex flex-col gap-2 ${className ?? ""}`}>
+    <div className={cn("flex flex-col gap-2", className)}>
       <span className="text-sm font-medium text-muted-foreground">{t(lang, "viewAs")}</span>
       <div className="no-scrollbar -mx-4 min-w-0 overflow-x-auto overscroll-x-contain snap-x px-4">
         <ToggleGroup
@@ -136,36 +129,12 @@ export function ViewAsBar({ className }: { className?: string }) {
           }}
         >
           {activeMembers(trip).map((member) => (
-            <ToggleGroupItem key={member.id} value={member.id} className="min-h-[40px] shrink-0 snap-start px-3.5">
+            <ToggleGroupItem key={member.id} value={member.id} className="min-h-10 shrink-0 snap-start px-3.5">
               {member.name}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
-    </div>
-  )
-}
-
-function TimeTravelBar({ className }: { className?: string }) {
-  const { state, timeTravel } = useBarkada()
-  const { lang } = state
-
-  function run(days: number) {
-    const result = timeTravel(days)
-    toast.add({ title: result.message, timeout: 1800 })
-  }
-
-  return (
-    <div className={`flex flex-wrap items-center gap-2 ${className ?? ""}`}>
-      <Button variant="outline" className="min-h-[40px] flex-1 px-3.5" onClick={() => run(-1)}>
-        {t(lang, "minus1d")}
-      </Button>
-      <Button variant="outline" className="min-h-[40px] flex-1 px-3.5" onClick={() => run(3)}>
-        {t(lang, "plus3d")}
-      </Button>
-      <Button variant="ghost" className="min-h-[40px] flex-1 px-3.5" onClick={() => run(0)}>
-        {t(lang, "timeReset")}
-      </Button>
     </div>
   )
 }
@@ -179,51 +148,53 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
     setRecoveryPin,
     setMockGoogleEmail,
     setAuthUid,
-    rebindClaimedUids,
     signOutLocal,
-    replayOnboarding,
   } = useBarkada()
-  const { lang, profile, persona, lastSyncedAt, recoveryPinHash, showTestTools, authUid } = state
-  const { theme, setTheme } = useTheme()
+  const { lang, profile, persona, recoveryPinHash } = state
   const { email, linked, refresh } = useGoogleAccount()
-  const [mounted, setMounted] = useState(false)
   const [name, setName] = useState(profile.name)
   const [gcash, setGcash] = useState(profile.gcash)
-  const [bankNote, setBankNote] = useState(profile.bankNote)
-  const [avatar, setAvatar] = useState(profile.avatar)
   const [pin, setPin] = useState("")
-  const [accountActionsOpen, setAccountActionsOpen] = useState(false)
+  const [personaOpen, setPersonaOpen] = useState(false)
+  const [signOutArmed, setSignOutArmed] = useState(false)
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   useEffect(() => {
     if (!open) return
     setName(profile.name)
     setGcash(profile.gcash)
-    setBankNote(profile.bankNote)
-    setAvatar(profile.avatar)
     setPin("")
-    setAccountActionsOpen(false)
+    setPersonaOpen(false)
+    setSignOutArmed(false)
   }, [open, profile])
-
-  const currentTheme: ThemeChoice =
-    mounted && (theme === "light" || theme === "dark" || theme === "system") ? theme : "system"
 
   function notify(message: string) {
     toast.add({ title: message, timeout: 1800 })
   }
 
-  function saveIdentity() {
+  function resetDrafts() {
+    setName(profile.name)
+    setGcash(profile.gcash)
+    setPin("")
+    setPersonaOpen(false)
+    notify(t(lang, "resetPrefsDone"))
+  }
+
+  function saveAll() {
     const result = saveProfile({
       name,
       gcash,
-      avatar,
+      avatar: profile.avatar,
       persona,
-      bankNote,
+      bankNote: profile.bankNote,
     })
+    if (pin) {
+      void setRecoveryPin(pin).then((pinResult) => {
+        notify(pinResult.ok ? result.message : pinResult.message)
+        if (pinResult.ok) setPin("")
+      })
+      return
+    }
     notify(result.message)
   }
 
@@ -242,68 +213,6 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
     })
   }
 
-  async function keepLocalUnlink() {
-    if (!isSupabaseConfigured()) {
-      setMockGoogleEmail("")
-      setAccountActionsOpen(false)
-      refresh()
-      notify(t(lang, "unlinkGoogleDone"))
-      return { ok: true as const, fromUid: authUid, toUid: authUid }
-    }
-    const result = await unlinkGoogleAccount()
-    if (!result.ok) {
-      toast.add({
-        title: result.message || t(lang, "googleLinkFailed"),
-        timeout: 4200,
-        type: "error",
-      })
-      return { ok: false as const, fromUid: "", toUid: "" }
-    }
-    if (result.mode === "rotated" && result.previousUid && result.newUid) {
-      rebindClaimedUids(result.previousUid, result.newUid)
-    } else if (result.newUid) {
-      setAuthUid(result.newUid)
-    }
-    setMockGoogleEmail("")
-    refresh()
-    return { ok: true as const, fromUid: result.previousUid || authUid, toUid: result.newUid || authUid }
-  }
-
-  function unlinkAccount() {
-    if (busy) return
-    setBusy(true)
-    void keepLocalUnlink()
-      .then((result) => {
-        if (result.ok) {
-          setAccountActionsOpen(false)
-          notify(t(lang, "unlinkGoogleDone"))
-        }
-      })
-      .finally(() => setBusy(false))
-  }
-
-  function switchGoogle() {
-    if (busy) return
-    setBusy(true)
-    void keepLocalUnlink()
-      .then(async (result) => {
-        if (!result.ok) return
-        if (!isSupabaseConfigured()) {
-          notify(t(lang, "unlinkGoogleDone"))
-          return
-        }
-        const fromUid = result.toUid || authUid
-        stashRebindFromUid(fromUid)
-        const oauth = await signInWithGoogle({ selectAccount: true })
-        toast.add({
-          title: t(lang, linkGoogleCopyKey(oauth.reason)),
-          timeout: oauth.ok ? 1800 : 4200,
-          ...(oauth.ok ? {} : { type: "error" as const }),
-        })
-      })
-      .finally(() => setBusy(false))
-  }
-
   function confirmSignOut() {
     if (busy) return
     setBusy(true)
@@ -319,57 +228,36 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
     })().finally(() => setBusy(false))
   }
 
-  function savePin() {
-    void setRecoveryPin(pin).then((result) => {
-      notify(result.message)
-      if (result.ok) setPin("")
-    })
-  }
+  const preview = sampleReminder(persona, "tl", name || profile.name || "Carl")
+    .split("\n")
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(" ")
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto">
-        <DrawerHeader>
-          <div className="flex items-start justify-between gap-2 text-left">
-            <DrawerTitle className="wrap-break-word pr-2">{t(lang, "profileTitle")}</DrawerTitle>
+      <DrawerContent className="mx-auto bg-muted">
+        <DrawerHeader className="px-4 py-5">
+          <div className="flex items-center justify-between gap-2 text-left">
+            <DrawerTitle className="font-heading text-2xl font-bold text-foreground">
+              {t(lang, "profileTitle")}
+            </DrawerTitle>
             <Button
               variant="ghost"
               size="icon"
-              className="size-11 shrink-0"
+              className="size-10 shrink-0 rounded-header bg-card hover:bg-card/80"
               aria-label={t(lang, "done")}
               onClick={() => onOpenChange(false)}
             >
-              <XIcon />
+              <XIcon className="size-5" />
             </Button>
           </div>
         </DrawerHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
-          <section className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t(lang, "identitySection")}</p>
-            <div className="flex flex-col gap-3 rounded-2xl bg-muted px-4 py-3">
-            <FieldGroup>
-              <Field>
-                <FieldLabel>{t(lang, "obAvatar")}</FieldLabel>
-                <div className="no-scrollbar -mx-4 min-w-0 overflow-x-auto overscroll-x-contain snap-x px-1 py-1">
-                  <div className="flex w-max gap-2">
-                    {AVATARS.map((item) => (
-                      <Button
-                        key={item}
-                        type="button"
-                        variant="outline"
-                        className={`relative size-11 shrink-0 snap-start text-lg ${avatar === item ? "bg-white text-neutral-950 hover:bg-white" : ""}`}
-                        aria-pressed={avatar === item}
-                        onClick={() => setAvatar(item)}
-                      >
-                        {avatar === item ? <CheckIcon className="absolute top-1 right-1 size-3" /> : null}
-                        {item}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="profile-nick">{t(lang, "obNick")}</FieldLabel>
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
+          <div className="flex flex-col gap-5">
+            <PreferenceSection title={t(lang, "identitySection")}>
+              <PreferenceField label={t(lang, "obNick")}>
                 <Input
                   id="profile-nick"
                   enterKeyHint="next"
@@ -377,236 +265,187 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
                   value={name}
                   placeholder={t(lang, "obNickPh")}
                   onChange={(event) => setName(event.target.value)}
+                  className={fieldInputClass}
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="profile-gcash">{t(lang, "obDefaultGcash")}</FieldLabel>
+              </PreferenceField>
+
+              <PreferenceField
+                label={t(lang, "defaultPersona")}
+                className="gap-2 p-2"
+                trailing={
+                  <div className="flex shrink-0 items-center gap-2">
+                    <PersonaOption
+                      label={t(lang, PERSONA_COPY[persona])}
+                      selected
+                      onClick={() => setPersonaOpen((open) => !open)}
+                    />
+                    <button
+                      type="button"
+                      aria-expanded={personaOpen}
+                      aria-label={t(lang, "defaultPersona")}
+                      className="flex size-5 items-center justify-center text-muted-foreground"
+                      onClick={() => setPersonaOpen((open) => !open)}
+                    >
+                      <ChevronRightIcon
+                        className={cn("size-5 transition", personaOpen ? "rotate-90" : "")}
+                        aria-hidden
+                      />
+                    </button>
+                  </div>
+                }
+                footer={
+                  <div className="flex w-full flex-col gap-2">
+                    {personaOpen ? (
+                      <div className="no-scrollbar flex gap-2 overflow-x-auto px-2 pb-1">
+                        {PERSONAS.map((item) => (
+                          <PersonaOption
+                            key={item.id}
+                            label={t(lang, PERSONA_COPY[item.id])}
+                            selected={persona === item.id}
+                            onClick={() => {
+                              setPersona(item.id)
+                              setPersonaOpen(false)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="rounded-2xl bg-muted p-4 text-center text-sm font-medium text-muted-foreground">
+                      {preview}
+                    </div>
+                  </div>
+                }
+              />
+            </PreferenceSection>
+
+            <PreferenceSection
+              title={t(lang, "paymentMethodSection")}
+              action={
+                <Button
+                  type="button"
+                  variant="brandLink"
+                  className="h-auto gap-1.5 p-0"
+                  onClick={() => notify(t(lang, "addPaymentSoon"))}
+                >
+                  <PlusIcon className="size-4.5" aria-hidden />
+                  {t(lang, "addPaymentMethod")}
+                </Button>
+              }
+            >
+              <PreferenceField label={t(lang, "defaultGcash")} prefix={<GcashMark />}>
                 <Input
                   id="profile-gcash"
                   type="tel"
                   inputMode="tel"
                   enterKeyHint="next"
-                  className="font-mono"
                   maxLength={16}
                   value={gcash}
                   placeholder="0917-XXX-XXXX"
                   onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
+                  className={cn(fieldInputClass, "font-mono")}
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="profile-bank">{t(lang, "bankNote")}</FieldLabel>
-                <Input
-                  id="profile-bank"
-                  enterKeyHint="done"
-                  maxLength={80}
-                  value={bankNote}
-                  placeholder={t(lang, "bankNotePh")}
-                  onChange={(event) => setBankNote(event.target.value)}
-                />
-                <FieldDescription>{t(lang, "bankNoteHint")}</FieldDescription>
-              </Field>
-            </FieldGroup>
-            <Button className="min-h-[48px] w-full" onClick={saveIdentity}>
-              {t(lang, "saveProfile")}
-            </Button>
-            </div>
-          </section>
+              </PreferenceField>
+            </PreferenceSection>
 
-          <section className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t(lang, "accountSection")}</p>
-            <div className="flex flex-col gap-3 rounded-2xl bg-muted px-4 py-3">
-              <div className="flex flex-col gap-1.5">
-                {linked ? (
-                  <Badge variant="secondary">
-                    <span className="size-2 rounded-full bg-emerald-500" />
-                    {t(lang, "syncedGoogle")}
-                  </Badge>
-                ) : (
-                  <Badge variant="outline">
-                    <span className="size-2 rounded-full bg-amber-400" />
-                    {t(lang, "guestBadge")}
-                  </Badge>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {linked
-                    ? `${email}${lastSyncedAt ? " · " + t(lang, "lastSynced") + " " + formatSynced(lastSyncedAt) : " · " + t(lang, "neverSynced")}`
-                    : t(lang, "googleHintProfile")}
-                </p>
-              </div>
-              {!linked ? (
-                <Button className="min-h-[48px] w-full" variant="outline" onClick={linkAccount}>
-                  {t(lang, "linkGoogleBackup")}
-                </Button>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="min-h-[38px] w-full justify-center text-xs font-semibold"
-                    disabled={busy}
-                    onClick={() => setAccountActionsOpen((open) => !open)}
-                  >
-                    {t(lang, accountActionsOpen ? "disconnectSwitchHide" : "disconnectSwitch")}
-                  </Button>
-                  {accountActionsOpen ? (
-                    <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-background/60 p-3">
-                      <div className="flex flex-col gap-1.5">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="btn-soft min-h-[44px] w-full"
-                          disabled={busy}
-                          onClick={unlinkAccount}
-                        >
-                          {t(lang, "unlinkGoogleKeep")}
-                        </Button>
-                        <p className="text-xs text-muted-foreground">
-                          {t(lang, "unlinkGoogleHint").replace("{email}", email || "Google")}
-                        </p>
-                      </div>
+            <PreferenceSection
+              title={t(lang, "accountSection")}
+              action={
+                linked ? (
+                  signOutArmed ? (
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
-                        variant="outline"
-                        className="min-h-[44px] w-full"
+                        variant="ghost"
+                        className="h-auto p-0 text-base font-semibold text-muted-foreground"
                         disabled={busy}
-                        onClick={switchGoogle}
+                        onClick={() => setSignOutArmed(false)}
                       >
-                        {t(lang, "switchGoogleAccount")}
+                        {t(lang, "cancel")}
                       </Button>
-                      <div className="flex flex-col gap-1.5">
-                        <ArmButton
-                          className="min-h-[44px] w-full border border-destructive/30 text-destructive"
-                          variant="outline"
-                          label={t(lang, "signOutDevice")}
-                          armedLabel={t(lang, "signOutSure")}
-                          cancelLabel={t(lang, "cancel")}
-                          onConfirm={confirmSignOut}
-                        />
-                        <p className="text-xs text-muted-foreground">{t(lang, "signOutDeviceHint")}</p>
-                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-auto gap-1.5 p-0 text-base font-semibold text-destructive"
+                        disabled={busy}
+                        onClick={confirmSignOut}
+                      >
+                        {t(lang, "signOutSure")}
+                      </Button>
                     </div>
-                  ) : null}
-                </div>
-              )}
-              <Field>
-                <FieldLabel htmlFor="profile-pin">{t(lang, "recoveryPin")}</FieldLabel>
-                <div className="flex gap-2">
-                  <Input
-                    id="profile-pin"
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={4}
-                    className="font-mono"
-                    value={pin}
-                    placeholder={t(lang, "claimPinPh")}
-                    onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-                  />
-                  <Button variant="outline" className="min-h-[44px] shrink-0 px-4" onClick={savePin}>
-                    {t(lang, "save")}
-                  </Button>
-                </div>
-                <FieldDescription>
-                  {recoveryPinHash ? t(lang, "recoveryPinSet") + " · " : ""}
-                  {t(lang, "recoveryPinHint")}
-                </FieldDescription>
-              </Field>
-            </div>
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t(lang, "prefsSection")}</p>
-            <div className="flex flex-col gap-4 rounded-2xl bg-muted px-4 py-3">
-            <Field>
-              <FieldLabel>{t(lang, "appearance")}</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                spacing={2}
-                className="max-w-none"
-                value={[currentTheme]}
-                onValueChange={(next) => {
-                  const picked = next[next.length - 1] as ThemeChoice | undefined
-                  if (picked) setTheme(picked)
-                }}
-              >
-                {(Object.keys(THEME_COPY) as ThemeChoice[]).map((item) => {
-                  const Icon = item === "light" ? SunIcon : item === "dark" ? MoonIcon : SmartphoneIcon
-                  return (
-                    <ToggleGroupItem key={item} value={item} className="min-h-[40px] flex-1 px-3">
-                      <Icon data-icon="inline-start" />
-                      {t(lang, THEME_COPY[item])}
-                    </ToggleGroupItem>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-auto gap-1.5 p-0 text-base font-semibold text-destructive hover:text-destructive"
+                      disabled={busy}
+                      onClick={() => setSignOutArmed(true)}
+                    >
+                      <LogOutIcon className="size-4.5" aria-hidden />
+                      {t(lang, "signOut")}
+                    </Button>
                   )
-                })}
-              </ToggleGroup>
-            </Field>
-            <Field>
-              <FieldLabel>{t(lang, "defaultPersona")}</FieldLabel>
-              <div className="no-scrollbar -mx-4 min-w-0 overflow-x-auto overscroll-x-contain snap-x px-4">
-                <ToggleGroup
-                  variant="outline"
-                  spacing={2}
-                  className="max-w-none flex-nowrap"
-                  value={[persona]}
-                  onValueChange={(next) => {
-                    const picked = next[next.length - 1] as Persona | undefined
-                    if (picked) setPersona(picked)
-                  }}
-                >
-                  {PERSONAS.map((item) => (
-                    <ToggleGroupItem key={item.id} value={item.id} className="min-h-[40px] shrink-0 snap-start px-3.5">
-                      {t(lang, PERSONA_COPY[item.id])}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              </div>
-              <FieldDescription>{sampleReminder(persona, "tl", name || profile.name || "Bea").split("\n")[0]}</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel>
-                {t(lang, "demoTime")}
-                {state.offset ? ` · ${state.offset > 0 ? "+" : ""}${state.offset}d` : ""}
-              </FieldLabel>
-              <TimeTravelBar />
-            </Field>
-            </div>
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t(lang, "testSection")}</p>
-            <div className="flex flex-col gap-3 rounded-2xl bg-muted px-4 py-3">
-            {showTestTools ? <ViewAsBar /> : null}
-            <ArmButton
-              className="min-h-[42px] w-full"
-              label={
-                <>
-                  <RefreshCwIcon className="size-4" />
-                  {t(lang, "replayReset")}
-                </>
+                ) : null
               }
-              armedLabel={t(lang, "replaySureReset")}
-              cancelLabel={t(lang, "cancel")}
-              onConfirm={() => {
-                const result = replayOnboarding()
-                notify(result.message)
-                if (result.ok) {
-                  onOpenChange(false)
-                  router.replace("/onboarding")
+            >
+              {linked ? (
+                <PreferenceField label={t(lang, "syncedGoogle")} prefix={<GoogleMark />}>
+                  <p className="truncate text-base font-bold text-foreground">{email}</p>
+                </PreferenceField>
+              ) : (
+                <PreferenceField label={t(lang, "guestBadge")}>
+                  <Button
+                    type="button"
+                    variant="brandLink"
+                    className="h-auto justify-start gap-2 p-0"
+                    onClick={linkAccount}
+                  >
+                    <GoogleMark />
+                    {t(lang, "linkGoogle")}
+                  </Button>
+                </PreferenceField>
+              )}
+
+              <PreferenceField
+                label={t(lang, "recoveryPin")}
+                labelEnd={
+                  <button
+                    type="button"
+                    className="text-muted-foreground"
+                    aria-label={t(lang, "recoveryPin")}
+                    onClick={() => notify(t(lang, "recoveryPinHint"))}
+                  >
+                    <InfoIcon className="size-5" aria-hidden />
+                  </button>
                 }
-              }}
-            />
-            </div>
-          </section>
+              >
+                <Input
+                  id="profile-pin"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pin}
+                  placeholder={recoveryPinHash ? "••••" : t(lang, "claimPinPh")}
+                  onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className={cn(fieldInputClass, "font-heading tracking-code")}
+                />
+              </PreferenceField>
+            </PreferenceSection>
+          </div>
+        </div>
+
+        <div className="shrink-0 px-4 pb-[max(8px,env(safe-area-inset-bottom))] pt-2">
+          <div className="flex w-full gap-2">
+            <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
+              <RotateCcwIcon className="size-4" aria-hidden />
+              {t(lang, "resetPrefs")}
+            </Button>
+            <Button type="button" variant="brand" size="dock" onClick={saveAll}>
+              <SaveIcon className="size-4" aria-hidden />
+              {t(lang, "save")}
+            </Button>
+          </div>
         </div>
       </DrawerContent>
     </Drawer>
   )
-}
-
-function formatSynced(ts: number) {
-  return new Date(ts).toLocaleString("en-PH", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  })
 }

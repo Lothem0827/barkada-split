@@ -8,7 +8,7 @@ export function AppShellSkeleton() {
           <div className="size-4 animate-pulse rounded-sm bg-muted" />
         </div>
       </header>
-      <main className="flex flex-1 flex-col gap-5 px-4 py-4 pb-40">
+      <main className="flex flex-1 flex-col gap-5 px-2 py-4 pb-40">
         <div className="flex flex-col gap-4 rounded-4xl bg-card p-6">
           <div className="h-5 w-28 animate-pulse rounded-md bg-muted" />
           <div className="h-10 w-40 animate-pulse rounded-md bg-muted" />
@@ -38,7 +38,7 @@ export function AppShellSkeleton() {
           </div>
         ))}
       </main>
-      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 px-4 pb-[max(8px,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 px-2 pb-[max(8px,env(safe-area-inset-bottom))]">
         <div className="h-14 flex-1 animate-pulse rounded-full bg-muted" />
         <div className="h-14 flex-1 animate-pulse rounded-full bg-muted" />
       </div>

@@ -49,7 +49,9 @@ export function HomeBalanceCard({
             {parts.sign}
             {parts.whole}
           </span>
-          <span className={`text-2xl leading-8 ${centsClass}`}>{parts.cents}</span>
+          {parts.cents ? (
+            <span className={`text-2xl leading-8 ${centsClass}`}>{parts.cents}</span>
+          ) : null}
         </p>
         <div className="flex flex-col gap-3">
           <div className="flex h-4 w-full gap-1">

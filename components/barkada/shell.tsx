@@ -1,9 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { CrownIcon, HouseIcon, Link2Icon, PlusIcon, SettingsIcon, Undo2Icon } from "lucide-react"
 
 import { ActivityLogCard } from "@/components/barkada/activity-log"
 import { BarkadaView, markActivitySeen, useLastSeenActivity } from "@/components/barkada/barkada-view"
@@ -12,12 +10,12 @@ import { OnboardingView } from "@/components/barkada/onboarding-view"
 import { ExpenseSheet } from "@/components/barkada/expense-sheet"
 import { GastosView } from "@/components/barkada/gastos-view"
 import { HatianView } from "@/components/barkada/hatian-view"
-import { IncomingNudge } from "@/components/barkada/incoming-nudge"
 import { HomeView } from "@/components/barkada/home-view"
 import { InviteBarkadaSheet } from "@/components/barkada/invite-sheet"
 import { LakadSettingsSheet } from "@/components/barkada/lakad-settings-sheet"
 import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
 import { ProfilePill, ProfileSheet } from "@/components/barkada/profile-sheet"
+import { TripHeader } from "@/components/barkada/trip-header"
 import {
   CopySheet,
   JoinSheet,
@@ -32,7 +30,6 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { Card, CardContent } from "@/components/ui/card"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
@@ -43,9 +40,7 @@ import { copyText } from "@/lib/snapshot"
 import { useBarkada } from "@/lib/store"
 import {
   editExpenseDraft,
-  memberName,
   newExpenseDraft,
-  unackedCrownPass,
   type ExpenseDraft,
   type Tab,
 } from "@/lib/types"
@@ -193,16 +188,12 @@ function AppFrame() {
 
   return (
     <div
-      className={`min-h-dvh overflow-x-hidden ${
-        tab === "home" || !trip ? "bg-surface" : "bg-background"
-      }`}
+      className="min-h-dvh overflow-x-hidden bg-surface"
     >
       <Tabs
         value={tab}
         onValueChange={(value) => store.setTab(value as Tab)}
-        className={`min-h-dvh w-full gap-0 ${
-          tab === "home" || !trip ? "bg-surface" : "bg-background"
-        } ${tab === "home" || !trip ? "" : "pb-20"}`}
+        className={`min-h-dvh w-full gap-0 bg-surface ${tab === "home" || !trip ? "" : "pb-24"}`}
       >
         {tab === "home" || !trip ? (
           <header className="flex items-center justify-between gap-3 px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
@@ -217,75 +208,23 @@ function AppFrame() {
             <ProfilePill onClick={() => setProfileOpen(true)} />
           </header>
         ) : (
-          <header className="flex items-start gap-2 border-b px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3">
-            <Link
-              href="/"
-              aria-label={t(lang, "home")}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border bg-muted px-2.5 text-sm font-medium"
-            >
-              <HouseIcon className="size-4" />
-              {t(lang, "home")}
-            </Link>
-            <div className="min-w-0 flex-1">
-              <h1 className="line-clamp-2 text-base leading-tight font-extrabold text-foreground sm:text-lg">
-                {trip.name}
-              </h1>
-              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                  <CrownIcon className="size-3.5 shrink-0" />
-                  {memberName(trip, trip.treasurer)}
-                </span>
-                {liveInvite ? (
-                  <>
-                    <span aria-hidden>•</span>
-                    <button
-                      type="button"
-                      onClick={() => openInvite()}
-                      className="inline-flex items-center gap-1 rounded-md bg-card px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground hover:bg-border/40"
-                    >
-                      <Link2Icon className="size-3" />
-                      {trip.joinCode}
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <ProfilePill onClick={() => setProfileOpen(true)} />
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-10 rounded-full"
-                aria-label={t(lang, "settingsBtn")}
-                title={t(lang, "settingsBtn")}
-                onClick={() => setSettingsOpen(true)}
-              >
-                <SettingsIcon />
-              </Button>
-            </div>
-          </header>
+          <TripHeader
+            lang={lang}
+            tripName={trip.name}
+            joinCode={trip.joinCode}
+            showJoinCode={liveInvite}
+            onJoinCode={() => openInvite()}
+            onSettings={() => setSettingsOpen(true)}
+          />
         )}
 
-        {trip && tab !== "home" ? (
-          <>
-            <CrownPassBanner />
-            <IncomingNudge
-              onPay={(focusKey) => {
-                store.setTab("hatian")
-                setHatianFocus(focusKey)
-              }}
-              onDismiss={() => {}}
-            />
-          </>
-        ) : null}
-
         <main
-          className={`flex flex-col px-4 ${
+          className={`flex flex-col ${
             tab === "home" || !trip
-              ? "gap-0 py-5 pb-40"
-              : trip
-                ? "gap-4 py-4 pb-28"
-                : "gap-4 py-4"
+              ? "gap-0 px-2 py-5 pb-40"
+              : tab === "gastos"
+                ? "gap-4 px-2 py-1 pb-28"
+                : "gap-4 px-2 py-4 pb-28"
           }`}
         >
           <TabsContent value="home">
@@ -332,6 +271,7 @@ function AppFrame() {
                 }}
                 onInvite={() => openInvite()}
                 onOpenWrapped={() => viewWrapped(trip.id)}
+                onSettle={() => store.setTab("hatian")}
               />
             ) : null}
           </TabsContent>
@@ -350,7 +290,6 @@ function AppFrame() {
               <BarkadaView
                 onResetLock={(id, name) => openConfirm({ kind: "reset-lock", id, name })}
                 onInvite={openInvite}
-                onOpenWrapped={() => viewWrapped(trip.id)}
               />
             ) : null}
           </TabsContent>
@@ -359,18 +298,14 @@ function AppFrame() {
           </TabsContent>
         </main>
 
-        {trip && tab !== "home" ? <BottomNav lang={lang} unreadActivity={unreadActivity} /> : null}
+        {trip && tab !== "home" ? (
+          <BottomNav
+            lang={lang}
+            unreadActivity={unreadActivity}
+            onAdd={wrappedTripId ? undefined : openAdd}
+          />
+        ) : null}
       </Tabs>
-
-      {trip && tab !== "home" && !wrappedTripId ? (
-        <Button
-          className="fixed right-[max(1rem,calc(50%-280px+1rem))] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 min-h-[50px] rounded-full px-5 shadow-lg"
-          onClick={openAdd}
-        >
-          <PlusIcon data-icon="inline-start" />
-          {t(lang, "add")}
-        </Button>
-      ) : null}
 
       <ExpenseSheet
         key={draft?.id ?? (expenseOpen ? "new" : "closed")}
@@ -451,56 +386,3 @@ function AppFrame() {
   )
 }
 
-function CrownPassBanner() {
-  const { state, trip, handoff, ackCrownPass } = useBarkada()
-  if (!trip) return null
-  const entry = unackedCrownPass(trip, state.as)
-  if (!entry) return null
-  const { lang } = state
-  const fromName = memberName(trip, entry.actorMemberId)
-  const canReturn = trip.members.some((member) => member.id === entry.actorMemberId)
-
-  return (
-    <div className="px-4 pt-4">
-      <Card className="border-2 border-primary bg-primary text-primary-foreground ring-0">
-        <CardContent className="flex flex-col gap-1">
-          <p className="font-heading inline-flex items-start gap-1.5 text-base font-bold wrap-break-word">
-            <CrownIcon className="mt-0.5 size-4 shrink-0" />
-            <span>{t(lang, "crownBannerTitle").replace("{name}", fromName)}</span>
-          </p>
-          <p className="text-sm text-primary-foreground/80">{t(lang, "crownBannerBody")}</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button
-              className="btn-primary min-h-[42px] bg-primary-foreground text-primary hover:bg-primary-foreground/90"
-              onClick={() => ackCrownPass()}
-            >
-              {t(lang, "crownBannerAck")}
-            </Button>
-            {canReturn ? (
-              <Button
-                variant="secondary"
-                className="btn-soft min-h-[42px]"
-                onClick={() => {
-                  const result = handoff(entry.actorMemberId)
-                  if (result.ok) {
-                    toast.add({
-                      title: t(lang, "crownBackToast").replace("{name}", fromName),
-                      timeout: 1800,
-                    })
-                    return
-                  }
-                  toast.add({ title: result.message, timeout: 1800 })
-                }}
-              >
-                <Undo2Icon data-icon="inline-start" />
-                {t(lang, "crownBannerBack").replace("{name}", fromName)}
-              </Button>
-            ) : (
-              <span />
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}

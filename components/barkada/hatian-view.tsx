@@ -2,74 +2,64 @@
 
 import { useEffect, useRef, useState } from "react"
 import {
-  BanknoteIcon,
   BellIcon,
-  CheckIcon,
-  ClockIcon,
   CopyIcon,
   CrownIcon,
-  HandIcon,
-  InboxIcon,
-  MegaphoneIcon,
   PartyPopperIcon,
-  PlusIcon,
-  SendIcon,
-  TriangleAlertIcon,
-  UsersIcon,
 } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
-import { MascotAvatar, TaliStrip } from "@/components/barkada/tali-strip"
 import { HatianActionSheet } from "@/components/barkada/hatian-action-sheet"
+import { PaymentHistoryCard } from "@/components/barkada/payment-history-card"
+import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
+import {
+  SettlementCard,
+  type SettlementCta,
+  type SettlementPortrait,
+} from "@/components/barkada/settlement-card"
+import { MascotAvatar } from "@/components/barkada/tali-strip"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
-import { MemberSheet } from "@/components/barkada/sheets"
-import { SulkMeter } from "@/components/barkada/sulk-meter"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { toast } from "@/components/ui/toast"
 import {
   balances,
-  dayStr,
   daysOwed,
   explainMemberBalance,
-  fmtAgo,
   fmtDate,
   peso,
-  plain,
-  potOf,
   transfers,
 } from "@/lib/calc"
-import { toast } from "@/components/ui/toast"
+import { signTaliNudge } from "@/lib/companion-ai"
 import { sulkMeta, t, type CopyKey } from "@/lib/i18n"
 import {
   canConfirmTransfer,
-  canCopyTransfer,
   canMarkTransferSent,
   canNudgeTransfer,
   hatianViewerRole,
 } from "@/lib/payments"
-import { signTaliNudge } from "@/lib/companion-ai"
 import { reminder } from "@/lib/reminders"
 import { useBarkada } from "@/lib/store"
 import {
   PERSONAS,
-  activeMembers,
-  digits,
-  gcashOf,
   hasCooldownNudge,
   isTreasurer,
   memberName,
-  newestUnreadPairNudge,
   pairSeenZonedCount,
   type Lang,
   type Persona,
   type Transfer,
   type Trip,
 } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 const PERSONA_COPY: Record<Persona, CopyKey> = {
   default: "personaDefault",
@@ -80,6 +70,8 @@ const PERSONA_COPY: Record<Persona, CopyKey> = {
 }
 
 type HatianScope = "mine" | "all"
+type SettleFilter = "all" | "needsConfirm" | "overdue"
+type HistoryFilter = "all" | "onTime" | "delayed"
 
 export function HatianView({
   onCopy,
@@ -95,12 +87,15 @@ export function HatianView({
   const store = useBarkada()
   const { state, trip, now, markPaid, confirmPayment, sendNudge } = store
   const treasurer = trip ? isTreasurer(state, trip) : false
-  const [openKey, setOpenKey] = useState<string | null>(null)
-  const [cardPersona, setCardPersona] = useState<Record<string, Persona>>({})
   const [hatianScope, setHatianScope] = useState<HatianScope>(treasurer ? "all" : "mine")
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
-  const [gcashMemberId, setGcashMemberId] = useState<string | null>(null)
   const [expandedMathId, setExpandedMathId] = useState<string | null>(null)
+  const [nudgeKey, setNudgeKey] = useState<string | null>(null)
+  const [cardPersona, setCardPersona] = useState<Record<string, Persona>>({})
+  const [settleFilter, setSettleFilter] = useState<SettleFilter>("all")
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all")
+  const [settleFilterOpen, setSettleFilterOpen] = useState(false)
+  const [historyFilterOpen, setHistoryFilterOpen] = useState(false)
   const [payBusy, setPayBusy] = useState(false)
   const payBusyRef = useRef(false)
   const cardRefs = useRef<Record<string, HTMLElement | null>>({})
@@ -121,7 +116,7 @@ export function HatianView({
 
   useEffect(() => {
     if (!focusKey) return
-    setOpenKey(focusKey)
+    setNudgeKey(null)
     setHatianScope((scope) => {
       if (scope === "all") return scope
       const [from, to] = focusKey.split(">")
@@ -137,17 +132,14 @@ export function HatianView({
 
   if (!trip) return null
   const { lang, as, persona } = state
-  const bals = balances(trip)
   const list = transfers(trip)
   const mine = list.filter((row) => row.from === as || row.to === as)
-  const visible = hatianScope === "mine" ? mine : list
+  const scopeList = hatianScope === "mine" ? mine : list
   const sent = trip.payments.filter((payment) => payment.status === "sent")
   const done = trip.payments
     .filter((payment) => payment.status === "confirmed")
     .slice()
     .sort((a, b) => b.ts - a.ts)
-  const pot = potOf(list)
-  const members = activeMembers(trip).slice().sort((a, b) => bals[a.id] - bals[b.id])
   const selectedPayment = trip.payments.find((payment) => payment.id === selectedPaymentId) ?? null
 
   function keyOf(row: Transfer) {
@@ -158,334 +150,153 @@ export function HatianView({
     return cardPersona[key] ?? persona
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <ToggleGroup
-        variant="outline"
-        spacing={1}
-        className="flex w-full"
-        value={[hatianScope]}
-        onValueChange={(next) => {
-          const picked = next[next.length - 1]
-          if (picked === "mine" || picked === "all") setHatianScope(picked)
-        }}
-      >
-        <ToggleGroupItem value="mine" className="min-h-[40px] flex-1 px-3.5">
-          <HandIcon data-icon="inline-start" />
-          {t(lang, "myHatian").replace("{n}", String(mine.length))}
-        </ToggleGroupItem>
-        <ToggleGroupItem value="all" className="min-h-[40px] flex-1 px-3.5">
-          <UsersIcon data-icon="inline-start" />
-          {t(lang, "allHatian").replace("{n}", String(list.length))}
-        </ToggleGroupItem>
-      </ToggleGroup>
+  const visible = scopeList.filter((row) => {
+    const pending = sent.find((payment) => payment.from === row.from && payment.to === row.to)
+    const days = daysOwed(trip, row.from, now)
+    const overdue = sulkMeta(lang, days).level >= 3
+    if (settleFilter === "needsConfirm") return !!pending
+    if (settleFilter === "overdue") return overdue && !pending
+    return true
+  })
 
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold">{t(lang, "members")}</h2>
-        <span className="text-sm text-muted-foreground">{t(lang, "plusOwed")}</span>
+  const history = done.filter((payment) => {
+    if (historyFilter === "onTime") return !payment.daysLate
+    if (historyFilter === "delayed") return !!payment.daysLate
+    return true
+  })
+
+  const nudgeRow = nudgeKey
+    ? list.find((row) => keyOf(row) === nudgeKey) ?? null
+    : null
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex w-full items-center rounded-settle-tabs bg-card p-1">
+        {(
+          [
+            ["mine", t(lang, "myHatian").replace("{n}", String(mine.length))],
+            ["all", t(lang, "allHatian").replace("{n}", String(list.length))],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setHatianScope(value)}
+            className={cn(
+              "min-w-0 flex-1 rounded-header px-4 py-2.5 text-center text-base font-semibold whitespace-nowrap transition",
+              hatianScope === value
+                ? "bg-foreground text-background"
+                : "bg-transparent text-muted-foreground"
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      <Card>
-        <CardContent className="flex flex-col gap-3">
-          <TaliStrip trip={trip} viewerId={as} activeTab="hatian" now={now} lang={lang} />
-          <ItemGroup>
-            {members.map((member) => {
-              const value = bals[member.id]
+
+      <section className="flex flex-col items-center gap-4">
+        <SectionFilterHeader
+          lang={lang}
+          title={t(lang, "settle")}
+          onFilter={() => setSettleFilterOpen(true)}
+        />
+
+        {visible.length ? (
+          <div className="flex w-full flex-col gap-2">
+            {visible.map((row) => {
+              const key = keyOf(row)
+              const pending = sent.find(
+                (payment) => payment.from === row.from && payment.to === row.to
+              )
+              const role = hatianViewerRole(as, trip.treasurer, row.from, row.to)
+              const days = daysOwed(trip, row.from, now)
+              const meta = sulkMeta(lang, days)
+              const fromName = memberName(trip, row.from)
+              const toName = memberName(trip, row.to)
+              const showConfirm =
+                !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
+              const showMarkPaid =
+                !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
+              const showNudge =
+                canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
+              const nudgeLocked = hasCooldownNudge(
+                trip.nudges,
+                row.from,
+                row.to,
+                trip.treasurer,
+                now
+              )
+              const showSulk = meta.level >= 3 && !pending
+              const portrait: SettlementPortrait = showConfirm
+                ? "celebration"
+                : showSulk
+                  ? "overdue"
+                  : "current"
+              const cta: SettlementCta = showConfirm
+                ? "confirm"
+                : showMarkPaid
+                  ? "markPaid"
+                  : "none"
+              const subtitle =
+                role === "debtor"
+                  ? t(lang, "youPay").replace("{name}", toName)
+                  : role === "creditor"
+                    ? t(lang, "youCollect").replace("{name}", fromName)
+                    : t(lang, "treasOversight")
+                        .replace("{from}", fromName)
+                        .replace("{to}", toName)
+              const mathId = row.from + "-" + row.to
+              const expanded = expandedMathId === mathId
+
               return (
-                <Item key={member.id}>
-                  <ItemContent>
-                    <ItemTitle className="flex-wrap">
-                      {member.name}
-                      {member.id === as ? <Badge variant="secondary">{t(lang, "you")}</Badge> : null}
-                    </ItemTitle>
-                    {value < 0 ? (
-                      <SulkMeter days={daysOwed(trip, member.id, now)} lang={lang} />
-                    ) : (
-                      <ItemDescription>
-                        {value > 0 ? t(lang, "sisingilin") : t(lang, "quits")}
-                      </ItemDescription>
-                    )}
-                  </ItemContent>
-                  <ItemActions>
-                    <span
-                      className={`font-mono font-semibold tabular-nums ${value < 0 ? "text-destructive" : value > 0 ? "text-foreground" : "text-muted-foreground"}`}
-                    >
-                      {value > 0 ? "+" : ""}
-                      {peso(value)}
-                    </span>
-                  </ItemActions>
-                </Item>
+                <SettlementCard
+                  key={key}
+                  lang={lang}
+                  fromName={fromName}
+                  toName={toName}
+                  subtitle={subtitle}
+                  amountCents={row.pay}
+                  portrait={portrait}
+                  days={days}
+                  sulkName={fromName}
+                  showSulk={showSulk}
+                  cta={cta}
+                  expanded={expanded}
+                  showNudge={showNudge}
+                  nudgeLocked={nudgeLocked}
+                  payBusy={payBusy}
+                  onToggleExpand={() =>
+                    setExpandedMathId((current) => (current === mathId ? null : mathId))
+                  }
+                  onNudge={() => setNudgeKey(key)}
+                  onConfirm={
+                    pending
+                      ? () => runPay(() => confirmPayment(pending.id))
+                      : undefined
+                  }
+                  onMarkPaid={() =>
+                    runPay(() => markPaid(row.from, row.to, row.amount))
+                  }
+                  cardRef={(node) => {
+                    cardRefs.current[key] = node
+                  }}
+                  className={focusKey === key ? "ring-2 ring-ring ring-offset-2" : undefined}
+                >
+                  {expanded ? (
+                    <MathBreakdown trip={trip} row={row} lang={lang} viewerId={as} />
+                  ) : null}
+                </SettlementCard>
               )
             })}
-          </ItemGroup>
-        </CardContent>
-      </Card>
-
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold">{t(lang, "settle")}</h2>
-        <span className="text-sm text-muted-foreground">
-          {list.length} {t(lang, "transfers")}
-          {trip.roundTo ? " · " + t(lang, "rounded") + " " + peso(trip.roundTo) : ""}
-        </span>
-      </div>
-
-      {visible.length ? (
-        visible.map((row) => {
-          const key = keyOf(row)
-          const pending = sent.find((payment) => payment.from === row.from && payment.to === row.to)
-          const role = hatianViewerRole(as, trip.treasurer, row.from, row.to)
-          const sulk = sulkMeta(lang, daysOwed(trip, row.from, now))
-          const fromName = memberName(trip, row.from)
-          const toName = memberName(trip, row.to)
-
-          if (role === "uninvolved") {
-            return (
-              <div
-                key={key}
-                ref={(node) => {
-                  cardRefs.current[key] = node
-                }}
-                className="flex items-center justify-between gap-3 rounded-full border bg-background px-3.5 py-2.5 text-sm"
-              >
-                <p className="min-w-0 truncate font-medium">
-                  {fromName}
-                  <span className="text-muted-foreground"> → </span>
-                  {toName}
-                </p>
-                <div className="flex shrink-0 items-center gap-2">
-                  <div className="flex flex-col items-end">
-                    <span className="font-mono font-semibold tabular-nums">{peso(row.pay)}</span>
-                    {row.roundingDiff !== 0 ? (
-                      <span className="max-w-[160px] text-right text-[11px] leading-tight text-muted-foreground">
-                        {t(lang, "butalBadge")
-                          .replace("{exact}", peso(row.exactAmount))
-                          .replace("{diff}", (row.roundingDiff > 0 ? "+" : "") + peso(row.roundingDiff))}
-                      </span>
-                    ) : null}
-                  </div>
-                  <Badge variant="secondary">
-                    {pending ? (
-                      <>
-                        <ClockIcon className="size-3.5" />
-                        {t(lang, "sentShort")}
-                      </>
-                    ) : (
-                      sulk.emoji + " " + sulk.name
-                    )}
-                  </Badge>
-                </div>
-              </div>
-            )
-          }
-
-          const number = gcashOf(trip, row.to)
-          const tone = personaOf(key)
-          const fromTreasurer = role === "treasurer_overseeing"
-          const preview = signTaliNudge(reminder(trip, row, tone, "tl", now, { fromTreasurer }))
-          const nudgeLocked =
-            !!pending || hasCooldownNudge(trip.nudges, row.from, row.to, trip.treasurer, now)
-          const incoming = newestUnreadPairNudge(trip.nudges, row.from, row.to, trip.treasurer)
-          const seenCount = pairSeenZonedCount(trip.nudges, row.from, row.to, trip.treasurer)
-          const showCopy = canCopyTransfer(as, trip.treasurer, row.from, row.to)
-          const showNudge = canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
-          const showConfirm = !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
-          const showMarkPaid = !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
-
-          return (
-            <Card
-              key={key}
-              ref={(node) => {
-                cardRefs.current[key] = node
-              }}
-              className={openKey === key ? "ring-2 ring-ring" : undefined}
-            >
-              <CardHeader>
-                <CardTitle className="flex min-w-0 flex-wrap items-center gap-1">
-                  <span className="max-w-[140px] truncate">{fromName}</span>
-                  <span className="text-muted-foreground">→</span>
-                  <span className="max-w-[140px] truncate">{toName}</span>
-                </CardTitle>
-                <CardAction>
-                  <span className="font-mono text-lg font-semibold tabular-nums">{peso(row.pay)}</span>
-                </CardAction>
-                {role === "debtor" ? (
-                  <Badge className="w-fit border-transparent bg-l3/15 text-l3">
-                    <SendIcon className="size-3.5" />
-                    {t(lang, "youPay").replace("{name}", toName)}
-                  </Badge>
-                ) : role === "creditor" ? (
-                  <Badge className="w-fit border-transparent bg-l0/15 text-l0">
-                    <InboxIcon className="size-3.5" />
-                    {t(lang, "youCollect").replace("{name}", fromName)}
-                  </Badge>
-                ) : (
-                  <Badge variant="secondary" className="w-fit">
-                    <CrownIcon className="size-3.5" />
-                    {t(lang, "treasOversight").replace("{from}", fromName).replace("{to}", toName)}
-                  </Badge>
-                )}
-                {row.roundingDiff !== 0 ? (
-                  <CardDescription>
-                    {t(lang, "butalBadge")
-                      .replace("{exact}", peso(row.exactAmount))
-                      .replace("{diff}", (row.roundingDiff > 0 ? "+" : "") + peso(row.roundingDiff))}
-                  </CardDescription>
-                ) : null}
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <MathBreakdown
-                  trip={trip}
-                  row={row}
-                  lang={lang}
-                  viewerId={as}
-                  expanded={expandedMathId === row.from + "-" + row.to}
-                  onToggle={() => {
-                    const id = row.from + "-" + row.to
-                    setExpandedMathId((current) => (current === id ? null : id))
-                  }}
-                />
-                <SulkMeter days={daysOwed(trip, row.from, now)} lang={lang} />
-                {role === "debtor" && incoming ? (
-                  <Alert>
-                    <AlertDescription>
-                      <MegaphoneIcon className="mr-1 inline size-3.5 align-[-2px]" />
-                      {t(lang, "nudgedYou").replace("{name}", memberName(trip, incoming.from))}
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-                {showCopy ? (
-                  <>
-                    <p className="text-sm text-muted-foreground wrap-break-word">
-                      {t(lang, "gcashOf")} {toName}:{" "}
-                      <span className="font-mono select-all">{number || t(lang, "noGcash")}</span>
-                    </p>
-                    {!number && role === "debtor" ? (
-                      <p className="text-sm font-medium text-destructive">
-                        <TriangleAlertIcon className="mr-1 inline size-3.5 align-[-2px]" />
-                        {t(lang, "creditorNoGcash").replace("{name}", toName)}
-                      </p>
-                    ) : null}
-                    <div className="grid grid-cols-2 gap-2">
-                      <CopyAction
-                        size="touch"
-                        variant="outline"
-                        className="w-full"
-                        disabled={!number}
-                        copiedLabel={t(lang, "copyDone")}
-                        onCopy={() => onCopy(digits(number), t(lang, "numCopied"))}
-                      >
-                        <CopyIcon data-icon="inline-start" />
-                        {t(lang, "copyNumOf").replace("{name}", toName)}
-                      </CopyAction>
-                      <CopyAction
-                        size="touch"
-                        variant="outline"
-                        className="w-full"
-                        copiedLabel={t(lang, "copyDone")}
-                        onCopy={() => onCopy(plain(row.pay), plain(row.pay) + " " + t(lang, "copied"))}
-                      >
-                        <BanknoteIcon data-icon="inline-start" />
-                        {t(lang, "copyAmt")}
-                      </CopyAction>
-                    </div>
-                  </>
-                ) : null}
-                {role === "creditor" && !number ? (
-                  <Button
-                    size="touch"
-                    className="w-full"
-                    onClick={() => setGcashMemberId(row.to)}
-                  >
-                    <PlusIcon data-icon="inline-start" />
-                    {t(lang, "addMyGcash")}
-                  </Button>
-                ) : null}
-                {role === "debtor" && pending ? (
-                  <Badge variant="secondary" className="w-fit whitespace-normal">
-                    <ClockIcon className="size-3.5 shrink-0" />
-                    {t(lang, "sentWaitConfirm")
-                      .replace("{amt}", peso(pending.amount))
-                      .replace("{name}", toName)}
-                  </Badge>
-                ) : null}
-                {showConfirm && pending ? (
-                  <Button
-                    size="cta"
-                    className={
-                      role === "creditor"
-                        ? "min-h-[46px] bg-l0 text-white hover:bg-l0/90"
-                        : "min-h-[46px]"
-                    }
-                    disabled={payBusy}
-                    onClick={() => runPay(() => confirmPayment(pending.id))}
-                  >
-                    <CheckIcon data-icon="inline-start" />
-                    {t(lang, "confirmReceived").replace("{amt}", peso(pending.amount))}
-                  </Button>
-                ) : null}
-                {showMarkPaid && role === "debtor" ? (
-                  <Button
-                    size="cta"
-                    className="min-h-[46px]"
-                    disabled={payBusy}
-                    onClick={() => runPay(() => markPaid(row.from, row.to, row.amount))}
-                  >
-                    <HandIcon data-icon="inline-start" />
-                    {t(lang, "paidAmt").replace("{amt}", peso(row.pay))}
-                  </Button>
-                ) : null}
-                {showNudge ? (
-                  <NudgeComposer
-                    trip={trip}
-                    row={row}
-                    lang={lang}
-                    tone={tone}
-                    preview={preview}
-                    nudgeLocked={nudgeLocked}
-                    fromTreasurer={fromTreasurer}
-                    seenCount={seenCount}
-                    onTone={(next) => setCardPersona((prev) => ({ ...prev, [key]: next }))}
-                    onNudge={() => {
-                      const result = sendNudge(row.from, row.to, row.amount, tone, preview)
-                      toast.add({ title: result.message, timeout: 1800 })
-                    }}
-                    onCopy={() => onCopy(preview, t(lang, "msgCopied"))}
-                  />
-                ) : null}
-                {showMarkPaid && role === "treasurer_overseeing" ? (
-                  <Button
-                    size="cta"
-                    className="min-h-[46px]"
-                    disabled={payBusy}
-                    onClick={() => runPay(() => markPaid(row.from, row.to, row.amount))}
-                  >
-                    <HandIcon data-icon="inline-start" />
-                    {t(lang, "markPaidCta")}
-                  </Button>
-                ) : null}
-                {showMarkPaid && role === "creditor" ? (
-                  <Button
-                    size="touch"
-                    variant="ghost"
-                    className="w-full text-muted-foreground"
-                    disabled={payBusy}
-                    onClick={() => runPay(() => markPaid(row.from, row.to, row.amount))}
-                  >
-                    {t(lang, "markPaidBehalf")}
-                  </Button>
-                ) : null}
-              </CardContent>
-            </Card>
-          )
-        })
-      ) : (
-        list.length && hatianScope === "mine" ? (
-          <Empty className="border">
+          </div>
+        ) : list.length && hatianScope === "mine" ? (
+          <Empty className="w-full border">
             <EmptyHeader>
               <EmptyTitle>{t(lang, "noMyDebts")}</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : trip.expenses.length > 0 && list.length === 0 ? (
-          <Card className="border-primary">
+          <Card className="w-full border-primary">
             <CardHeader>
               <CardTitle className="flex items-start gap-2">
                 <PartyPopperIcon className="mt-0.5 size-5 shrink-0" />
@@ -497,7 +308,7 @@ export function HatianView({
             </CardContent>
           </Card>
         ) : (
-          <Empty className="border">
+          <Empty className="w-full border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <PartyPopperIcon />
@@ -505,91 +316,38 @@ export function HatianView({
               <EmptyTitle>{t(lang, "noDebts")}</EmptyTitle>
             </EmptyHeader>
           </Empty>
-        )
-      )}
-
-      {trip.roundTo && list.length ? (
-        <Alert>
-          <AlertTitle className="flex justify-between gap-2">
-            <span>{t(lang, "pot")}</span>
-            <span className="font-mono">
-              {pot >= 0 ? "+" : ""}
-              {peso(pot)}
-            </span>
-          </AlertTitle>
-          <AlertDescription>{t(lang, "potHint")}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      {sent.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t(lang, "waiting")}</CardTitle>
-            <CardDescription>
-              <Badge variant="secondary">{sent.length}</Badge>
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ItemGroup>
-              {sent.map((payment) => (
-                <Item
-                  key={payment.id}
-                  render={<button type="button" />}
-                  className="cursor-pointer text-left hover:bg-muted/50"
-                  onClick={() => setSelectedPaymentId(payment.id)}
-                >
-                  <ItemContent>
-                    <ItemTitle className="flex-wrap">
-                      {memberName(trip, payment.from)} → {memberName(trip, payment.to)}
-                    </ItemTitle>
-                    <ItemDescription>
-                      {t(lang, "sent")} · {fmtAgo(payment.ts, now, lang)}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <span className="font-mono tabular-nums">{peso(payment.amount)}</span>
-                  </ItemActions>
-                </Item>
-              ))}
-            </ItemGroup>
-          </CardContent>
-        </Card>
-      ) : null}
+        )}
+      </section>
 
       {done.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t(lang, "payments")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ItemGroup>
-              {done.map((payment) => (
-                <Item
+        <section className="flex flex-col items-center gap-4">
+          <SectionFilterHeader
+            lang={lang}
+            title={t(lang, "payments")}
+            onFilter={() => setHistoryFilterOpen(true)}
+          />
+          <div className="flex w-full flex-col gap-2">
+            {history.map((payment) => {
+              const fromName = memberName(trip, payment.from)
+              const toName = memberName(trip, payment.to)
+              const meta = payment.daysLate
+                ? t(lang, "daysBeforePaying").replace("{n}", String(payment.daysLate))
+                : t(lang, "paidOnTime")
+              return (
+                <PaymentHistoryCard
                   key={payment.id}
-                  render={<button type="button" />}
-                  className="cursor-pointer text-left hover:bg-muted/50"
+                  fromName={fromName}
+                  toName={toName}
+                  meta={`${fmtDate(payment.ts)} · ${meta}`}
+                  amountCents={payment.amount}
                   onClick={() => setSelectedPaymentId(payment.id)}
-                >
-                  <ItemContent>
-                    <ItemTitle className="flex-wrap">
-                      {memberName(trip, payment.from)} → {memberName(trip, payment.to)}
-                    </ItemTitle>
-                    <ItemDescription>
-                      {fmtDate(payment.ts)} ·{" "}
-                      {payment.daysLate ? dayLate(payment.daysLate, lang) : t(lang, "onTime")}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <span className="font-mono tabular-nums">{peso(payment.amount)}</span>
-                  </ItemActions>
-                </Item>
-              ))}
-            </ItemGroup>
-          </CardContent>
-        </Card>
+                />
+              )
+            })}
+          </div>
+        </section>
       ) : null}
 
-      <p className="text-sm text-muted-foreground">{t(lang, "noMoney")}</p>
       <HatianActionSheet
         payment={selectedPayment}
         open={!!selectedPayment}
@@ -597,13 +355,145 @@ export function HatianView({
           if (!next) setSelectedPaymentId(null)
         }}
       />
-      <MemberSheet
-        open={!!gcashMemberId}
-        memberId={gcashMemberId}
+
+      <Drawer open={settleFilterOpen} onOpenChange={setSettleFilterOpen} swipeDirection="down" showSwipeHandle>
+        <DrawerContent className="mx-auto">
+          <DrawerHeader>
+            <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
+          </DrawerHeader>
+          <div className="flex flex-col gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+            {(
+              [
+                ["all", "filterAll"],
+                ["needsConfirm", "filterNeedsConfirm"],
+                ["overdue", "filterOverdue"],
+              ] as const
+            ).map(([value, key]) => (
+              <Button
+                key={value}
+                variant={settleFilter === value ? "default" : "outline"}
+                size="cta"
+                onClick={() => {
+                  setSettleFilter(value)
+                  setSettleFilterOpen(false)
+                }}
+              >
+                {t(lang, key)}
+              </Button>
+            ))}
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      <Drawer open={historyFilterOpen} onOpenChange={setHistoryFilterOpen} swipeDirection="down" showSwipeHandle>
+        <DrawerContent className="mx-auto">
+          <DrawerHeader>
+            <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
+          </DrawerHeader>
+          <div className="flex flex-col gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+            {(
+              [
+                ["all", "filterAll"],
+                ["onTime", "filterOnTime"],
+                ["delayed", "filterDelayed"],
+              ] as const
+            ).map(([value, key]) => (
+              <Button
+                key={value}
+                variant={historyFilter === value ? "default" : "outline"}
+                size="cta"
+                onClick={() => {
+                  setHistoryFilter(value)
+                  setHistoryFilterOpen(false)
+                }}
+              >
+                {t(lang, key)}
+              </Button>
+            ))}
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      <Drawer
+        open={!!nudgeRow}
         onOpenChange={(open) => {
-          if (!open) setGcashMemberId(null)
+          if (!open) setNudgeKey(null)
         }}
-      />
+        swipeDirection="down"
+        showSwipeHandle
+      >
+        <DrawerContent className="mx-auto">
+          <DrawerHeader>
+            <DrawerTitle>{t(lang, "nudge")}</DrawerTitle>
+          </DrawerHeader>
+          {nudgeRow ? (
+            <div className="px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+              <NudgeComposer
+                trip={trip}
+                row={nudgeRow}
+                lang={lang}
+                tone={personaOf(keyOf(nudgeRow))}
+                preview={signTaliNudge(
+                  reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
+                    fromTreasurer:
+                      hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                      "treasurer_overseeing",
+                  })
+                )}
+                nudgeLocked={hasCooldownNudge(
+                  trip.nudges,
+                  nudgeRow.from,
+                  nudgeRow.to,
+                  trip.treasurer,
+                  now
+                )}
+                fromTreasurer={
+                  hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                  "treasurer_overseeing"
+                }
+                seenCount={pairSeenZonedCount(
+                  trip.nudges,
+                  nudgeRow.from,
+                  nudgeRow.to,
+                  trip.treasurer
+                )}
+                onTone={(next) =>
+                  setCardPersona((prev) => ({ ...prev, [keyOf(nudgeRow)]: next }))
+                }
+                onNudge={() => {
+                  const result = sendNudge(
+                    nudgeRow.from,
+                    nudgeRow.to,
+                    nudgeRow.amount,
+                    personaOf(keyOf(nudgeRow)),
+                    signTaliNudge(
+                      reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
+                        fromTreasurer:
+                          hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                          "treasurer_overseeing",
+                      })
+                    )
+                  )
+                  toast.add({ title: result.message, timeout: 1800 })
+                  setNudgeKey(null)
+                }}
+                onCopy={() =>
+                  onCopy(
+                    signTaliNudge(
+                      reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
+                        fromTreasurer:
+                          hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                          "treasurer_overseeing",
+                      })
+                    ),
+                    t(lang, "msgCopied")
+                  )
+                }
+              />
+            </div>
+          ) : null}
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }
@@ -636,7 +526,7 @@ function NudgeComposer({
   const fromName = memberName(trip, row.from)
   const toName = memberName(trip, row.to)
   return (
-    <div className="flex flex-col gap-2 border-t border-dashed pt-3">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-bold">
           {fromTreasurer ? (
@@ -713,134 +603,110 @@ function MathBreakdown({
   row,
   lang,
   viewerId,
-  expanded,
-  onToggle,
 }: {
   trip: Trip
   row: Transfer
   lang: Lang
   viewerId: string
-  expanded: boolean
-  onToggle: () => void
 }) {
   const mine = viewerId === row.from
   const fromName = memberName(trip, row.from)
   const toName = memberName(trip, row.to)
   const who = mine ? t(lang, "you") : fromName
-  const pill = mine
-    ? t(lang, "mathWhyDebtor").replace("{amt}", peso(row.pay)).replace("{name}", toName)
-    : t(lang, "mathWhyOther").replace("{name}", fromName)
-  const math = expanded ? explainMemberBalance(trip, row.from) : null
-  const payNet = math ? math.confirmedSentByMe - math.confirmedReceivedByMe : 0
+  const math = explainMemberBalance(trip, row.from)
+  const payNet = math.confirmedSentByMe - math.confirmedReceivedByMe
 
   return (
-    <div className="min-w-0">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={onToggle}
-        className="flex min-h-[34px] max-w-full items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-left text-xs font-semibold transition active:scale-95"
-      >
-        <span className="min-w-0 wrap-break-word">🧮 {pill}</span>
-        <span className="shrink-0">{expanded ? "▴" : "▾"}</span>
-      </button>
-      {math ? (
-        <div className="mt-2 space-y-3 rounded-xl border border-border bg-background/70 p-3 font-mono text-xs">
-          <div className="space-y-1.5">
-            <p className="font-sans font-semibold">🧾 {t(lang, "mathReceipt")}</p>
-            {math.lineItems.map((item) => {
-              if (item.myShare > 0 && item.iPaid === 0) {
-                return (
-                  <div key={item.id} className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 wrap-break-word">
-                      {item.title} ({t(lang, "mathPaidBy").replace("{name}", item.payerName)})
-                    </span>
-                    <span className="shrink-0 text-l3 tabular-nums">{peso(-item.myShare)}</span>
-                  </div>
-                )
-              }
-              if (item.iPaid > 0) {
-                return (
-                  <div key={item.id} className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 wrap-break-word">
-                      {item.title} (
-                      {t(lang, "mathFronted")
-                        .replace("{who}", who)
-                        .replace("{paid}", peso(item.iPaid))
-                        .replace("{share}", peso(item.myShare))}
-                      )
-                    </span>
-                    <span className="shrink-0 text-l0 tabular-nums">{signedPeso(item.netImpact)}</span>
-                  </div>
-                )
-              }
-              if (item.isLibreForMe) {
-                return (
-                  <div key={item.id} className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 wrap-break-word">
-                      🎁 {item.title} ({t(lang, "mathLibre")})
-                    </span>
-                    <span className="shrink-0 tabular-nums">{peso(0)}</span>
-                  </div>
-                )
-              }
-              return null
-            })}
-            {math.confirmedSentByMe > 0 || math.confirmedReceivedByMe > 0 ? (
-              <div className="flex items-start justify-between gap-2">
-                <span className="min-w-0 wrap-break-word">✅ {t(lang, "mathConfirmedPays")}</span>
-                <span className="shrink-0 tabular-nums">{signedPeso(payNet)}</span>
+    <div className="w-full space-y-3 rounded-xl border border-border bg-background/70 p-3 font-mono text-xs">
+      <div className="space-y-1.5">
+        <p className="font-sans font-semibold">🧾 {t(lang, "mathReceipt")}</p>
+        {math.lineItems.map((item) => {
+          if (item.myShare > 0 && item.iPaid === 0) {
+            return (
+              <div key={item.id} className="flex items-start justify-between gap-2">
+                <span className="min-w-0 wrap-break-word">
+                  {item.title} ({t(lang, "mathPaidBy").replace("{name}", item.payerName)})
+                </span>
+                <span className="shrink-0 text-l3 tabular-nums">{peso(-item.myShare)}</span>
               </div>
-            ) : null}
-          </div>
-          <div className="space-y-1 border-t border-dashed border-border pt-2">
-            <p className="font-sans font-semibold">🧮 {t(lang, "mathFormula")}</p>
-            <div className="flex items-start justify-between gap-2">
-              <span className="min-w-0 wrap-break-word">{t(lang, "mathConsumed").replace("{who}", who)}</span>
-              <span className="shrink-0 tabular-nums">{peso(-math.totalMyConsumption)}</span>
-            </div>
-            <div className="flex items-start justify-between gap-2">
-              <span className="min-w-0 wrap-break-word">{t(lang, "mathAbono").replace("{who}", who)}</span>
-              <span className="shrink-0 text-l0 tabular-nums">{signedPeso(math.totalPaidByMe)}</span>
-            </div>
-            {math.confirmedSentByMe > 0 || math.confirmedReceivedByMe > 0 ? (
-              <div className="flex items-start justify-between gap-2">
-                <span className="min-w-0 wrap-break-word">{t(lang, "mathConfirmed")}</span>
-                <span className="shrink-0 tabular-nums">{signedPeso(payNet)}</span>
+            )
+          }
+          if (item.iPaid > 0) {
+            return (
+              <div key={item.id} className="flex items-start justify-between gap-2">
+                <span className="min-w-0 wrap-break-word">
+                  {item.title} (
+                  {t(lang, "mathFronted")
+                    .replace("{who}", who)
+                    .replace("{paid}", peso(item.iPaid))
+                    .replace("{share}", peso(item.myShare))}
+                  )
+                </span>
+                <span className="shrink-0 text-l0 tabular-nums">{signedPeso(item.netImpact)}</span>
               </div>
-            ) : null}
-            <div className="flex items-start justify-between gap-2 font-semibold">
-              <span className="min-w-0 wrap-break-word">
-                {mine
-                  ? t(lang, "mathNetOweYou").replace("{amt}", peso(Math.abs(math.netBalance)))
-                  : t(lang, "mathNetOweThem")
-                      .replace("{name}", fromName)
-                      .replace("{amt}", peso(Math.abs(math.netBalance)))}
-              </span>
-            </div>
-            {row.roundingDiff !== 0 ? (
-              <p className="min-w-0 wrap-break-word">
-                🪙{" "}
-                {t(lang, "mathButalAdj")
-                  .replace("{diff}", signedPeso(row.roundingDiff))
-                  .replace("{amt}", peso(row.pay))}
-              </p>
-            ) : null}
+            )
+          }
+          if (item.isLibreForMe) {
+            return (
+              <div key={item.id} className="flex items-start justify-between gap-2">
+                <span className="min-w-0 wrap-break-word">
+                  🎁 {item.title} ({t(lang, "mathLibre")})
+                </span>
+                <span className="shrink-0 tabular-nums">{peso(0)}</span>
+              </div>
+            )
+          }
+          return null
+        })}
+        {math.confirmedSentByMe > 0 || math.confirmedReceivedByMe > 0 ? (
+          <div className="flex items-start justify-between gap-2">
+            <span className="min-w-0 wrap-break-word">✅ {t(lang, "mathConfirmedPays")}</span>
+            <span className="shrink-0 tabular-nums">{signedPeso(payNet)}</span>
           </div>
-          <div className="rounded-lg border border-primary/20 bg-primary/10 p-2.5 font-sans text-xs leading-relaxed">
-            🦦💡{" "}
-            {t(lang, "mathSmartSettle")
-              .replaceAll("{creditor}", toName)
-              .replace("{owed}", peso(balances(trip)[row.to] || 0))
-              .replace("{raw}", String(math.rawPairwiseCount))
-              .replace("{amt}", peso(row.pay))}
-          </div>
+        ) : null}
+      </div>
+      <div className="space-y-1 border-t border-dashed border-border pt-2">
+        <p className="font-sans font-semibold">🧮 {t(lang, "mathFormula")}</p>
+        <div className="flex items-start justify-between gap-2">
+          <span className="min-w-0 wrap-break-word">{t(lang, "mathConsumed").replace("{who}", who)}</span>
+          <span className="shrink-0 tabular-nums">{peso(-math.totalMyConsumption)}</span>
         </div>
-      ) : null}
+        <div className="flex items-start justify-between gap-2">
+          <span className="min-w-0 wrap-break-word">{t(lang, "mathAbono").replace("{who}", who)}</span>
+          <span className="shrink-0 text-l0 tabular-nums">{signedPeso(math.totalPaidByMe)}</span>
+        </div>
+        {math.confirmedSentByMe > 0 || math.confirmedReceivedByMe > 0 ? (
+          <div className="flex items-start justify-between gap-2">
+            <span className="min-w-0 wrap-break-word">{t(lang, "mathConfirmed")}</span>
+            <span className="shrink-0 tabular-nums">{signedPeso(payNet)}</span>
+          </div>
+        ) : null}
+        <div className="flex items-start justify-between gap-2 font-semibold">
+          <span className="min-w-0 wrap-break-word">
+            {mine
+              ? t(lang, "mathNetOweYou").replace("{amt}", peso(Math.abs(math.netBalance)))
+              : t(lang, "mathNetOweThem")
+                  .replace("{name}", fromName)
+                  .replace("{amt}", peso(Math.abs(math.netBalance)))}
+          </span>
+        </div>
+        {row.roundingDiff !== 0 ? (
+          <p className="min-w-0 wrap-break-word">
+            🪙{" "}
+            {t(lang, "mathButalAdj")
+              .replace("{diff}", signedPeso(row.roundingDiff))
+              .replace("{amt}", peso(row.pay))}
+          </p>
+        ) : null}
+      </div>
+      <div className="rounded-lg border border-primary/20 bg-primary/10 p-2.5 font-sans text-xs leading-relaxed">
+        🦦💡{" "}
+        {t(lang, "mathSmartSettle")
+          .replaceAll("{creditor}", toName)
+          .replace("{owed}", peso(balances(trip)[row.to] || 0))
+          .replace("{raw}", String(math.rawPairwiseCount))
+          .replace("{amt}", peso(row.pay))}
+      </div>
     </div>
   )
-}
-
-function dayLate(days: number, lang: Lang) {
-  return dayStr(days, lang) + " " + t(lang, "beforePay")
 }

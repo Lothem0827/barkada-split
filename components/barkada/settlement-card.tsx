@@ -1,0 +1,156 @@
+import type { ReactNode } from "react"
+import Image from "next/image"
+import { BellIcon, ChevronDownIcon, BanknoteIcon } from "lucide-react"
+
+import { AmountDisplay } from "@/components/barkada/amount-display"
+import { PaymentDirection } from "@/components/barkada/payment-direction"
+import { SulkMeter } from "@/components/barkada/sulk-meter"
+import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
+import type { Lang } from "@/lib/types"
+
+export type SettlementPortrait = "celebration" | "overdue" | "current"
+export type SettlementCta = "confirm" | "markPaid" | "none"
+
+const PORTRAIT_SRC: Record<SettlementPortrait, string> = {
+  celebration: "/settle/celebration.png",
+  overdue: "/settle/overdue.png",
+  current: "/settle/current.png",
+}
+
+export function SettlementCard({
+  lang,
+  fromName,
+  toName,
+  subtitle,
+  amountCents,
+  portrait,
+  days,
+  sulkName,
+  showSulk,
+  cta,
+  expanded,
+  showNudge,
+  nudgeLocked,
+  payBusy,
+  onToggleExpand,
+  onNudge,
+  onConfirm,
+  onMarkPaid,
+  children,
+  className,
+  cardRef,
+}: {
+  lang: Lang
+  fromName: string
+  toName: string
+  subtitle: string
+  amountCents: number
+  portrait: SettlementPortrait
+  days: number
+  sulkName?: string
+  showSulk?: boolean
+  cta: SettlementCta
+  expanded?: boolean
+  showNudge?: boolean
+  nudgeLocked?: boolean
+  payBusy?: boolean
+  onToggleExpand?: () => void
+  onNudge?: () => void
+  onConfirm?: () => void
+  onMarkPaid?: () => void
+  children?: ReactNode
+  className?: string
+  cardRef?: (node: HTMLElement | null) => void
+}) {
+  return (
+    <div ref={cardRef} className={cn("flex w-full items-start gap-2", className)}>
+      <div className="flex shrink-0 flex-col items-start justify-center gap-2">
+        <div className="relative size-12 overflow-clip rounded-2xl bg-card">
+          <Image
+            src={PORTRAIT_SRC[portrait]}
+            alt=""
+            fill
+            className="object-cover"
+            sizes="48px"
+          />
+        </div>
+        {showNudge ? (
+          <button
+            type="button"
+            disabled={nudgeLocked}
+            onClick={onNudge}
+            className="flex size-12 flex-col items-center justify-center gap-0.5 overflow-clip rounded-2xl bg-card p-1 disabled:opacity-50"
+            aria-label={t(lang, "nudge")}
+          >
+            <BellIcon className="size-4 text-muted-foreground" />
+            <span className="text-center text-2xs font-semibold text-muted-foreground">
+              {t(lang, "nudge")}
+            </span>
+          </button>
+        ) : null}
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-6 overflow-clip rounded-tl-xl rounded-tr-4xl rounded-br-4xl rounded-bl-4xl bg-card p-6">
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-col items-start justify-center gap-2">
+            <PaymentDirection from={fromName} to={toName} />
+            {onToggleExpand ? (
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={onToggleExpand}
+                className="flex items-center justify-center gap-1 text-sm font-medium text-muted-foreground"
+              >
+                <span className="whitespace-nowrap">{subtitle}</span>
+                <ChevronDownIcon
+                  className={cn("size-4 shrink-0 transition", expanded ? "rotate-180" : null)}
+                />
+              </button>
+            ) : (
+              <p className="text-sm font-medium text-muted-foreground whitespace-nowrap">{subtitle}</p>
+            )}
+          </div>
+          <AmountDisplay
+            cents={amountCents}
+            wholeClassName="text-lg"
+            centsClassName="text-sm"
+            className="shrink-0"
+          />
+        </div>
+
+        {children}
+
+        {showSulk ? (
+          <SulkMeter variant="bar" days={days} lang={lang} name={sulkName ?? fromName} />
+        ) : null}
+
+        {cta === "confirm" && onConfirm ? (
+          <Button
+            type="button"
+            size="cta"
+            disabled={payBusy}
+            onClick={onConfirm}
+            className="w-full rounded-full bg-meter-others text-white hover:bg-meter-others/90"
+          >
+            <BanknoteIcon data-icon="inline-start" />
+            {t(lang, "clickConfirmPayment")}
+          </Button>
+        ) : null}
+
+        {cta === "markPaid" && onMarkPaid ? (
+          <button
+            type="button"
+            disabled={payBusy}
+            onClick={onMarkPaid}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl p-3 text-base font-semibold text-brand-muted disabled:opacity-50"
+          >
+            <BanknoteIcon className="size-4" />
+            {t(lang, "markPaidBehalf")}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}

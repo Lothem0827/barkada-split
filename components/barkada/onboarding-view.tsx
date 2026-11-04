@@ -133,7 +133,7 @@ function AvatarRow({
   onChange: (avatar: string) => void
 }) {
   return (
-    <div className="no-scrollbar -mx-4 min-w-0 overflow-x-auto overscroll-x-contain snap-x px-1 py-1">
+    <div className="no-scrollbar -mx-2 min-w-0 overflow-x-auto overscroll-x-contain snap-x px-1 py-1">
       <div className="flex w-max gap-2">
         {QUICK_AVATARS.map((avatar) => (
           <Button
@@ -294,7 +294,7 @@ export function OnboardingView() {
         </header>
 
         <main
-          className={`flex min-h-0 min-w-0 flex-1 flex-col px-4 ${
+          className={`flex min-h-0 min-w-0 flex-1 flex-col px-2 ${
             step === "intent" || (step === "join" && joinShort) ? "overflow-hidden py-2" : "overflow-y-auto py-4"
           }`}
         >
@@ -521,7 +521,7 @@ export function OnboardingView() {
         </main>
 
         {step === "intent" || showJoinCode || step === "create" || (step === "sync" && !syncing && !profile.name.trim()) ? (
-          <footer className="flex shrink-0 flex-col gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur">
+          <footer className="flex shrink-0 flex-col gap-2 border-t bg-background/95 px-2 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur">
             {step === "intent" ? (
               <div className="flex flex-col gap-3">
                 <button type="button" className="text-left" onClick={() => go("join")}>

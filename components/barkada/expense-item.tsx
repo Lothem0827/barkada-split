@@ -1,0 +1,359 @@
+"use client"
+
+import { useState } from "react"
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  EllipsisVerticalIcon,
+  PencilIcon,
+  TriangleAlertIcon,
+  Undo2Icon,
+} from "lucide-react"
+
+import { AmountDisplay } from "@/components/barkada/amount-display"
+import { ArmButton } from "@/components/barkada/arm-button"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
+import { namesList, peso, sharesOf, totalOf } from "@/lib/calc"
+import { t, type CopyKey } from "@/lib/i18n"
+import { useBarkada } from "@/lib/store"
+import { memberName, type Expense, type Lang, type Trip } from "@/lib/types"
+
+const METHOD_KEY: Record<Expense["method"], CopyKey> = {
+  even: "even",
+  item: "item",
+  exclude: "exclude",
+  libre: "libre",
+}
+
+const RETURN_REASONS = ["reasonWrong", "reasonSplit", "reasonDuplicate", "reasonCancel"] as const
+
+const thumbClass = "h-auto min-h-[40px] whitespace-normal px-2 text-center leading-tight"
+
+function sameList(left: string[], right: string[]) {
+  if (left.length !== right.length) return false
+  const a = left.slice().sort()
+  const b = right.slice().sort()
+  return a.every((id, index) => id === b[index])
+}
+
+function sameItems(left: Expense["items"], right: Expense["items"]) {
+  if (left.length !== right.length) return false
+  return left.every(
+    (item, index) =>
+      item.name === right[index].name && item.price === right[index].price && sameList(item.eaters, right[index].eaters)
+  )
+}
+
+function reasonText(lang: Lang, reason?: string) {
+  if (!reason) return ""
+  if ((RETURN_REASONS as readonly string[]).includes(reason)) return t(lang, reason as (typeof RETURN_REASONS)[number])
+  return reason
+}
+
+function proposalLines(trip: Trip, expense: Expense, lang: Lang) {
+  const next = expense.pendingEdit
+  if (!next) return []
+  const lines: string[] = []
+  if (next.title !== expense.title) {
+    lines.push(t(lang, "diffTitle").replace("{from}", expense.title).replace("{to}", next.title))
+  }
+  if (totalOf(expense) !== totalOf(next)) lines.push(`${peso(totalOf(expense))} → ${peso(totalOf(next))}`)
+  if (next.payer !== expense.payer) {
+    lines.push(
+      t(lang, "diffPayer")
+        .replace("{from}", memberName(trip, expense.payer))
+        .replace("{to}", memberName(trip, next.payer))
+    )
+  }
+  if (next.method !== expense.method) {
+    lines.push(
+      t(lang, "diffMethod")
+        .replace("{from}", t(lang, METHOD_KEY[expense.method]))
+        .replace("{to}", t(lang, METHOD_KEY[next.method]))
+    )
+  }
+  if (!sameList(expense.ex, next.ex)) lines.push(t(lang, "diffPeople"))
+  if (!sameItems(expense.items, next.items)) lines.push(t(lang, "diffItems"))
+  if (!lines.length) lines.push(t(lang, "diffDetails"))
+  return lines
+}
+
+function splitLabel(expense: Expense, lang: Lang) {
+  if (expense.items.length > 0) {
+    return `Itemized (${expense.items.length})`
+  }
+  return t(lang, METHOD_KEY[expense.method])
+}
+
+export function ExpenseItem({
+  trip,
+  expense,
+  proposalActions,
+  onApprove,
+  onReject,
+  onApproveEdit,
+  onRejectEdit,
+  onEdit,
+  onDelete,
+}: {
+  trip: Trip
+  expense: Expense
+  proposalActions?: boolean
+  onApprove?: () => void
+  onReject?: (reason: string) => void
+  onApproveEdit?: () => void
+  onRejectEdit?: () => void
+  onEdit?: () => void
+  onDelete?: () => void
+}) {
+  const { state } = useBarkada()
+  const { lang, as } = state
+  const [expanded, setExpanded] = useState(false)
+  const [returning, setReturning] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [photoOpen, setPhotoOpen] = useState(false)
+  const shares = sharesOf(trip, expense)
+  const pending = expense.status === "pending"
+  const rejected = expense.status === "rejected"
+  const mine = expense.addedBy === as
+  const hasMenu = !!(onEdit || onDelete)
+  const hasItems = expense.items.length > 0
+  const shareMembers = trip.members.filter((member) => (shares[member.id] || 0) > 0)
+
+  return (
+    <>
+      <article
+        className={
+          rejected
+            ? "rounded-4xl border border-amber-600 bg-amber-50 p-6 ring-2 ring-amber-500/80 dark:bg-amber-500/10"
+            : pending
+              ? "rounded-4xl bg-card p-6 ring-2 ring-dashed ring-amber-500/80"
+              : "rounded-4xl bg-card p-6"
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              {expense.photoUrl ? (
+                <button
+                  type="button"
+                  className="size-12 shrink-0 overflow-hidden rounded-2xl bg-mascot-peach"
+                  onClick={() => setPhotoOpen(true)}
+                  aria-label={expense.title}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={expense.photoUrl} alt="" className="size-full object-cover" />
+                </button>
+              ) : null}
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <p className="truncate text-base font-semibold text-foreground">{expense.title}</p>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((value) => !value)}
+                >
+                  {splitLabel(expense, lang)}
+                  <ChevronDownIcon
+                    className={`size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
+                  />
+                </button>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <AmountDisplay
+                cents={totalOf(expense)}
+                wholeClassName="text-lg font-bold"
+                centsClassName="text-sm"
+              />
+              {hasMenu ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-6"
+                  aria-label={expense.title}
+                  onClick={() => setMenuOpen(true)}
+                >
+                  <EllipsisVerticalIcon className="size-6" />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {pending ? (
+            mine ? (
+              <Badge variant="secondary">
+                <ClockIcon className="size-3.5" />
+                {t(lang, "waitingTreas").replace("{name}", memberName(trip, trip.treasurer))}
+              </Badge>
+            ) : (
+              <Badge variant="secondary">
+                {t(lang, "pending")} · {t(lang, "addedBy")} {memberName(trip, expense.addedBy)}
+              </Badge>
+            )
+          ) : null}
+          {rejected ? (
+            <Badge variant="secondary" className="h-auto whitespace-normal">
+              <TriangleAlertIcon className="size-3.5 shrink-0" />
+              {t(lang, "returnedBy")
+                .replace("{name}", memberName(trip, trip.treasurer))
+                .replace("{reason}", reasonText(lang, expense.rejectionReason))}
+            </Badge>
+          ) : null}
+          {expense.pendingEdit ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-amber-500/70 bg-amber-500/10 p-3">
+              <Badge variant="secondary" className="h-auto whitespace-normal">
+                <PencilIcon className="size-3.5 shrink-0" />
+                {proposalActions
+                  ? t(lang, "editProposed").replace("{name}", memberName(trip, expense.pendingEdit.editedBy))
+                  : t(lang, "editWaiting").replace("{name}", memberName(trip, trip.treasurer))}
+              </Badge>
+              <ul className="flex flex-col gap-1 text-sm">
+                {proposalLines(trip, expense, lang).map((line, index) => (
+                  <li key={index} className="wrap-break-word">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {expanded ? (
+            <>
+              <div className="flex flex-wrap gap-1">
+                {expense.method === "libre" && expense.ex.length
+                  ? expense.ex.map((id) => (
+                      <Badge key={`treat-${id}`} variant="treat">
+                        {t(lang, "freeFor")} {memberName(trip, id)}
+                      </Badge>
+                    ))
+                  : null}
+                {shareMembers.map((member) => (
+                  <Badge key={member.id} variant="share">
+                    <span className="font-semibold">{member.name}</span>
+                    <span className="font-normal"> · </span>
+                    <span className="font-semibold">{peso(shares[member.id])}</span>
+                  </Badge>
+                ))}
+              </div>
+              {hasItems ? (
+                <div className="flex w-full flex-col gap-3 rounded-xl bg-muted p-4 text-xs text-foreground">
+                  {expense.items.map((item, index) => (
+                    <p key={index} className="wrap-break-word">
+                      {item.name} · {peso(item.price)} · {namesList(trip, item.eaters) || t(lang, "everyone")}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+
+          {proposalActions && onApproveEdit && onRejectEdit ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Button className={thumbClass} onClick={onApproveEdit}>
+                <CheckIcon data-icon="inline-start" />
+                {t(lang, "approveEdit")}
+              </Button>
+              <Button variant="outline" className={thumbClass} onClick={onRejectEdit}>
+                <Undo2Icon data-icon="inline-start" />
+                {t(lang, "rejectEdit")}
+              </Button>
+            </div>
+          ) : null}
+          {pending && onApprove && onReject ? (
+            returning ? (
+              <div className="flex flex-wrap gap-2">
+                {RETURN_REASONS.map((reason) => (
+                  <Button
+                    key={reason}
+                    variant="outline"
+                    className={thumbClass}
+                    onClick={() => {
+                      setReturning(false)
+                      onReject(reason)
+                    }}
+                  >
+                    {t(lang, reason)}
+                  </Button>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <Button className={thumbClass} onClick={onApprove}>
+                  {t(lang, "approve")}
+                </Button>
+                <Button variant="outline" className={thumbClass} onClick={() => setReturning(true)}>
+                  <Undo2Icon data-icon="inline-start" />
+                  {t(lang, "returnReject")}
+                </Button>
+              </div>
+            )
+          ) : null}
+        </div>
+      </article>
+
+      {hasMenu ? (
+        <Drawer open={menuOpen} onOpenChange={setMenuOpen} swipeDirection="down" showSwipeHandle>
+          <DrawerContent className="mx-auto">
+            <DrawerHeader>
+              <DrawerTitle>{expense.title}</DrawerTitle>
+            </DrawerHeader>
+            <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+              {onEdit ? (
+                <Button
+                  size="cta"
+                  variant="outline"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onEdit()
+                  }}
+                >
+                  {rejected ? t(lang, "formResubmit") : t(lang, "edit")}
+                </Button>
+              ) : null}
+              {onDelete ? (
+                <ArmButton
+                  className="w-full"
+                  label={
+                    rejected ? t(lang, "deleteBill") : pending && mine ? t(lang, "withdraw") : t(lang, "del")
+                  }
+                  armedLabel={
+                    rejected
+                      ? t(lang, "sureDeleteBill")
+                      : pending && mine
+                        ? t(lang, "sureWithdraw")
+                        : t(lang, "sureDel")
+                  }
+                  cancelLabel={t(lang, "cancel")}
+                  onConfirm={() => {
+                    setMenuOpen(false)
+                    onDelete()
+                  }}
+                />
+              ) : null}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
+      {photoOpen && expense.photoUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={expense.title}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-5 text-white"
+          onClick={() => setPhotoOpen(false)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={expense.photoUrl} alt={expense.title} className="max-h-[75dvh] max-w-full object-contain" />
+          <p className="mt-3 text-center text-base font-semibold">{expense.title}</p>
+          <p className="text-sm opacity-80">
+            {memberName(trip, expense.payer)} · {peso(totalOf(expense))}
+          </p>
+        </div>
+      ) : null}
+    </>
+  )
+}

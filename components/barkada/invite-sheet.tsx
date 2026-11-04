@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CameraIcon, ClockIcon, CopyIcon, SearchIcon, Share2Icon, TargetIcon, UsersIcon } from "lucide-react"
+import { CopyIcon, Link2Icon, UsersIcon } from "lucide-react"
 import { encode } from "uqr"
 
-import { Badge } from "@/components/ui/badge"
+import { InvitePass } from "@/components/barkada/invite-pass"
+import { PayerChip } from "@/components/barkada/payer-chip"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -14,6 +15,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
+import { avatarToneAt } from "@/lib/avatar-tones"
 import { t } from "@/lib/i18n"
 import { inviteUrl } from "@/lib/join-code"
 import { copyText, shareOrCopy } from "@/lib/snapshot"
@@ -42,10 +44,10 @@ function QrSvg({ value, size, label }: { value: string; size: number; label: str
       shapeRendering="crispEdges"
       role="img"
       aria-label={label}
-      className="block"
+      className="block size-full text-brand"
     >
-      <rect width="100%" height="100%" fill="#fff" />
-      {d ? <path fill="#111" d={d} /> : null}
+      <rect width="100%" height="100%" fill="white" />
+      {d ? <path fill="currentColor" d={d} /> : null}
     </svg>
   )
 }
@@ -66,10 +68,8 @@ export function InviteBarkadaSheet({
   const { state, trip } = useBarkada()
   const { lang } = state
   const [copied, setCopied] = useState(false)
-  const [codeCopied, setCodeCopied] = useState(false)
   const [msgCopied, setMsgCopied] = useState(false)
   const [selectedSeat, setSelectedSeat] = useState<string | null>(seatId ?? null)
-  const [isQrZoomed, setIsQrZoomed] = useState(false)
   const [origin, setOrigin] = useState("")
 
   useEffect(() => {
@@ -79,9 +79,7 @@ export function InviteBarkadaSheet({
   useEffect(() => {
     if (!open) return
     setSelectedSeat(seatId ?? null)
-    setIsQrZoomed(false)
     setCopied(false)
-    setCodeCopied(false)
     setMsgCopied(false)
   }, [open, seatId])
 
@@ -90,14 +88,16 @@ export function InviteBarkadaSheet({
   const roster = activeMembers(live)
   const waiting = roster.filter((member) => !member.claimedByUid)
   const joined = roster.length - waiting.length
-  const activeSeat = selectedSeat && waiting.some((member) => member.id === selectedSeat) ? selectedSeat : null
-  const target = activeSeat ? live.members.find((member) => member.id === activeSeat) : null
-  const url = origin ? inviteUrl(live.joinCode, origin, activeSeat || undefined) : ""
+  const activeSeat =
+    selectedSeat && roster.some((member) => member.id === selectedSeat) ? selectedSeat : null
+  const seatForUrl =
+    activeSeat && waiting.some((member) => member.id === activeSeat) ? activeSeat : undefined
+  const target = seatForUrl ? live.members.find((member) => member.id === seatForUrl) : null
+  const url = origin ? inviteUrl(live.joinCode, origin, seatForUrl) : ""
   const message = t(lang, "inviteMsg")
     .replace("{name}", live.name)
     .replace("{url}", url)
     .replace("{code}", live.joinCode)
-  const qrSize = isQrZoomed ? 240 : 128
 
   async function share() {
     const result = await shareOrCopy(url, live.name, message)
@@ -110,15 +110,6 @@ export function InviteBarkadaSheet({
     }
   }
 
-  async function copyCode() {
-    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(15)
-    const ok = await copyText(live.joinCode)
-    if (ok) {
-      setCodeCopied(true)
-      window.setTimeout(() => setCodeCopied(false), 1500)
-    }
-  }
-
   async function copyMessage() {
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(15)
     const ok = await copyText(message)
@@ -128,157 +119,87 @@ export function InviteBarkadaSheet({
     }
   }
 
-  const qrBlock = (
-    <div className="flex flex-col items-center gap-2">
-      <button
-        type="button"
-        aria-pressed={isQrZoomed}
-        aria-label={t(lang, "enlargeQr")}
-        className="bg-white rounded-2xl p-3 shadow-sm transition-[width,height] duration-300"
-        onClick={() => setIsQrZoomed((on) => !on)}
-      >
-        <QrSvg value={url} size={qrSize} label={t(lang, "enlargeQr")} />
-      </button>
-      <Button
-        size="xs"
-        variant="secondary"
-        className="min-h-[28px] rounded-full px-3"
-        aria-pressed={isQrZoomed}
-        onClick={() => setIsQrZoomed((on) => !on)}
-      >
-        <SearchIcon data-icon="inline-start" />
-        {t(lang, "enlargeQr")}
-      </Button>
-    </div>
-  )
-
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto">
-        <DrawerHeader>
-          <DrawerTitle className="wrap-break-word">{t(lang, "inviteSheetTitle").replace("{name}", live.name)}</DrawerTitle>
-          <DrawerDescription>{t(lang, "inviteHint")}</DrawerDescription>
+      <DrawerContent className="mx-auto rounded-t-4xl border-0 bg-muted">
+        <DrawerHeader className="gap-2 px-4 py-2">
+          <DrawerTitle className="font-heading text-xl font-bold text-foreground">
+            {t(lang, "inviteSheetTitle")}
+          </DrawerTitle>
+          <DrawerDescription className="text-base font-medium text-muted-foreground">
+            {t(lang, "inviteHint")}
+          </DrawerDescription>
         </DrawerHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
-          <div className="rounded-2xl border bg-muted/40 p-4">
-            {isQrZoomed ? (
-              <div className="flex flex-col items-center gap-3">
-                {qrBlock}
-                <p className="text-center text-sm font-semibold text-foreground">
-                  <CameraIcon className="mr-1 inline size-3.5 align-[-2px]" />
-                  {t(lang, "qrPoint").replace("{name}", live.name)}
-                </p>
-                {target ? (
-                  <p className="inline-flex items-center justify-center gap-1 text-center text-sm font-medium">
-                    <TargetIcon className="size-3.5" />
-                    {t(lang, "qrScanAs").replace("{name}", target.name)}
-                  </p>
-                ) : null}
-                <p className="text-[11px] font-bold tracking-[0.18em] text-muted-foreground">{t(lang, "roomCode")}</p>
-                <p className="font-mono text-3xl font-extrabold tracking-[0.18em]">{live.joinCode}</p>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3">
-                {qrBlock}
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold tracking-[0.18em] text-muted-foreground">{t(lang, "roomCode")}</p>
-                  <p className="mt-1 font-mono text-3xl font-extrabold tracking-[0.18em] wrap-break-word">{live.joinCode}</p>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    className="mt-2 min-h-[32px] rounded-full"
-                    onClick={() => void copyCode()}
-                  >
-                    <CopyIcon data-icon="inline-start" />
-                    {codeCopied ? t(lang, "copyDone") : t(lang, "copyJoinCode")}
-                  </Button>
-                  <p className="mt-3 inline-flex items-center gap-1 text-sm font-semibold">
-                    <UsersIcon className="size-3.5" />
-                    {t(lang, "joinedOf").replace("{joined}", String(joined)).replace("{total}", String(roster.length))}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1" aria-hidden>
-                    {roster.map((member) =>
-                      member.claimedByUid ? (
-                        <span key={member.id} title={member.name} className="size-2 rounded-full bg-emerald-500" />
-                      ) : (
-                        <span key={member.id} title={member.name}>
-                          <ClockIcon className="size-3 text-muted-foreground" />
-                        </span>
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-            {target ? (
-              <Badge variant="secondary" className="mt-3 h-auto max-w-full whitespace-normal px-3 py-2 text-left text-xs">
-                {t(lang, "inviteTapFor").replaceAll("{name}", target.name)}
-              </Badge>
-            ) : null}
-          </div>
 
-          {waiting.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                <TargetIcon className="size-3.5" />
-                {t(lang, "inviteWho")}
-              </p>
-              <div className="no-scrollbar flex gap-2 overflow-x-auto">
-                <Button
-                  type="button"
-                  size="touch"
-                  variant={activeSeat ? "outline" : "default"}
-                  aria-pressed={!activeSeat}
-                  className="min-h-[38px] shrink-0 px-3.5"
-                  onClick={() => {
-                    setSelectedSeat(null)
-                    setIsQrZoomed(false)
-                  }}
-                >
-                  <UsersIcon data-icon="inline-start" />
-                  {t(lang, "inviteEveryone")}
-                </Button>
-                {waiting.map((member) => (
-                  <Button
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+          <InvitePass
+            roomLabel={t(lang, "roomCode")}
+            joinCode={live.joinCode}
+            qr={<QrSvg value={url} size={150} label={t(lang, "enlargeQr")} />}
+            progressLabel={t(lang, "joinedOf")
+              .replace("{joined}", String(joined))
+              .replace("{total}", String(roster.length))}
+            members={roster.map((member) => ({
+              id: member.id,
+              claimed: Boolean(member.claimedByUid),
+            }))}
+            recipientLabel={t(lang, "inviteWho")}
+            recipients={
+              <>
+                <PayerChip
+                  name={t(lang, "inviteEveryone")}
+                  selected={!activeSeat}
+                  leading={
+                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground">
+                      <UsersIcon className="size-2.5" aria-hidden />
+                    </span>
+                  }
+                  onClick={() => setSelectedSeat(null)}
+                />
+                {roster.map((member, index) => (
+                  <PayerChip
                     key={member.id}
-                    type="button"
-                    size="touch"
-                    variant={activeSeat === member.id ? "default" : "outline"}
-                    aria-pressed={activeSeat === member.id}
-                    className="min-h-[38px] shrink-0 px-3.5"
-                    onClick={() => {
-                      setSelectedSeat(member.id)
-                      setIsQrZoomed(false)
-                    }}
-                  >
-                    <ClockIcon data-icon="inline-start" />
-                    {member.name}
-                  </Button>
+                    name={member.name}
+                    tone={avatarToneAt(index)}
+                    selected={activeSeat === member.id}
+                    onClick={() => setSelectedSeat(member.id)}
+                  />
                 ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="rounded-xl bg-card p-3 text-sm wrap-break-word">{message}</div>
+              </>
+            }
+          />
         </div>
-        <DrawerFooter>
-          <Button size="cta" className="min-h-[52px] font-extrabold" onClick={() => void share()} disabled={!url}>
-            <Share2Icon data-icon="inline-start" />
+
+        <DrawerFooter className="gap-2 border-0 bg-transparent px-4 pt-2 backdrop-blur-none">
+          <Button
+            size="dock"
+            variant="inverse"
+            className="w-full"
+            onClick={() => void share()}
+            disabled={!url}
+          >
+            <Link2Icon data-icon="inline-start" />
             {copied
               ? t(lang, "inviteCopiedGc")
               : target
                 ? t(lang, "shareInvitePersonal").replace("{name}", target.name)
                 : t(lang, "shareInvite")}
           </Button>
-          <Button size="cta" variant="secondary" className="min-h-[44px]" onClick={() => void copyMessage()} disabled={!url}>
+          <Button
+            size="dock"
+            variant="secondary"
+            className="w-full bg-card"
+            onClick={() => void copyMessage()}
+            disabled={!url}
+          >
             <CopyIcon data-icon="inline-start" />
             {msgCopied ? t(lang, "inviteCopiedGc") : t(lang, "copyInviteGc")}
           </Button>
           {showSkip ? (
             <Button
-              size="cta"
+              size="dock"
               variant="ghost"
-              className="min-h-[50px]"
+              className="w-full"
               onClick={() => {
                 onOpenChange(false)
                 onSkip?.()

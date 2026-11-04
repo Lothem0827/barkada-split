@@ -32,10 +32,11 @@ export function pesoParts(cents: number) {
   const value = Math.round(cents || 0)
   const neg = value < 0
   const abs = Math.abs(value)
+  const leftover = abs % 100
   return {
     sign: neg ? "−" : "",
     whole: "₱" + Math.floor(abs / 100).toLocaleString("en-PH"),
-    cents: "." + String(abs % 100).padStart(2, "0"),
+    cents: leftover ? "." + String(leftover).padStart(2, "0") : "",
   }
 }
 
