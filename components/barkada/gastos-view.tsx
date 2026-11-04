@@ -51,10 +51,11 @@ export function GastosView({
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
   if (!trip) return null
+  const active = trip
   const { lang, as } = state
-  const treasurer = isTreasurer(state, trip)
+  const treasurer = isTreasurer(state, active)
   const newest = (a: Expense, b: Expense) => b.ts - a.ts
-  const visible = trip.expenses.filter((expense) => expense.id !== hiddenExpenseId)
+  const visible = active.expenses.filter((expense) => expense.id !== hiddenExpenseId)
   const pending = visible.filter((expense) => expense.status === "pending").slice().sort(newest)
   const proposals = treasurer
     ? visible.filter((expense) => expense.status === "approved" && expense.pendingEdit).slice().sort(newest)
@@ -72,15 +73,15 @@ export function GastosView({
       : filter === "approved"
         ? approved
         : allItems
-  const waiting = activeMembers(trip).filter((member) => !member.claimedByUid)
-  const showInvite = waiting.length > 0 && !isSeedTripId(trip.id)
+  const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
+  const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
 
   function itemProps(expense: Expense) {
     const mine = expense.addedBy === as
     const proposal = expense.status === "approved" && !!expense.pendingEdit
     const recoverable = expense.status === "rejected" && (mine || treasurer)
     return {
-      trip,
+      trip: active,
       expense,
       proposalActions: proposal && treasurer,
       onApprove: expense.status === "pending" && treasurer ? () => onApprove(expense.id) : undefined,
@@ -91,7 +92,7 @@ export function GastosView({
       onEdit:
         proposal
           ? undefined
-          : canEditExpense(state, trip, expense)
+          : canEditExpense(state, active, expense)
             ? () => onEdit(expense.id)
             : undefined,
       onDelete: proposal
@@ -113,8 +114,8 @@ export function GastosView({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-2 px-0">
-        <BalanceReminderBanner trip={trip} viewerId={as} now={now} />
-        <ExpenseSummaryCard trip={trip} viewerId={as} lang={lang} now={now} onSettle={onSettle} />
+        <BalanceReminderBanner trip={active} viewerId={as} now={now} />
+        <ExpenseSummaryCard trip={active} viewerId={as} lang={lang} now={now} onSettle={onSettle} />
         {showInvite ? (
           <PendingMembersBanner lang={lang} count={waiting.length} onInvite={onInvite} />
         ) : null}

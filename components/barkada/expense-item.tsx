@@ -311,7 +311,7 @@ export function ExpenseItem({
                     onEdit()
                   }}
                 >
-                  {rejected ? t(lang, "formResubmit") : t(lang, "edit")}
+                  {rejected ? t(lang, "fixResubmit") : t(lang, "edit")}
                 </Button>
               ) : null}
               {onDelete ? (

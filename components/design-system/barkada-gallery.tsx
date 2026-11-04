@@ -279,6 +279,7 @@ export function BarkadaGallery() {
             onDelete={() => undefined}
             onInvite={() => openSheet("invite")}
             onOpenWrapped={() => openSheet("wrapped")}
+            onSettle={() => undefined}
           />
         </PreviewFrame>
 
