@@ -35,7 +35,7 @@ export function BottomNav({
   onAdd?: () => void
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 bg-surface px-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+    <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 px-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
       <TabsList className="h-auto! flex-1 gap-0 rounded-full border-0 bg-card p-1 shadow-sm">
         {TABS.map((item) => {
           const Icon = item.icon

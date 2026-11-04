@@ -13,12 +13,12 @@ export function PreferenceSection({
   className?: string
 }) {
   return (
-    <section className={cn("flex w-full flex-col items-stretch", className)}>
+    <section className={cn("flex w-full min-w-0 flex-col items-stretch", className)}>
       <div className="flex items-center justify-between px-2 py-4">
         <p className="text-base font-semibold text-muted-foreground">{title}</p>
         {action ? <div className="flex shrink-0 items-center gap-1.5">{action}</div> : null}
       </div>
-      <div className="flex flex-col gap-2">{children}</div>
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
     </section>
   )
 }

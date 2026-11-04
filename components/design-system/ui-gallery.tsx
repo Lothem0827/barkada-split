@@ -254,7 +254,7 @@ export function UiGallery() {
         </StateRow>
         <StateRow label="switch">
           <Switch checked={switched} onCheckedChange={setSwitched} />
-          <Switch size="sm" checked={!switched} onCheckedChange={(v) => setSwitched(!v)} />
+          <Switch checked={!switched} onCheckedChange={(v) => setSwitched(!v)} />
           <Switch disabled checked />
         </StateRow>
         <StateRow label="toggle">

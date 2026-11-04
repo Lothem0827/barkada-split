@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
+    --font-heading: var(--font-mint);
     --font-sans: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -69,7 +69,6 @@
     --color-expense-amount: var(--expense-amount);
     --color-expense-sheet: var(--expense-sheet);
     --shadow-expense-cta: var(--expense-cta-shadow);
-    --shadow-invite-pass: var(--invite-pass-shadow);
     --size-invite-qr: 9.375rem;
     --aspect-invite-recipient: 386 / 250;
     --color-settle-arrow: var(--settle-arrow);
@@ -168,7 +167,6 @@
     --expense-amount: oklch(0.62 0.17 145);
     --expense-sheet: oklch(0.96 0.003 264);
     --expense-cta-shadow: 0 20px 60px oklch(0.9 0.08 145);
-    --invite-pass-shadow: 0 32px 50px oklch(0.9 0.1 145 / 0.6);
     --settle-arrow: oklch(0.95 0.08 125);
     --paper: oklch(0.985 0.012 90);
     --paper-ink: oklch(0.22 0.02 70);
@@ -248,7 +246,6 @@
     --expense-amount: oklch(0.72 0.16 145);
     --expense-sheet: oklch(0.18 0.005 264);
     --expense-cta-shadow: 0 20px 60px oklch(0.35 0.08 145 / 0.5);
-    --invite-pass-shadow: 0 32px 50px oklch(0.45 0.1 145 / 0.45);
     --settle-arrow: oklch(0.45 0.1 125);
     --paper: oklch(0.94 0.02 90);
     --paper-ink: oklch(0.22 0.02 70);
@@ -288,6 +285,23 @@
   [role="button"] {
     touch-action: manipulation;
   }
+}
+
+/* 20px+ → Mint Grotesk Display ExtraBold */
+.text-xl,
+.text-2xl,
+.text-3xl,
+.text-4xl,
+.text-5xl,
+.text-6xl,
+.text-7xl,
+.text-8xl,
+.text-9xl,
+.text-welcome,
+.text-amount {
+  font-family: var(--font-mint), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-synthesis: none;
 }
 
 @utility no-scrollbar {

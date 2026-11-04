@@ -10,15 +10,14 @@ import {
   PlusIcon,
   RotateCcwIcon,
   SaveIcon,
-  XIcon,
 } from "lucide-react"
 
 import { GcashMark, GoogleMark } from "@/components/barkada/brand-mark"
 import { PersonaOption } from "@/components/barkada/persona-option"
 import { PreferenceField } from "@/components/barkada/preference-field"
 import { PreferenceSection } from "@/components/barkada/preference-section"
+import { PreferencesHeader } from "@/components/barkada/preferences-header"
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "@/components/ui/toast"
@@ -139,7 +138,7 @@ export function ViewAsBar({ className }: { className?: string }) {
   )
 }
 
-export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ProfileSheet() {
   const router = useRouter()
   const {
     state,
@@ -160,13 +159,20 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!open) return
     setName(profile.name)
     setGcash(profile.gcash)
     setPin("")
     setPersonaOpen(false)
     setSignOutArmed(false)
-  }, [open, profile])
+  }, [profile])
+
+  function close() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back()
+      return
+    }
+    router.replace("/")
+  }
 
   function notify(message: string) {
     toast.add({ title: message, timeout: 1800 })
@@ -223,7 +229,6 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
         if (session.ok && session.newUid) setAuthUid(session.newUid)
       }
       notify(local.message || t(lang, "signOutDone"))
-      onOpenChange(false)
       router.replace("/onboarding")
     })().finally(() => setBusy(false))
   }
@@ -235,217 +240,200 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
     .join(" ")
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto bg-muted">
-        <DrawerHeader className="px-4 py-5">
-          <div className="flex items-center justify-between gap-2 text-left">
-            <DrawerTitle className="font-heading text-2xl font-bold text-foreground">
-              {t(lang, "profileTitle")}
-            </DrawerTitle>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-10 shrink-0 rounded-header bg-card hover:bg-card/80"
-              aria-label={t(lang, "done")}
-              onClick={() => onOpenChange(false)}
-            >
-              <XIcon className="size-5" />
-            </Button>
-          </div>
-        </DrawerHeader>
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
+      <PreferencesHeader lang={lang} title={t(lang, "profileTitle")} onClose={close} />
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
-          <div className="flex flex-col gap-5">
-            <PreferenceSection title={t(lang, "identitySection")}>
-              <PreferenceField label={t(lang, "obNick")}>
-                <Input
-                  id="profile-nick"
-                  enterKeyHint="next"
-                  maxLength={24}
-                  value={name}
-                  placeholder={t(lang, "obNickPh")}
-                  onChange={(event) => setName(event.target.value)}
-                  className={fieldInputClass}
-                />
-              </PreferenceField>
-
-              <PreferenceField
-                label={t(lang, "defaultPersona")}
-                className="gap-2 p-2"
-                trailing={
-                  <div className="flex shrink-0 items-center gap-2">
-                    <PersonaOption
-                      label={t(lang, PERSONA_COPY[persona])}
-                      selected
-                      onClick={() => setPersonaOpen((open) => !open)}
-                    />
-                    <button
-                      type="button"
-                      aria-expanded={personaOpen}
-                      aria-label={t(lang, "defaultPersona")}
-                      className="flex size-5 items-center justify-center text-muted-foreground"
-                      onClick={() => setPersonaOpen((open) => !open)}
-                    >
-                      <ChevronRightIcon
-                        className={cn("size-5 transition", personaOpen ? "rotate-90" : "")}
-                        aria-hidden
-                      />
-                    </button>
-                  </div>
-                }
-                footer={
-                  <div className="flex w-full flex-col gap-2">
-                    {personaOpen ? (
-                      <div className="no-scrollbar flex gap-2 overflow-x-auto px-2 pb-1">
-                        {PERSONAS.map((item) => (
-                          <PersonaOption
-                            key={item.id}
-                            label={t(lang, PERSONA_COPY[item.id])}
-                            selected={persona === item.id}
-                            onClick={() => {
-                              setPersona(item.id)
-                              setPersonaOpen(false)
-                            }}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className="rounded-2xl bg-muted p-4 text-center text-sm font-medium text-muted-foreground">
-                      {preview}
-                    </div>
-                  </div>
-                }
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
+        <div className="flex flex-col gap-5">
+          <PreferenceSection title={t(lang, "identitySection")}>
+            <PreferenceField label={t(lang, "obNick")}>
+              <Input
+                id="profile-nick"
+                enterKeyHint="next"
+                maxLength={24}
+                value={name}
+                placeholder={t(lang, "obNickPh")}
+                onChange={(event) => setName(event.target.value)}
+                className={fieldInputClass}
               />
-            </PreferenceSection>
+            </PreferenceField>
 
-            <PreferenceSection
-              title={t(lang, "paymentMethodSection")}
-              action={
-                <Button
-                  type="button"
-                  variant="brandLink"
-                  className="h-auto gap-1.5 p-0"
-                  onClick={() => notify(t(lang, "addPaymentSoon"))}
-                >
-                  <PlusIcon className="size-4.5" aria-hidden />
-                  {t(lang, "addPaymentMethod")}
-                </Button>
+            <PreferenceField
+              label={t(lang, "defaultPersona")}
+              className="gap-2 p-2"
+              trailing={
+                <div className="flex shrink-0 items-center gap-2">
+                  <PersonaOption
+                    label={t(lang, PERSONA_COPY[persona])}
+                    selected
+                    onClick={() => setPersonaOpen((open) => !open)}
+                  />
+                  <button
+                    type="button"
+                    aria-expanded={personaOpen}
+                    aria-label={t(lang, "defaultPersona")}
+                    className="flex size-5 items-center justify-center text-muted-foreground"
+                    onClick={() => setPersonaOpen((open) => !open)}
+                  >
+                    <ChevronRightIcon
+                      className={cn("size-5 transition", personaOpen ? "rotate-90" : "")}
+                      aria-hidden
+                    />
+                  </button>
+                </div>
               }
-            >
-              <PreferenceField label={t(lang, "defaultGcash")} prefix={<GcashMark />}>
-                <Input
-                  id="profile-gcash"
-                  type="tel"
-                  inputMode="tel"
-                  enterKeyHint="next"
-                  maxLength={16}
-                  value={gcash}
-                  placeholder="0917-XXX-XXXX"
-                  onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
-                  className={cn(fieldInputClass, "font-mono")}
-                />
-              </PreferenceField>
-            </PreferenceSection>
-
-            <PreferenceSection
-              title={t(lang, "accountSection")}
-              action={
-                linked ? (
-                  signOutArmed ? (
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="h-auto p-0 text-base font-semibold text-muted-foreground"
-                        disabled={busy}
-                        onClick={() => setSignOutArmed(false)}
-                      >
-                        {t(lang, "cancel")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="h-auto gap-1.5 p-0 text-base font-semibold text-destructive"
-                        disabled={busy}
-                        onClick={confirmSignOut}
-                      >
-                        {t(lang, "signOutSure")}
-                      </Button>
+              footer={
+                <div className="flex w-full min-w-0 flex-col gap-2">
+                  {personaOpen ? (
+                    <div className="no-scrollbar -mx-2 flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain touch-pan-x px-2 pb-1 [&_button]:touch-pan-x">
+                      {PERSONAS.map((item) => (
+                        <PersonaOption
+                          key={item.id}
+                          label={t(lang, PERSONA_COPY[item.id])}
+                          selected={persona === item.id}
+                          onClick={() => {
+                            setPersona(item.id)
+                            setPersonaOpen(false)
+                          }}
+                        />
+                      ))}
                     </div>
-                  ) : (
+                  ) : null}
+                  <div className="rounded-2xl bg-muted p-4 text-center text-sm font-medium text-muted-foreground">
+                    {preview}
+                  </div>
+                </div>
+              }
+            />
+          </PreferenceSection>
+
+          <PreferenceSection
+            title={t(lang, "paymentMethodSection")}
+            action={
+              <Button
+                type="button"
+                variant="brandLink"
+                className="h-auto gap-1.5 p-0"
+                onClick={() => notify(t(lang, "addPaymentSoon"))}
+              >
+                <PlusIcon className="size-4.5" aria-hidden />
+                {t(lang, "addPaymentMethod")}
+              </Button>
+            }
+          >
+            <PreferenceField label={t(lang, "defaultGcash")} prefix={<GcashMark />}>
+              <Input
+                id="profile-gcash"
+                type="tel"
+                inputMode="tel"
+                enterKeyHint="next"
+                maxLength={16}
+                value={gcash}
+                placeholder="0917-XXX-XXXX"
+                onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
+                className={cn(fieldInputClass, "font-mono")}
+              />
+            </PreferenceField>
+          </PreferenceSection>
+
+          <PreferenceSection
+            title={t(lang, "accountSection")}
+            action={
+              linked ? (
+                signOutArmed ? (
+                  <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       variant="ghost"
-                      className="h-auto gap-1.5 p-0 text-base font-semibold text-destructive hover:text-destructive"
+                      className="h-auto p-0 text-base font-semibold text-muted-foreground"
                       disabled={busy}
-                      onClick={() => setSignOutArmed(true)}
+                      onClick={() => setSignOutArmed(false)}
                     >
-                      <LogOutIcon className="size-4.5" aria-hidden />
-                      {t(lang, "signOut")}
+                      {t(lang, "cancel")}
                     </Button>
-                  )
-                ) : null
-              }
-            >
-              {linked ? (
-                <PreferenceField label={t(lang, "syncedGoogle")} prefix={<GoogleMark />}>
-                  <p className="truncate text-base font-bold text-foreground">{email}</p>
-                </PreferenceField>
-              ) : (
-                <PreferenceField label={t(lang, "guestBadge")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-auto gap-1.5 p-0 text-base font-semibold text-destructive"
+                      disabled={busy}
+                      onClick={confirmSignOut}
+                    >
+                      {t(lang, "signOutSure")}
+                    </Button>
+                  </div>
+                ) : (
                   <Button
                     type="button"
-                    variant="brandLink"
-                    className="h-auto justify-start gap-2 p-0"
-                    onClick={linkAccount}
+                    variant="ghost"
+                    className="h-auto gap-1.5 p-0 text-base font-semibold text-destructive hover:text-destructive"
+                    disabled={busy}
+                    onClick={() => setSignOutArmed(true)}
                   >
-                    <GoogleMark />
-                    {t(lang, "linkGoogle")}
+                    <LogOutIcon className="size-4.5" aria-hidden />
+                    {t(lang, "signOut")}
                   </Button>
-                </PreferenceField>
-              )}
-
-              <PreferenceField
-                label={t(lang, "recoveryPin")}
-                labelEnd={
-                  <button
-                    type="button"
-                    className="text-muted-foreground"
-                    aria-label={t(lang, "recoveryPin")}
-                    onClick={() => notify(t(lang, "recoveryPinHint"))}
-                  >
-                    <InfoIcon className="size-5" aria-hidden />
-                  </button>
-                }
-              >
-                <Input
-                  id="profile-pin"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={pin}
-                  placeholder={recoveryPinHash ? "••••" : t(lang, "claimPinPh")}
-                  onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-                  className={cn(fieldInputClass, "font-heading tracking-code")}
-                />
+                )
+              ) : null
+            }
+          >
+            {linked ? (
+              <PreferenceField label={t(lang, "syncedGoogle")} prefix={<GoogleMark />}>
+                <p className="truncate text-base font-bold text-foreground">{email}</p>
               </PreferenceField>
-            </PreferenceSection>
-          </div>
-        </div>
+            ) : (
+              <PreferenceField label={t(lang, "guestBadge")}>
+                <Button
+                  type="button"
+                  variant="brandLink"
+                  className="h-auto justify-start gap-2 p-0"
+                  onClick={linkAccount}
+                >
+                  <GoogleMark />
+                  {t(lang, "linkGoogle")}
+                </Button>
+              </PreferenceField>
+            )}
 
-        <div className="shrink-0 px-4 pb-[max(8px,env(safe-area-inset-bottom))] pt-2">
-          <div className="flex w-full gap-2">
-            <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
-              <RotateCcwIcon className="size-4" aria-hidden />
-              {t(lang, "resetPrefs")}
-            </Button>
-            <Button type="button" variant="brand" size="dock" onClick={saveAll}>
-              <SaveIcon className="size-4" aria-hidden />
-              {t(lang, "save")}
-            </Button>
-          </div>
+            <PreferenceField
+              label={t(lang, "recoveryPin")}
+              labelEnd={
+                <button
+                  type="button"
+                  className="text-muted-foreground"
+                  aria-label={t(lang, "recoveryPin")}
+                  onClick={() => notify(t(lang, "recoveryPinHint"))}
+                >
+                  <InfoIcon className="size-5" aria-hidden />
+                </button>
+              }
+            >
+              <Input
+                id="profile-pin"
+                type="tel"
+                inputMode="numeric"
+                maxLength={4}
+                value={pin}
+                placeholder={recoveryPinHash ? "••••" : t(lang, "claimPinPh")}
+                onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+                className={cn(fieldInputClass, "font-heading tracking-code")}
+              />
+            </PreferenceField>
+          </PreferenceSection>
         </div>
-      </DrawerContent>
-    </Drawer>
+      </div>
+
+      <div className="shrink-0 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
+        <div className="flex w-full gap-2">
+          <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
+            <RotateCcwIcon className="size-4" aria-hidden />
+            {t(lang, "resetPrefs")}
+          </Button>
+          <Button type="button" variant="brand" size="dock" onClick={saveAll}>
+            <SaveIcon className="size-4" aria-hidden />
+            {t(lang, "save")}
+          </Button>
+        </div>
+      </div>
+    </div>
   )
 }

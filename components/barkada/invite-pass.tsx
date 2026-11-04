@@ -22,7 +22,7 @@ export function InvitePass({
   className?: string
 }) {
   return (
-    <div className={cn("shadow-invite-pass flex w-full flex-col", className)}>
+    <div className={cn("flex w-full flex-col", className)}>
       <div className="relative aspect-square w-full">
         <img
           src="/invite/join-code-card.svg"
@@ -66,14 +66,19 @@ export function InvitePass({
           className="pointer-events-none absolute inset-0 size-full"
           draggable={false}
         />
-        <img
-          src="/invite/pass-divider.svg"
-          alt=""
-          width={322}
-          height={4}
-          className="pointer-events-none absolute top-0 right-8 left-8 h-1 w-auto"
-          draggable={false}
-        />
+        <svg
+          aria-hidden
+          viewBox="0 0 322 4"
+          fill="none"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 w-full text-muted"
+        >
+          <path
+            d="M0 2H6.70833M322 2H315.292M20.125 2H33.5417M46.9583 2H60.375M73.7917 2H87.2083M100.625 2H114.042M127.458 2H140.875M154.292 2H167.708M181.125 2H194.542M207.958 2H221.375M234.792 2H248.208M261.625 2H275.042M288.458 2H301.875"
+            stroke="currentColor"
+            strokeWidth="4"
+          />
+        </svg>
         <div className="relative z-10 flex h-full flex-col gap-4 px-8 py-12">
           <p className="text-base font-semibold text-muted-foreground">{recipientLabel}</p>
           <div className="flex flex-wrap content-center gap-2">{recipients}</div>

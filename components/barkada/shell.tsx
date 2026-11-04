@@ -12,9 +12,8 @@ import { GastosView } from "@/components/barkada/gastos-view"
 import { HatianView } from "@/components/barkada/hatian-view"
 import { HomeView } from "@/components/barkada/home-view"
 import { InviteBarkadaSheet } from "@/components/barkada/invite-sheet"
-import { LakadSettingsSheet } from "@/components/barkada/lakad-settings-sheet"
 import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
-import { ProfilePill, ProfileSheet } from "@/components/barkada/profile-sheet"
+import { DashboardHeader } from "@/components/barkada/dashboard-header"
 import { TripHeader } from "@/components/barkada/trip-header"
 import {
   CopySheet,
@@ -92,8 +91,6 @@ function AppFrame() {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteSeat, setInviteSeat] = useState<string | null>(null)
   const [inviteSkip, setInviteSkip] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyValue, setCopyValue] = useState("")
   const [wrappedTripId, setWrappedTripId] = useState<string | null>(null)
@@ -196,17 +193,15 @@ function AppFrame() {
         className={`min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] w-full gap-0 bg-surface ${tab === "home" || !trip ? "" : "pb-24"}`}
       >
         {tab === "home" || !trip ? (
-          <header className="flex items-center justify-between gap-3 bg-surface px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
-            <h1 className="min-w-0 font-heading text-welcome font-bold tracking-tight text-foreground wrap-break-word">
-              {t(lang, "homeHello").replace(
-                "{name}",
-                state.profile.name.trim() ||
-                  state.lakads.flatMap((item) => item.members).find((member) => member.id === as)?.name ||
-                  t(lang, "homeFriend")
-              )}
-            </h1>
-            <ProfilePill onClick={() => setProfileOpen(true)} />
-          </header>
+          <DashboardHeader
+            title={t(lang, "homeHello").replace(
+              "{name}",
+              state.profile.name.trim() ||
+                state.lakads.flatMap((item) => item.members).find((member) => member.id === as)?.name ||
+                t(lang, "homeFriend")
+            )}
+            onProfile={() => router.push("/profile")}
+          />
         ) : (
           <TripHeader
             lang={lang}
@@ -214,17 +209,17 @@ function AppFrame() {
             joinCode={trip.joinCode}
             showJoinCode={liveInvite}
             onJoinCode={() => openInvite()}
-            onSettings={() => setSettingsOpen(true)}
+            onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
           />
         )}
 
         <main
-          className={`flex flex-col ${
+          className={`-mt-[env(safe-area-inset-top)] flex flex-col ${
             tab === "home" || !trip
-              ? "gap-0 px-2 py-5 pb-40"
+              ? "gap-0 px-2 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-40"
               : tab === "gastos"
-                ? "gap-4 px-2 py-1 pb-28"
-                : "gap-4 px-2 py-4 pb-28"
+                ? "gap-4 px-2 pt-[calc(0.25rem+env(safe-area-inset-top))] pb-28"
+                : "gap-4 px-2 pt-[calc(1rem+env(safe-area-inset-top))] pb-28"
           }`}
         >
           <TabsContent value="home">
@@ -319,13 +314,6 @@ function AppFrame() {
       />
       {tripOpen ? <TripSheet key="trip" open onOpenChange={setTripOpen} /> : null}
       {joinOpen ? <JoinSheet key="join" open onOpenChange={setJoinOpen} /> : null}
-      <ProfileSheet open={profileOpen} onOpenChange={setProfileOpen} />
-      {trip ? (
-        <LakadSettingsSheet
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-        />
-      ) : null}
       {liveInvite ? (
         <InviteBarkadaSheet
           open={inviteOpen}

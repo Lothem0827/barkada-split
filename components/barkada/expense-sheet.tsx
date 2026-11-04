@@ -92,8 +92,8 @@ export function ExpenseSheet({
     return (
       <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="down" showSwipeHandle>
         <DrawerContent className="mx-auto rounded-t-4xl border-0 bg-expense-sheet">
-          <DrawerHeader>
-            <DrawerTitle className="font-heading text-xl font-bold">{t(state.lang, "add")}</DrawerTitle>
+          <DrawerHeader className="text-center">
+            <DrawerTitle>{t(state.lang, "add")}</DrawerTitle>
           </DrawerHeader>
         </DrawerContent>
       </Drawer>
@@ -179,8 +179,8 @@ export function ExpenseSheet({
   return (
     <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="down" showSwipeHandle>
       <DrawerContent className="mx-auto rounded-t-4xl border-0 bg-expense-sheet [--drawer-bleed-background:var(--expense-sheet)]">
-        <DrawerHeader className="px-4 pt-0 pb-2">
-          <DrawerTitle className="font-heading text-xl font-bold text-foreground">
+        <DrawerHeader className="text-center">
+          <DrawerTitle>
             {draft.id ? t(lang, "edit") : t(lang, "add")}
           </DrawerTitle>
         </DrawerHeader>
@@ -206,7 +206,7 @@ export function ExpenseSheet({
                       onChange={(event) => patch({ amount: event.target.value })}
                       className="h-auto border-0 bg-transparent px-0 text-center font-heading text-4xl leading-10 font-extrabold text-expense-amount shadow-none placeholder:text-expense-amount/40 focus-visible:ring-0"
                     />
-                    <p className="text-lg font-medium text-muted-foreground">{t(lang, "amount")}</p>
+                    <p className="text-base font-semibold text-muted-foreground">{t(lang, "amount")}</p>
                   </div>
                 </ExpenseFormSection>
               ) : null}
@@ -273,66 +273,62 @@ export function ExpenseSheet({
               </ExpenseFormSection>
 
               <ExpenseFormSection
-                className={cn(!splitOpen && "gap-0 p-0")}
-                padding={!splitOpen ? "none" : "default"}
+                className={
+                  splitOpen ? undefined : shareMembers.length > 0 ? "gap-4" : "gap-0"
+                }
               >
-                <div className={cn(!splitOpen && "flex flex-col gap-0 p-6 pb-0")}>
-                  <ExpenseFormSectionHeader
-                    label={t(lang, "split")}
-                    expanded={splitOpen}
-                    onToggle={() => setSplitOpen((open) => !open)}
-                    selection={
-                      <SplitMethodChip
-                        label={t(lang, METHOD_KEY[draft.method])}
-                        selected
-                        emphasis
-                      />
-                    }
-                  />
-                  {splitOpen ? (
-                    <div className="mt-4 flex w-full flex-col gap-2">
-                      <div className="flex gap-2">
-                        {METHODS.slice(0, 2).map((method) => (
-                          <SplitMethodChip
-                            key={method.id}
-                            label={t(lang, METHOD_KEY[method.id])}
-                            selected={draft.method === method.id}
-                            onClick={() => patch({ method: method.id })}
-                          />
-                        ))}
-                      </div>
-                      <div className="flex gap-2">
-                        {METHODS.slice(2).map((method) => (
-                          <SplitMethodChip
-                            key={method.id}
-                            label={t(lang, METHOD_KEY[method.id])}
-                            selected={draft.method === method.id}
-                            onClick={() => patch({ method: method.id })}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-                {!splitOpen && shareMembers.length > 0 ? (
-                  <div className="px-2 pb-2">
-                    <div className="flex flex-col gap-4 rounded-3xl bg-muted p-6">
-                      {shareMembers.map((member, index) => (
-                        <Fragment key={member.id}>
-                          {index > 0 ? <div className="border-t border-border" /> : null}
-                          <MemberShareRow
-                            name={member.name}
-                            tone={avatarToneAt(
-                              Math.max(
-                                0,
-                                payerOrder.findIndex((row) => row.id === member.id)
-                              )
-                            )}
-                            amountLabel={peso(shares[member.id] || 0)}
-                          />
-                        </Fragment>
+                <ExpenseFormSectionHeader
+                  label={t(lang, "split")}
+                  expanded={splitOpen}
+                  onToggle={() => setSplitOpen((open) => !open)}
+                  selection={
+                    <SplitMethodChip
+                      label={t(lang, METHOD_KEY[draft.method])}
+                      selected
+                      emphasis
+                    />
+                  }
+                />
+                {splitOpen ? (
+                  <div className="flex w-full flex-col gap-2">
+                    <div className="flex gap-2">
+                      {METHODS.slice(0, 2).map((method) => (
+                        <SplitMethodChip
+                          key={method.id}
+                          label={t(lang, METHOD_KEY[method.id])}
+                          selected={draft.method === method.id}
+                          onClick={() => patch({ method: method.id })}
+                        />
                       ))}
                     </div>
+                    <div className="flex gap-2">
+                      {METHODS.slice(2).map((method) => (
+                        <SplitMethodChip
+                          key={method.id}
+                          label={t(lang, METHOD_KEY[method.id])}
+                          selected={draft.method === method.id}
+                          onClick={() => patch({ method: method.id })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : shareMembers.length > 0 ? (
+                  <div className="flex flex-col gap-4 rounded-3xl bg-muted p-6">
+                    {shareMembers.map((member, index) => (
+                      <Fragment key={member.id}>
+                        {index > 0 ? <div className="border-t border-border" /> : null}
+                        <MemberShareRow
+                          name={member.name}
+                          tone={avatarToneAt(
+                            Math.max(
+                              0,
+                              payerOrder.findIndex((row) => row.id === member.id)
+                            )
+                          )}
+                          amountLabel={peso(shares[member.id] || 0)}
+                        />
+                      </Fragment>
+                    ))}
                   </div>
                 ) : null}
               </ExpenseFormSection>

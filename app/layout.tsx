@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next"
-
-import { Geist, Geist_Mono } from "next/font/google"
+import { DM_Sans, Geist_Mono } from "next/font/google"
+import localFont from "next/font/local"
 
 import "./globals.css"
 import { BarkadaProvider } from "@/components/barkada/providers"
@@ -9,7 +9,16 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" })
+const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-sans" })
+
+const mintGrotesk = localFont({
+  src: "../public/fonts/MintGroteskDisplay-ExtraBold.woff2",
+  // Single ExtraBold cut — cover all weights so font-bold/extrabold do not fall back
+  weight: "100 900",
+  style: "normal",
+  variable: "--font-mint",
+  display: "swap",
+})
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -65,7 +74,13 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, "font-sans", geist.variable)}
+      className={cn(
+        "antialiased",
+        "font-sans",
+        dmSans.variable,
+        mintGrotesk.variable,
+        fontMono.variable
+      )}
     >
       <body className="min-h-dvh bg-surface">
         <ThemeProvider>

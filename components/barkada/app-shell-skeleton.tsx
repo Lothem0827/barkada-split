@@ -1,7 +1,7 @@
 export function AppShellSkeleton() {
   return (
     <div className="flex min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] w-full flex-col bg-surface">
-      <header className="flex items-center justify-between gap-3 bg-surface px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-transparent px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
         <div className="h-8 w-48 animate-pulse rounded-md bg-muted" />
         <div className="flex h-10 w-16 items-center gap-1 rounded-xl bg-card p-1">
           <div className="size-8 animate-pulse rounded-lg bg-muted" />
@@ -38,7 +38,7 @@ export function AppShellSkeleton() {
           </div>
         ))}
       </main>
-      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 bg-surface px-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 px-2 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
         <div className="h-14 flex-1 animate-pulse rounded-full bg-muted" />
         <div className="h-14 flex-1 animate-pulse rounded-full bg-muted" />
       </div>

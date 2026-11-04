@@ -432,7 +432,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             gcash: index === 0 ? number : "",
             claimedByUid: index === 0 ? state.authUid || null : null,
           }))
-          const created = newTripBase(tripName, members, { gcash: number, open: false, roundTo: 0 }, state)
+          const created = newTripBase(tripName, members, { gcash: number, open: true, roundTo: 0 }, state)
           set({
             state: upsertTrip(state, created, created.treasurer),
           })

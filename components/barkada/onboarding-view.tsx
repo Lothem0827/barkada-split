@@ -163,7 +163,7 @@ export function OnboardingView() {
   const [tripName, setTripName] = useState("")
   const [friends, setFriends] = useState<string[]>([])
   const [friendDraft, setFriendDraft] = useState("")
-  const [openMode, setOpenMode] = useState(false)
+  const [openMode, setOpenMode] = useState(true)
   const [roundTo, setRoundTo] = useState<RoundTo>(0)
   const [code, setCode] = useState("")
   const [joinShort, setJoinShort] = useState("")
@@ -409,10 +409,12 @@ export function OnboardingView() {
                   <FieldLabel>{t(lang, "obRules")}</FieldLabel>
                   <div className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-3">
                     <div className="min-w-0">
-                      <p className="font-medium">{openMode ? t(lang, "obOpenAuto") : t(lang, "obOpenLock")}</p>
-                      <p className="text-sm text-muted-foreground">{t(lang, "openHint")}</p>
+                      <p className="font-medium">{openMode ? t(lang, "openModeOn") : t(lang, "approvalModeOn")}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {t(lang, openMode ? "openOn" : "openOff")}
+                      </p>
                     </div>
-                    <Switch checked={openMode} onCheckedChange={setOpenMode} />
+                    <Switch checked={!openMode} onCheckedChange={(on) => setOpenMode(!on)} />
                   </div>
                   <ToggleGroup
                     variant="outline"

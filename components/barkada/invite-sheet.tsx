@@ -122,8 +122,8 @@ export function InviteBarkadaSheet({
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
       <DrawerContent className="mx-auto rounded-t-4xl border-0 bg-muted">
-        <DrawerHeader className="gap-2 px-4 py-2">
-          <DrawerTitle className="font-heading text-xl font-bold text-foreground">
+        <DrawerHeader className="gap-2">
+          <DrawerTitle>
             {t(lang, "inviteSheetTitle")}
           </DrawerTitle>
           <DrawerDescription className="text-base font-medium text-muted-foreground">

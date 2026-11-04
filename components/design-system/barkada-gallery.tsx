@@ -29,10 +29,9 @@ import { HomeView } from "@/components/barkada/home-view"
 import { IncomingNudge } from "@/components/barkada/incoming-nudge"
 import { InviteBarkadaSheet } from "@/components/barkada/invite-sheet"
 import { JoinView } from "@/components/barkada/join-view"
-import { LakadSettingsSheet } from "@/components/barkada/lakad-settings-sheet"
 import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
 import { MemberChipRow } from "@/components/barkada/member-chip-row"
-import { ProfilePill, ProfileSheet, ViewAsBar } from "@/components/barkada/profile-sheet"
+import { ProfilePill, ViewAsBar } from "@/components/barkada/profile-sheet"
 import {
   CopySheet,
   EstimatorSheet,
@@ -57,9 +56,7 @@ type SheetKey =
   | "estimator"
   | "expense"
   | "invite"
-  | "settings"
   | "hatian"
-  | "profile"
   | "wrapped"
 
 export function BarkadaGallery() {
@@ -247,7 +244,10 @@ export function BarkadaGallery() {
         </StateRow>
 
         <StateRow label="ProfilePill / ViewAsBar">
-          <ProfilePill onClick={() => openSheet("profile")} />
+          <ProfilePill onClick={() => undefined} />
+          <Link className="text-sm text-brand-muted underline" href="/profile">
+            /profile
+          </Link>
         </StateRow>
         <ViewAsBar />
       </Section>
@@ -317,9 +317,7 @@ export function BarkadaGallery() {
               ["estimator", "EstimatorSheet"],
               ["expense", "ExpenseSheet"],
               ["invite", "InviteBarkadaSheet"],
-              ["settings", "LakadSettingsSheet"],
               ["hatian", "HatianActionSheet"],
-              ["profile", "ProfileSheet"],
               ["wrapped", "LakadWrappedModal"],
             ] as const
           ).map(([key, label]) => (
@@ -328,6 +326,23 @@ export function BarkadaGallery() {
             </Button>
           ))}
         </StateRow>
+        <p className="text-sm text-muted-foreground">
+          Full pages:{" "}
+          <Link className="text-brand-muted underline" href="/profile">
+            /profile
+          </Link>
+          {trip ? (
+            <>
+              {" · "}
+              <Link
+                className="text-brand-muted underline"
+                href={"/lakad/" + trip.id + "/settings"}
+              >
+                /lakad/[id]/settings
+              </Link>
+            </>
+          ) : null}
+        </p>
 
         <TripSheet open={sheet === "trip"} onOpenChange={(open) => !open && setSheet(null)} />
         <MemberSheet
@@ -356,16 +371,11 @@ export function BarkadaGallery() {
           open={sheet === "invite"}
           onOpenChange={(open) => !open && setSheet(null)}
         />
-        <LakadSettingsSheet
-          open={sheet === "settings"}
-          onOpenChange={(open) => !open && setSheet(null)}
-        />
         <HatianActionSheet
           payment={payment}
           open={sheet === "hatian"}
           onOpenChange={(open) => !open && setSheet(null)}
         />
-        <ProfileSheet open={sheet === "profile"} onOpenChange={(open) => !open && setSheet(null)} />
         <LakadWrappedModal
           trip={liveTrip}
           open={sheet === "wrapped"}
