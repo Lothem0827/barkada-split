@@ -188,15 +188,15 @@ function AppFrame() {
 
   return (
     <div
-      className="min-h-dvh overflow-x-hidden bg-surface"
+      className="min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] overflow-x-hidden bg-surface"
     >
       <Tabs
         value={tab}
         onValueChange={(value) => store.setTab(value as Tab)}
-        className={`min-h-dvh w-full gap-0 bg-surface ${tab === "home" || !trip ? "" : "pb-24"}`}
+        className={`min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] w-full gap-0 bg-surface ${tab === "home" || !trip ? "" : "pb-24"}`}
       >
         {tab === "home" || !trip ? (
-          <header className="flex items-center justify-between gap-3 px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
+          <header className="flex items-center justify-between gap-3 bg-surface px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
             <h1 className="min-w-0 font-heading text-welcome font-bold tracking-tight text-foreground wrap-break-word">
               {t(lang, "homeHello").replace(
                 "{name}",

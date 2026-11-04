@@ -270,10 +270,14 @@
     @apply border-border outline-ring/50;
     }
   html {
-    @apply min-h-dvh bg-background font-sans;
+    @apply bg-surface font-sans;
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
     }
   body {
-    @apply min-h-dvh overflow-x-hidden bg-background text-foreground;
+    @apply overflow-x-hidden bg-surface text-foreground;
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
     overscroll-behavior: none;
     }
   button,

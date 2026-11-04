@@ -23,7 +23,7 @@ export function TripHeader({
   onSettings: () => void
 }) {
   return (
-    <header className="flex items-center justify-between gap-2 px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
+    <header className="flex items-center justify-between gap-2 bg-surface px-4 pt-[max(12px,env(safe-area-inset-top))] py-5">
       <Link
         href="/"
         aria-label={t(lang, "home")}
