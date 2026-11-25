@@ -4,6 +4,7 @@ import localFont from "next/font/local"
 
 import "./globals.css"
 import { BarkadaProvider } from "@/components/barkada/providers"
+import { DevInspector } from "@/components/dev/dev-inspector"
 import { PwaRegister } from "@/components/pwa-register"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toast"
@@ -86,6 +87,7 @@ export default function RootLayout({
         <ThemeProvider>
           <Toaster>
             <BarkadaProvider>
+              {process.env.NODE_ENV === "development" ? <DevInspector /> : null}
               {children}
               <PwaRegister />
             </BarkadaProvider>
