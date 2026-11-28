@@ -4,6 +4,7 @@ import localFont from "next/font/local"
 
 import "./globals.css"
 import { BarkadaProvider } from "@/components/barkada/providers"
+import { DevInspector } from "@/components/dev-inspector"
 import { PwaRegister } from "@/components/pwa-register"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toast"
@@ -12,8 +13,8 @@ import { cn } from "@/lib/utils"
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-sans" })
 
 const mintGrotesk = localFont({
-  src: "../public/fonts/MintGroteskDisplay-ExtraBold.woff2",
-  // Single ExtraBold cut — cover all weights so font-bold/extrabold do not fall back
+  src: "../public/fonts/MintGrotesk-Bold.woff2",
+  // Single Bold cut — cover all weights so font-bold/extrabold do not fall back
   weight: "100 900",
   style: "normal",
   variable: "--font-mint",
@@ -86,6 +87,7 @@ export default function RootLayout({
         <ThemeProvider>
           <Toaster>
             <BarkadaProvider>
+              <DevInspector />
               {children}
               <PwaRegister />
             </BarkadaProvider>
