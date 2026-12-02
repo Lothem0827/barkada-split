@@ -14,7 +14,7 @@ import { HomeView } from "@/components/barkada/home-view"
 import { InviteBarkadaSheet } from "@/components/barkada/invite-sheet"
 import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
 import { DashboardHeader } from "@/components/barkada/dashboard-header"
-import { TripHeader } from "@/components/barkada/trip-header"
+import { TallyHeader } from "@/components/ui/tally-header"
 import {
   CopySheet,
   JoinSheet,
@@ -39,6 +39,7 @@ import { copyText } from "@/lib/snapshot"
 import { useBarkada } from "@/lib/store"
 import {
   editExpenseDraft,
+  initial,
   newExpenseDraft,
   type ExpenseDraft,
   type Tab,
@@ -179,6 +180,11 @@ function AppFrame() {
     ? (state.lakads.find((item) => item.id === wrappedTripId) ?? (trip?.id === wrappedTripId ? trip : null))
     : null
 
+  const greetingName =
+    state.profile.name.trim() ||
+    state.lakads.flatMap((item) => item.members).find((member) => member.id === as)?.name ||
+    t(lang, "homeFriend")
+
   if (!onboarded) {
     return <OnboardingView />
   }
@@ -194,22 +200,19 @@ function AppFrame() {
       >
         {tab === "home" || !trip ? (
           <DashboardHeader
-            title={t(lang, "homeHello").replace(
-              "{name}",
-              state.profile.name.trim() ||
-                state.lakads.flatMap((item) => item.members).find((member) => member.id === as)?.name ||
-                t(lang, "homeFriend")
-            )}
+            title={t(lang, "homeHello").replace("{name}", greetingName)}
+            initial={initial(greetingName)}
             onProfile={() => router.push("/profile")}
           />
         ) : (
-          <TripHeader
-            lang={lang}
-            tripName={trip.name}
-            joinCode={trip.joinCode}
-            showJoinCode={liveInvite}
-            onJoinCode={() => openInvite()}
+          <TallyHeader
+            title={trip.name}
+            code={liveInvite ? trip.joinCode : undefined}
+            onCodeClick={liveInvite ? () => openInvite() : undefined}
+            onHome={() => router.push("/")}
             onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
+            homeLabel={t(lang, "home")}
+            settingsLabel={t(lang, "settingsBtn")}
           />
         )}
 

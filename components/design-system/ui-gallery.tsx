@@ -1,8 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { CheckIcon, InboxIcon, SearchIcon, StarIcon } from "lucide-react"
+import { CheckIcon, InboxIcon, SearchIcon } from "lucide-react"
 
+import { ButtonsPanel } from "@/components/design-system/buttons"
 import { Section, StateRow } from "@/components/design-system/section"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -97,20 +98,6 @@ import { toast } from "@/components/ui/toast"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-const BUTTON_VARIANTS = [
-  "default",
-  "outline",
-  "secondary",
-  "ghost",
-  "destructive",
-  "link",
-  "brand",
-  "inverse",
-  "brandLink",
-] as const
-
-const BUTTON_SIZES = ["default", "xs", "sm", "lg", "touch", "cta", "dock", "icon"] as const
-
 const BADGE_VARIANTS = [
   "default",
   "secondary",
@@ -135,26 +122,7 @@ export function UiGallery() {
 
   return (
     <>
-      <Section id="button" title="Button" description="variants × sizes + disabled / invalid">
-        {BUTTON_VARIANTS.map((variant) => (
-          <StateRow key={variant} label={variant}>
-            {BUTTON_SIZES.map((size) => (
-              <Button
-                key={size}
-                variant={variant}
-                size={size}
-                className={size === "cta" || size === "dock" ? "max-w-40" : undefined}
-              >
-                {size === "icon" ? <StarIcon /> : size}
-              </Button>
-            ))}
-          </StateRow>
-        ))}
-        <StateRow label="states">
-          <Button disabled>disabled</Button>
-          <Button aria-invalid>aria-invalid</Button>
-        </StateRow>
-      </Section>
+      <ButtonsPanel />
 
       <Section id="badge" title="Badge">
         <StateRow label="variants">

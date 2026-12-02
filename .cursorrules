@@ -3,5 +3,6 @@
 - Output zero conversational filler, and do not explain your reasoning unless explicitly asked.
 - If a requested change touches more than three files, pause and output a bulleted plan before generating any code.
 
+- Design system: never name new components/files/exports with `paper`/`Paper` (tool provenance). Add new components to `/design-system`. Keep receipt `--paper*` tokens.
 - STRICT MCP DIRECTIVE: You are authorized to autonomously use the `figma` and `mobbin` MCP tools when relevant to UI/UX tasks.
 - NEVER invoke, query, or suggest `cursor origin`, `cursor computer use`, or any other unlisted MCP servers unless explicitly instructed.

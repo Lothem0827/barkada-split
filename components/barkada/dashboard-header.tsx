@@ -4,18 +4,24 @@ import {
   appHeaderClassName,
   appHeaderContentMinClassName,
 } from "@/components/barkada/app-header"
-import { ProfilePill } from "@/components/barkada/profile-sheet"
+import { ProfileMenuButton } from "@/components/ui/profile-menu-button"
+import { t } from "@/lib/i18n"
+import { useBarkada } from "@/lib/store"
 import { cn } from "cn"
 
 export function DashboardHeader({
   title,
+  initial: mark,
   onProfile,
   className,
 }: {
   title: string
+  initial: string
   onProfile: () => void
   className?: string
 }) {
+  const { state } = useBarkada()
+
   return (
     <header className={cn(appHeaderClassName, "bg-transparent", className)}>
       <h1
@@ -26,7 +32,11 @@ export function DashboardHeader({
       >
         {title}
       </h1>
-      <ProfilePill onClick={onProfile} />
+      <ProfileMenuButton
+        initial={mark}
+        aria-label={t(state.lang, "openProfile")}
+        onClick={onProfile}
+      />
     </header>
   )
 }

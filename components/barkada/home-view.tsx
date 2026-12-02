@@ -2,27 +2,37 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { FunnelIcon, PalmtreeIcon, PlusIcon, QrCodeIcon } from "lucide-react"
 
-import { HomeBalanceCard } from "@/components/barkada/home-balance-card"
-import { HomeTripCard } from "@/components/barkada/home-trip-card"
-import { Button } from "@/components/ui/button"
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { DesignIcon } from "@/components/design-system/icons"
+import { BalanceReminderBanner } from "@/components/ui/balance-reminder-banner"
+import { BalanceSummaryPanel } from "@/components/ui/balance-summary-panel"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select"
-import { balances, peso, wrappedStats } from "@/lib/calc"
+import { SectionHeaderLabel } from "@/components/ui/section-header-label"
+import { NudgeButton } from "@/components/ui/tally-button-compose"
+import { TallyButton } from "@/components/ui/tally-button"
+import { QuickActionBanner } from "@/components/ui/quick-action-banner"
+import { TripCard } from "@/components/ui/trip-card"
+import { getHomeMoodLine } from "@/lib/companion-ai"
+import { balances, peso, transfers, wrappedStats } from "@/lib/calc"
 import {
+  homeAttention,
+  homeMood,
   homeSeat,
   homeTotals,
   isActiveTrip,
   isSettledTrip,
+  type AttentionItem,
 } from "@/lib/home-dashboard"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
+import { activeMembers, memberName, type Trip } from "@/lib/types"
+
+const CARD_WIDTH = "w-[21.5rem] shrink-0"
 
 export function HomeView({
   onNewTrip,
@@ -36,11 +46,60 @@ export function HomeView({
   const { lang, lakads, profile, authUid, as } = state
   const [bucket, setBucket] = useState<"active" | "settled">("active")
   const ids = { authUid, profileName: profile.name, as }
-
-  const totals = useMemo(() => homeTotals(lakads, ids), [lakads, authUid, profile.name, as])
+  const attention = useMemo(
+    () => homeAttention(lakads, ids),
+    [lakads, authUid, profile.name, as]
+  )
+  const tripIndex = useMemo(
+    () => new Map(lakads.map((trip) => [trip.id, trip])),
+    [lakads]
+  )
+  const totals = useMemo(
+    () => homeTotals(lakads, ids),
+    [lakads, authUid, profile.name, as]
+  )
   const active = lakads.filter(isActiveTrip)
   const settled = lakads.filter(isSettledTrip)
   const shown = bucket === "active" ? active : settled
+  const mood = homeMood(totals)
+  const settledPercent = lakads.length
+    ? Math.round((settled.length / lakads.length) * 100)
+    : 0
+
+  const unpaidCount = useMemo(() => {
+    let count = 0
+    for (const trip of lakads) {
+      const seat = homeSeat(trip, ids)
+      if (!seat) continue
+      count += transfers(trip).filter(
+        (row) => row.from === seat.id || row.to === seat.id
+      ).length
+    }
+    return count
+  }, [lakads, authUid, profile.name, as])
+
+  const oweSummary = useMemo(() => {
+    const names: string[] = []
+    let tripCount = 0
+    let openId = ""
+    for (const trip of lakads) {
+      const seat = homeSeat(trip, ids)
+      if (!seat) continue
+      const rows = transfers(trip).filter(
+        (row) => row.to === seat.id && row.amount > 0
+      )
+      if (!rows.length) continue
+      tripCount += 1
+      if (!openId) openId = trip.id
+      for (const row of rows) names.push(memberName(trip, row.from))
+    }
+    return {
+      count: names.length,
+      tripCount,
+      openId,
+      members: names.slice(0, 4).map((name) => ({ name })),
+    }
+  }, [lakads, authUid, profile.name, as])
 
   function open(id: string, tab?: "gastos" | "hatian") {
     openTrip(id, tab)
@@ -59,44 +118,180 @@ export function HomeView({
     }
   }
 
-  return (
-    <div className="flex flex-col gap-10">
-      <HomeBalanceCard
-        lang={lang}
-        totalIOwe={totals.totalIOwe}
-        totalOwedToMe={totals.totalOwedToMe}
-        overallNet={totals.overallNet}
-        onSettle={settleFirstOwe}
-      />
+  const quickCount =
+    (oweSummary.count > 0 ? 1 : 0) +
+    attention.filter((item) => tripIndex.has(item.tripId)).length
+  const cardClass = quickCount === 1 ? "w-full" : CARD_WIDTH
 
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2 px-2">
-          <h2 className="min-w-0 flex-1 font-heading text-lg font-bold text-foreground">
-            {t(lang, "homeYourTrips")}
-          </h2>
-          <Select
-            value={bucket}
-            onValueChange={(value) => {
-              if (value === "active" || value === "settled") setBucket(value)
-            }}
-          >
-            <SelectTrigger
+  function attentionCard(item: AttentionItem, trip: Trip, index: number) {
+    const openItem = () => open(item.tripId, item.tab)
+    if (item.kind === "confirm") {
+      return (
+        <QuickActionBanner
+          key={`${item.tripId}-confirm-${item.fromId ?? index}`}
+          className={cardClass}
+          title={t(lang, "homePayRow")
+            .replace("{name}", memberName(trip, item.fromId || ""))
+            .replace("{amt}", peso(item.amount || 0))
+            .replace("{trip}", trip.name)}
+          subtitle={trip.name}
+          action={
+            <TallyButton
+              type="button"
+              variant="secondary"
               size="sm"
-              className="h-auto w-auto gap-1.5 border-0 bg-transparent px-0 py-0 text-base font-semibold text-brand-muted shadow-none focus-visible:ring-0 data-[size=sm]:h-auto [&_svg:last-child]:hidden"
+              onClick={openItem}
             >
-              <FunnelIcon className="size-3.5 text-brand-muted" />
-              <span>{t(lang, "homeFilterBy")}</span>
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="active">
-                {t(lang, "homeActive").replace("{n}", String(active.length))}
-              </SelectItem>
-              <SelectItem value="settled">
-                {t(lang, "homeSettled").replace("{n}", String(settled.length))}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+              <DesignIcon name="expenses" data-icon="inline-start" />
+              {t(lang, "homeConfirmCta")}
+            </TallyButton>
+          }
+        />
+      )
+    }
+    if (item.kind === "review") {
+      return (
+        <QuickActionBanner
+          key={`${item.tripId}-review`}
+          className={cardClass}
+          title={t(lang, "homeReviewRow")
+            .replace("{n}", String(item.count || 0))
+            .replace("{trip}", trip.name)}
+          subtitle={trip.name}
+          action={
+            <TallyButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={openItem}
+            >
+              <DesignIcon name="review" data-icon="inline-start" />
+              {t(lang, "homeReviewCta")}
+            </TallyButton>
+          }
+        />
+      )
+    }
+    const fromName = memberName(trip, item.fromId || "")
+    return (
+      <QuickActionBanner
+        key={`${item.tripId}-nudge-${item.fromId ?? index}`}
+        className={cardClass}
+        title={t(lang, "homeNudgeRow")
+          .replace("{name}", fromName)
+          .replace("{amt}", peso(item.amount || 0))
+          .replace("{trip}", trip.name)}
+        members={[{ name: fromName }]}
+        memberCountLabel={t(lang, "homeFriendsCount").replace("{n}", "1")}
+        action={<NudgeButton type="button" onClick={openItem} />}
+      />
+    )
+  }
+
+  const quickCards = [
+    ...(oweSummary.count > 0
+      ? [
+          <QuickActionBanner
+            key="owe-summary"
+            className={cardClass}
+            title={t(lang, "homeOweSummary")
+              .replace("{n}", String(oweSummary.count))
+              .replace("{amt}", peso(totals.totalOwedToMe))
+              .replace("{trips}", String(oweSummary.tripCount))}
+            members={oweSummary.members}
+            memberCountLabel={t(lang, "homeFriendsCount").replace(
+              "{n}",
+              String(oweSummary.count)
+            )}
+            action={
+              <NudgeButton
+                type="button"
+                onClick={() => {
+                  if (oweSummary.openId) open(oweSummary.openId, "hatian")
+                }}
+              />
+            }
+          />,
+        ]
+      : []),
+    ...attention.flatMap((item, index) => {
+      const trip = tripIndex.get(item.tripId)
+      if (!trip) return []
+      return [attentionCard(item, trip, index)]
+    }),
+  ]
+
+  return (
+    <div className="flex flex-col gap-6 pb-8">
+      <div className="flex flex-col gap-2">
+        <BalanceReminderBanner text={getHomeMoodLine(mood)} />
+        <BalanceSummaryPanel
+          cents={totals.overallNet}
+          settledPercent={settledPercent}
+          unpaidLabel={t(lang, "homeUnpaidItems").replace(
+            "{n}",
+            String(unpaidCount)
+          )}
+          label={t(lang, "homeOverall")}
+          scopeLabel={t(lang, "homeAcrossTrips")}
+          onSettle={settleFirstOwe}
+        />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <SectionHeaderLabel
+          label={t(lang, "homeQuickActions")}
+          action={
+            <span className="inline-flex items-center gap-1.5 font-sans text-sm leading-5 font-semibold text-text-heading">
+              <DesignIcon name="filter" size={14} className="size-3.5" />
+              {t(lang, "homeSeeAll")}
+            </span>
+          }
+        />
+        {quickCards.length === 1 ? (
+          quickCards
+        ) : quickCards.length ? (
+          <div className="-mx-2 no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-2 pb-1">
+            {quickCards}
+          </div>
+        ) : (
+          <div className="rounded-4xl bg-card px-6 py-8 text-center text-muted-foreground">
+            {t(lang, "homeAllCaughtUp")}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <SectionHeaderLabel
+          label={t(lang, "homeYourTrips")}
+          action={
+            <Select
+              value={bucket}
+              onValueChange={(value) => {
+                if (value === "active" || value === "settled") setBucket(value)
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="h-auto w-auto gap-1.5 border-0 bg-transparent px-0 py-0 font-sans text-sm font-semibold text-text-heading shadow-none focus-visible:ring-0 data-[size=sm]:h-auto [&_svg:last-child]:hidden"
+              >
+                <DesignIcon name="filter" size={14} className="size-3.5" />
+                <span>{t(lang, "homeSeeAll")}</span>
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="active">
+                  {t(lang, "homeActive").replace("{n}", String(active.length))}
+                </SelectItem>
+                <SelectItem value="settled">
+                  {t(lang, "homeSettled").replace(
+                    "{n}",
+                    String(settled.length)
+                  )}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          }
+        />
 
         {shown.length ? (
           <div className="flex flex-col gap-2">
@@ -105,12 +300,13 @@ export function HomeView({
               const myNet = seat ? balances(trip)[seat.id] || 0 : 0
               const stats = wrappedStats(trip, now)
               const settledTrip = isSettledTrip(trip)
+              const members = activeMembers(trip)
               const badgeVariant = settledTrip
                 ? "success"
                 : myNet < 0
-                  ? "owe"
+                  ? "error"
                   : myNet > 0
-                    ? "owed"
+                    ? "warning"
                     : "success"
               const badgeLabel = settledTrip
                 ? t(lang, "homeSettledPill")
@@ -120,40 +316,64 @@ export function HomeView({
                     ? t(lang, "homeOwePill").replace("{amt}", peso(-myNet))
                     : t(lang, "homeSettledPill")
               return (
-                <HomeTripCard
+                <TripCard
                   key={trip.id}
-                  trip={trip}
-                  lang={lang}
+                  role="button"
+                  tabIndex={0}
+                  className="cursor-pointer"
+                  title={trip.name}
+                  joinCode={trip.joinCode}
+                  members={members
+                    .slice(0, 4)
+                    .map((member) => ({ name: member.name }))}
+                  memberCountLabel={t(lang, "homeFriendsCount").replace(
+                    "{n}",
+                    String(members.length)
+                  )}
                   badgeLabel={badgeLabel}
                   badgeVariant={badgeVariant}
+                  totalLabel={t(lang, "homeTotalExp")}
                   totalCents={stats.total}
-                  onOpen={() => open(trip.id)}
+                  onClick={() => open(trip.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault()
+                      open(trip.id)
+                    }
+                  }}
                 />
               )
             })}
           </div>
         ) : (
-          <Empty className="border-0 bg-card">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <PalmtreeIcon />
-              </EmptyMedia>
-              <EmptyTitle>{t(lang, "emptyHome")}</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
+          <div className="rounded-4xl bg-card px-6 py-8 text-center text-muted-foreground">
+            {t(lang, "emptyHome")}
+          </div>
         )}
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20">
-        <div className="pointer-events-auto flex gap-2 bg-transparent px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
-          <Button size="dock" variant="inverse" onClick={onJoin}>
-            <QrCodeIcon data-icon="inline-start" />
+        <div className="pointer-events-auto flex gap-2 px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+          <TallyButton
+            type="button"
+            variant="secondary"
+            size="lg"
+            className="min-w-0 flex-1"
+            onClick={onJoin}
+          >
+            <DesignIcon name="qr" data-icon="inline-start" />
             {t(lang, "homeJoin")}
-          </Button>
-          <Button size="dock" variant="brand" onClick={onNewTrip}>
-            <PlusIcon data-icon="inline-start" />
+          </TallyButton>
+          <TallyButton
+            type="button"
+            variant="primary"
+            size="lg"
+            className="min-w-0 flex-1"
+            onClick={onNewTrip}
+          >
+            <DesignIcon name="plus" data-icon="inline-start" />
             {t(lang, "homeAddTrip")}
-          </Button>
+          </TallyButton>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeftRightIcon } from "lucide-react"
+import { ArrowLeftRightIcon, ChevronDownIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { peso, pesoParts } from "@/lib/calc"
@@ -12,18 +12,23 @@ export function HomeBalanceCard({
   totalIOwe,
   totalOwedToMe,
   overallNet,
+  tripCount,
+  settledCount,
   onSettle,
 }: {
   lang: Lang
   totalIOwe: number
   totalOwedToMe: number
   overallNet: number
+  tripCount: number
+  settledCount: number
   onSettle: () => void
 }) {
   const parts = pesoParts(overallNet === 0 ? 0 : overallNet)
   const span = totalIOwe + totalOwedToMe
   const oweShare = span > 0 ? totalIOwe / span : 0
   const collectShare = span > 0 ? totalOwedToMe / span : 0
+  const settledShare = tripCount > 0 ? settledCount / tripCount : 0
   const amountClass =
     overallNet < 0
       ? "text-destructive"
@@ -41,10 +46,16 @@ export function HomeBalanceCard({
 
   return (
     <div className="rounded-4xl bg-card p-6">
-      <div className="flex flex-col gap-4">
-        <p className="text-lg font-medium text-muted-foreground">{t(lang, labelKey)}</p>
+      <div className="flex flex-col gap-5">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-lg font-medium text-muted-foreground">{t(lang, labelKey)}</p>
+          <div className="inline-flex items-center gap-1 rounded-full bg-background px-3 py-1 text-sm font-semibold text-foreground">
+            <span>{t(lang, "homeAcrossTrips")}</span>
+            <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+          </div>
+        </div>
         <p className={`flex items-baseline gap-1 font-heading font-extrabold tabular-nums ${amountClass}`}>
-          <span className="text-4xl leading-10">
+          <span className="text-amount leading-none">
             {overallNet > 0 ? "+" : ""}
             {parts.sign}
             {parts.whole}
@@ -59,45 +70,47 @@ export function HomeBalanceCard({
               <div className="h-full w-full rounded-md bg-muted" />
             ) : (
               <>
-                {oweShare > 0 ? (
+                {collectShare > 0 ? (
                   <div
-                    className="h-full min-w-2 rounded-md bg-meter"
-                    style={{ flexGrow: oweShare, flexBasis: 0 }}
+                    className="h-full min-w-2 rounded-md bg-brand"
+                    style={{ flexGrow: collectShare, flexBasis: 0 }}
                   />
                 ) : null}
                 <div
-                  className="h-full min-w-2 flex-1 rounded-md bg-meter-soft"
-                  style={
-                    collectShare > 0
-                      ? { flexGrow: collectShare, flexBasis: 0 }
-                      : undefined
-                  }
+                  className="h-full min-w-2 rounded-md bg-[color:var(--color-meter-owe)]"
+                  style={oweShare > 0 ? { flexGrow: oweShare, flexBasis: 0 } : { flex: 1 }}
                 />
               </>
             )}
           </div>
-          <div className="flex items-center justify-between text-sm font-medium text-muted-foreground">
+          <div className="flex items-center justify-between text-sm font-medium">
             <span>
-              {t(lang, "homeYouOweAmt").replace("{amt}", peso(totalIOwe))}
+              {t(lang, "homeSettledShare").replace("{n}", String(Math.round(settledShare * 100)))}
             </span>
-            <span>
-              {t(lang, "homeCollectingAmt").replace("{amt}", peso(totalOwedToMe))}
-            </span>
+            <span className="text-muted-foreground">{t(lang, "homeOthers")}</span>
           </div>
         </div>
         {totalIOwe > 0 ? (
-          <div className="flex justify-center py-3">
+          <div className="flex justify-center pt-1">
             <Button
               type="button"
               variant="brandLink"
-              className="h-auto min-h-0 px-0"
+              className="h-auto min-h-0 px-0 text-base"
               onClick={onSettle}
             >
               <ArrowLeftRightIcon className="size-3.5" data-icon="inline-start" />
               {t(lang, "homeSettleNow")}
             </Button>
           </div>
-        ) : null}
+        ) : totalOwedToMe > 0 ? (
+          <div className="flex justify-center pt-1 text-sm font-semibold text-muted-foreground">
+            {t(lang, "homeCollectingAmt").replace("{amt}", peso(totalOwedToMe))}
+          </div>
+        ) : (
+          <div className="flex justify-center pt-1 text-sm font-semibold text-muted-foreground">
+            {t(lang, "homeAllSquare")}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -2,14 +2,11 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useTheme } from "next-themes"
 import {
   ArrowLeftIcon,
   CrownIcon,
-  MoonIcon,
   RefreshCwIcon,
   SmartphoneIcon,
-  SunIcon,
 } from "lucide-react"
 
 import {
@@ -156,7 +153,6 @@ export function OnboardingView() {
   const router = useRouter()
   const store = useBarkada()
   const { lang, profile, persona, onboarded, activeId } = store.state
-  const { resolvedTheme, setTheme } = useTheme()
   const [step, setStep] = useState<Step>("intent")
   const [createPhase, setCreatePhase] = useState<"profile" | "trip">("profile")
   const [draft, setDraft] = useState<OnboardDraft>(() => emptyDraft(profile, persona))
@@ -282,15 +278,6 @@ export function OnboardingView() {
               </p>
             </>
           )}
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-11"
-            aria-label={t(lang, "theme")}
-            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-          >
-            {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
-          </Button>
         </header>
 
         <main

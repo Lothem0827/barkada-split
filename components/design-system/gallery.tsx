@@ -1,65 +1,121 @@
 "use client"
 
-import { BarkadaGallery } from "@/components/design-system/barkada-gallery"
-import { TokensPanel } from "@/components/design-system/tokens"
-import { UiGallery } from "@/components/design-system/ui-gallery"
+import { AdmissionExpenseCardPanel } from "@/components/design-system/admission-expense-card"
+import { AmountDisplayPanel } from "@/components/design-system/amount-display"
+import { AvatarsPanel } from "@/components/design-system/avatars"
+import { BalanceReminderBannerPanel } from "@/components/design-system/balance-reminder-banner"
+import { BadgesPanel } from "@/components/design-system/badges"
+import { ButtonsPanel } from "@/components/design-system/buttons"
+import { BalanceSummaryGallery } from "@/components/design-system/balance-summary-panel"
+import { DetailsAccordionPanel } from "@/components/design-system/details-accordion"
+import { DropdownSelectPanel } from "@/components/design-system/dropdown-select"
+import { ExpenseItemsCardPanel } from "@/components/design-system/expense-items-card"
+import { ExpenseSummaryRowPanel } from "@/components/design-system/expense-summary-row"
+import { HeaderPanel } from "@/components/design-system/header"
+import { MemberCountBadgePanel } from "@/components/design-system/member-count-badge"
+import { DESIGN_ICONS, DesignIcon } from "@/components/design-system/icons"
+import { PaymentDirectionIndicatorPanel } from "@/components/design-system/payment-direction-indicator"
+import { PendingMembersBannerPanel } from "@/components/design-system/pending-members-banner"
+import { ProfileMenuPanel } from "@/components/design-system/profile-menu"
+import { QuickActionBannerPanel } from "@/components/design-system/quick-action-banner"
+import { Sample, titleCaseHeading } from "@/components/design-system/section"
+import { SectionHeaderLabelPanel } from "@/components/design-system/section-header-label"
+import { SelectChipPanel } from "@/components/design-system/select-chip"
+import { FontsPanel, TokensPanel } from "@/components/design-system/tokens"
+import { TripCardPanel } from "@/components/design-system/trip-card"
+import { TripCodeBadgePanel } from "@/components/design-system/trip-code-badge"
+import { TripTabsPanel } from "@/components/design-system/trip-tabs"
 
-const TOC = [
-  { href: "#tokens", label: "Tokens" },
+const NAV = [
+  { href: "#tokens", label: "Colors" },
+  { href: "#fonts", label: "Fonts" },
+  { href: "#icons", label: "Icons" },
   { href: "#button", label: "Button" },
   { href: "#badge", label: "Badge" },
-  { href: "#alert", label: "Alert" },
   { href: "#avatar", label: "Avatar" },
-  { href: "#card", label: "Card" },
-  { href: "#checkbox-switch-toggle", label: "Checkbox / Switch" },
-  { href: "#input-field", label: "Input / Field" },
-  { href: "#input-group", label: "InputGroup" },
-  { href: "#select", label: "Select" },
-  { href: "#tabs", label: "Tabs" },
-  { href: "#item", label: "Item" },
-  { href: "#empty", label: "Empty" },
-  { href: "#progress", label: "Progress" },
-  { href: "#separator", label: "Separator" },
-  { href: "#drawer-dialog", label: "Drawer / Dialog" },
-  { href: "#toast", label: "Toast" },
-  { href: "#barkada-atoms", label: "Barkada atoms" },
-  { href: "#barkada-views", label: "Barkada views" },
-  { href: "#barkada-sheets", label: "Sheets" },
+  { href: "#amount-display", label: "Amount display" },
+  { href: "#payment-direction-indicator", label: "Payment direction indicator" },
+  { href: "#admission-expense-card", label: "Admission expense card" },
+  { href: "#expense-summary-row", label: "Expense summary row" },
+  { href: "#expense-items-card", label: "Expense items card" },
+  { href: "#select-chip", label: "Select chip" },
+  { href: "#trip-code-badge", label: "Trip code badge" },
+  { href: "#trip-card", label: "Trip card" },
+  { href: "#details-accordion", label: "Details accordion" },
+  { href: "#header", label: "Header" },
+  { href: "#section-header-label", label: "Section header label" },
+  { href: "#profile-menu", label: "Profile menu" },
+  { href: "#trip-tabs", label: "Trip tabs" },
+  { href: "#pending-members-banner", label: "Pending members banner" },
+  { href: "#balance-reminder-banner", label: "Balance reminder banner" },
+  { href: "#member-count-badge", label: "Member count badge" },
+  { href: "#quick-action-banner", label: "Quick action banner" },
+  { href: "#dropdown-select", label: "Dropdown select" },
+  { href: "#balance-summary-panel", label: "Balance summary" },
 ] as const
 
 export function DesignSystemGallery() {
   return (
-    <div className="min-h-dvh bg-surface text-foreground">
-      <header className="sticky top-0 z-20 border-b bg-background/95 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur">
-        <div className="mx-auto flex max-w-[560px] flex-col gap-2 px-4 py-3">
-          <div>
-            <p className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
-              Dev only · press D for theme
-            </p>
-            <h1 className="font-heading text-welcome font-semibold">Design system</h1>
-          </div>
-          <nav className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-            {TOC.map((item) => (
+    <div className="min-h-dvh bg-background text-foreground">
+      <main className="mx-auto grid min-h-dvh w-full max-w-[1280px] gap-12 px-8 py-16 lg:grid-cols-[220px_minmax(0,1fr)] lg:px-12">
+        <aside className="lg:sticky lg:top-16 lg:self-start">
+          <p className="mb-6 text-xs font-semibold tracking-[0.22em] text-muted-foreground uppercase">
+            Design System
+          </p>
+          <nav className="space-y-1">
+            {NAV.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                className="block rounded-full px-4 py-2 text-sm font-semibold text-text-heading hover:bg-surface-neutral"
               >
-                {item.label}
+                {titleCaseHeading(item.label)}
               </a>
             ))}
           </nav>
-        </div>
-      </header>
+        </aside>
 
-      <main className="mx-auto flex max-w-[560px] flex-col gap-8 px-4 py-6 pb-[max(4rem,env(safe-area-inset-bottom))]">
-        <p className="text-sm text-muted-foreground">
-          Store-backed barkada samples use your local Zustand persist. Opening sheets can mutate demo
-          data the same way the app does.
-        </p>
-        <TokensPanel />
-        <UiGallery />
-        <BarkadaGallery />
+        <div className="space-y-8">
+          <TokensPanel />
+          <FontsPanel />
+          <section id="icons" className="space-y-8">
+            <h1 className="font-heading text-2xl font-semibold text-foreground">
+              Icons
+            </h1>
+
+            <div className="grid w-full grid-cols-4 justify-items-center gap-x-10 gap-y-12 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-12">
+              {DESIGN_ICONS.map((icon) => (
+                <Sample key={icon.name} name="DesignIcon">
+                  <div className="flex size-10 items-center justify-center">
+                    <DesignIcon name={icon.name} size={26} />
+                  </div>
+                </Sample>
+              ))}
+            </div>
+          </section>
+          <ButtonsPanel />
+          <BadgesPanel />
+          <AvatarsPanel />
+          <AmountDisplayPanel />
+          <PaymentDirectionIndicatorPanel />
+          <AdmissionExpenseCardPanel />
+          <ExpenseSummaryRowPanel />
+          <ExpenseItemsCardPanel />
+          <SelectChipPanel />
+          <TripCodeBadgePanel />
+          <TripCardPanel />
+          <DetailsAccordionPanel />
+          <HeaderPanel />
+          <SectionHeaderLabelPanel />
+          <ProfileMenuPanel />
+          <TripTabsPanel />
+          <PendingMembersBannerPanel />
+          <BalanceReminderBannerPanel />
+          <MemberCountBadgePanel />
+          <QuickActionBannerPanel />
+          <DropdownSelectPanel />
+          <BalanceSummaryGallery />
+        </div>
       </main>
     </div>
   )

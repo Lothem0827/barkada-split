@@ -195,6 +195,8 @@ export function BarkadaGallery() {
             totalIOwe={45000}
             totalOwedToMe={120000}
             overallNet={75000}
+            tripCount={6}
+            settledCount={2}
             onSettle={() => undefined}
           />
         </StateRow>

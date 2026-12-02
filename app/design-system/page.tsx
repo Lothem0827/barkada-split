@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { DesignSystemGallery } from "@/components/design-system/gallery"
 
 export const metadata: Metadata = {
-  title: "Design System — Tally",
+  title: "Design System",
   robots: { index: false, follow: false },
 }
 

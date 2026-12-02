@@ -1,0 +1,36 @@
+import type { ComponentProps } from "react"
+
+import { InvitationMascotAvatar } from "@/components/ui/tally-avatar-compose"
+import { InviteLinkButton } from "@/components/ui/tally-button-compose"
+import { cn } from "cn"
+
+function PendingMembersBanner({
+  text,
+  className,
+  onInvite,
+  ...props
+}: Omit<ComponentProps<"div">, "children"> & {
+  text: string
+  onInvite?: ComponentProps<typeof InviteLinkButton>["onClick"]
+}) {
+  return (
+    <div
+      data-slot="pending-members-banner"
+      className={cn(
+        "flex w-full items-center justify-between gap-3 overflow-clip rounded-4xl bg-card p-6",
+        className
+      )}
+      {...props}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <InvitationMascotAvatar />
+        <p className="min-w-0 font-heading text-base font-semibold leading-6 text-text-heading wrap-break-word whitespace-pre-wrap">
+          {text}
+        </p>
+      </div>
+      <InviteLinkButton className="shrink-0" onClick={onInvite} />
+    </div>
+  )
+}
+
+export { PendingMembersBanner }

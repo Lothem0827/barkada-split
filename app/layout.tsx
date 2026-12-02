@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next"
-import { DM_Sans, Geist_Mono } from "next/font/google"
+import { Geist, Geist_Mono } from "next/font/google"
 import localFont from "next/font/local"
 
 import "./globals.css"
@@ -10,14 +10,14 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-sans" })
+const fontSans = Geist({ subsets: ["latin"], variable: "--font-sans" })
 
-const mintGrotesk = localFont({
+const fontDisplay = localFont({
   src: "../public/fonts/MintGrotesk-Bold.woff2",
   // Single Bold cut — cover all weights so font-bold/extrabold do not fall back
   weight: "100 900",
   style: "normal",
-  variable: "--font-mint",
+  variable: "--font-display",
   display: "swap",
 })
 
@@ -57,10 +57,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f4f6" },
-    { media: "(prefers-color-scheme: dark)", color: "#1c1c1f" },
-  ],
+  themeColor: "#f4f4f6",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -78,8 +75,8 @@ export default function RootLayout({
       className={cn(
         "antialiased",
         "font-sans",
-        dmSans.variable,
-        mintGrotesk.variable,
+        fontSans.variable,
+        fontDisplay.variable,
         fontMono.variable
       )}
     >

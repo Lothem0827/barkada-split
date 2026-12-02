@@ -26,6 +26,7 @@ description: >
 - [ ] Missing match → extend `@theme` / `:root` / `.dark` in `app/globals.css`, then use the new class.
 - [ ] Figma components / instances → real code components (reuse or create); no one-off button/badge markup.
 - [ ] Map Figma variants (`Size`, `Variant`, `State`) to component props / `cva` variants.
+- [ ] Land on `/design-system` (panel + nav). Stateful UI: `InteractiveRow` first, then static state rows.
 - [ ] Reuse shadcn / existing components; translate MCP absolute layout into project flex/layout.
 - [ ] Verify against the design screenshot; fix token mismatches before finishing.
 

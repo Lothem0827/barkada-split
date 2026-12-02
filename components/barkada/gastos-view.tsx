@@ -1,8 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { FunnelIcon, ReceiptIcon } from "lucide-react"
+import { ReceiptIcon } from "lucide-react"
 
+import { ArmButton } from "@/components/barkada/arm-button"
 import { BalanceReminderBanner } from "@/components/barkada/balance-reminder-banner"
 import { ExpenseItem } from "@/components/barkada/expense-item"
 import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
@@ -15,10 +16,22 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { t } from "@/lib/i18n"
+import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
+import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
+import { SectionHeaderLabel } from "@/components/ui/section-header-label"
+import { TripFilterButton } from "@/components/ui/tally-button-compose"
+import { totalOf } from "@/lib/calc"
+import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
-import { activeMembers, canEditExpense, isTreasurer, type Expense } from "@/lib/types"
+import { activeMembers, canEditExpense, isTreasurer, memberName, type Expense } from "@/lib/types"
+
+const METHOD_KEY: Record<Expense["method"], CopyKey> = {
+  even: "even",
+  item: "item",
+  exclude: "exclude",
+  libre: "libre",
+}
 
 type ExpenseFilter = "all" | "pending" | "approved"
 
@@ -50,6 +63,7 @@ export function GastosView({
   const { state, trip, now } = useBarkada()
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
+  const [menuId, setMenuId] = useState<string | null>(null)
   if (!trip) return null
   const active = trip
   const { lang, as } = state
@@ -75,6 +89,10 @@ export function GastosView({
         : allItems
   const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
   const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
+  const actionRows = filtered.filter((expense) => expense.status !== "approved" || expense.pendingEdit)
+  const cardRows = filtered.filter((expense) => expense.status === "approved" && !expense.pendingEdit)
+  const menuExpense = menuId ? active.expenses.find((expense) => expense.id === menuId) : undefined
+  const menuProps = menuExpense ? itemProps(menuExpense) : null
 
   function itemProps(expense: Expense) {
     const mine = expense.addedBy === as
@@ -121,26 +139,35 @@ export function GastosView({
         ) : null}
       </div>
 
-      <section className="mt-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2 px-2">
-          <h2 className="min-w-0 flex-1 font-heading text-lg font-bold text-foreground">
-            {t(lang, "gastos")} ({filtered.length})
-          </h2>
-          <button
-            type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 text-base font-semibold text-brand-muted"
-            onClick={() => setFilterOpen(true)}
-          >
-            <FunnelIcon className="size-4" />
-            {t(lang, "filterBy")}
-          </button>
-        </div>
+      <section className="mt-6 flex flex-col gap-2">
+        <SectionHeaderLabel
+          label={`${t(lang, "gastos")} (${filtered.length})`}
+          action={<TripFilterButton onClick={() => setFilterOpen(true)} />}
+        />
 
         {filtered.length ? (
           <div className="flex flex-col gap-2">
-            {filtered.map((expense) => (
+            {actionRows.map((expense) => (
               <ExpenseItem key={expense.id} {...itemProps(expense)} />
             ))}
+            {cardRows.length ? (
+              <ExpenseItemsCard>
+                {cardRows.map((expense) => {
+                  const actions = itemProps(expense)
+                  const hasMenu = !!(actions.onEdit || actions.onDelete)
+                  return (
+                    <ExpenseSummaryRow
+                      key={expense.id}
+                      title={expense.title}
+                      detail={`${memberName(active, expense.payer)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
+                      cents={totalOf(expense)}
+                      src={expense.photoUrl ?? undefined}
+                      onMore={hasMenu ? () => setMenuId(expense.id) : undefined}
+                    />
+                  )
+                })}
+              </ExpenseItemsCard>
+            ) : null}
           </div>
         ) : (
           <Empty className="border">
@@ -182,6 +209,49 @@ export function GastosView({
           </div>
         </DrawerContent>
       </Drawer>
+
+      {menuExpense && menuProps ? (
+        <Drawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setMenuId(null)
+          }}
+          swipeDirection="down"
+          showSwipeHandle
+        >
+          <DrawerContent className="mx-auto">
+            <DrawerHeader>
+              <DrawerTitle>{menuExpense.title}</DrawerTitle>
+            </DrawerHeader>
+            <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+              {menuProps.onEdit ? (
+                <Button
+                  size="cta"
+                  variant="outline"
+                  onClick={() => {
+                    setMenuId(null)
+                    menuProps.onEdit?.()
+                  }}
+                >
+                  {t(lang, "edit")}
+                </Button>
+              ) : null}
+              {menuProps.onDelete ? (
+                <ArmButton
+                  className="w-full"
+                  label={t(lang, "del")}
+                  armedLabel={t(lang, "sureDel")}
+                  cancelLabel={t(lang, "cancel")}
+                  onConfirm={() => {
+                    setMenuId(null)
+                    menuProps.onDelete?.()
+                  }}
+                />
+              ) : null}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
     </div>
   )
 }

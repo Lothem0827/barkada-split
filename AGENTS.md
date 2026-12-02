@@ -49,6 +49,13 @@ Join page fetches preview by `join_code`, shows seat grid, GCash + optional PIN,
 Follow [docs/FIGMA-TO-CODE.md](docs/FIGMA-TO-CODE.md). Project skill: `.cursor/skills/tally-figma-to-code`.
 Map every Figma spacing/type/radius/color to Tailwind classes; never hardcode; extend `app/globals.css` `@theme` if missing.
 
+## Design system components
+
+- New or updated UI from design tools lands on `/design-system` (panel + nav link).
+- Stateful / selectable UI always gets an `InteractiveRow` first (live click/toggle), then static variant rows.
+- Never use `paper` / `Paper` in component, file, type, or export names (source tool is not part of the API). Receipt tokens `--paper` / `--paper-ink` / `--paper-line` stay as-is (product receipt look, not tool branding).
+- Match colors/fonts/icons to existing design-system tokens and Tailwind theme classes first; no raw design-tool hex in components.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -1,9 +1,7 @@
 "use client"
 
-import { ArrowLeftRightIcon } from "lucide-react"
-
 import { AmountDisplay } from "@/components/barkada/amount-display"
-import { Button } from "@/components/ui/button"
+import { SettleBalanceButton } from "@/components/ui/tally-button-compose"
 import { peso, transfers, wrappedStats } from "@/lib/calc"
 import { t } from "@/lib/i18n"
 import type { Lang, Trip } from "@/lib/types"
@@ -34,9 +32,9 @@ export function ExpenseSummaryCard({
       <div className="flex flex-col gap-4">
         <p className="text-lg font-medium text-muted-foreground">{t(lang, "totalGastos")}</p>
         <AmountDisplay
+          size="lg"
           cents={stats.total}
-          wholeClassName="text-amount font-extrabold"
-          centsClassName="text-2xl text-muted-foreground/60"
+          centsClassName="text-muted-foreground/60"
         />
         <div className="flex flex-col gap-3">
           <div className="flex h-4 w-full gap-1">
@@ -70,15 +68,9 @@ export function ExpenseSummaryCard({
           </div>
         </div>
         {totalIOwe > 0 ? (
-          <Button
-            type="button"
-            variant="brandLink"
-            className="h-auto min-h-0 w-full justify-center px-3 py-3"
-            onClick={onSettle}
-          >
-            <ArrowLeftRightIcon className="size-4" data-icon="inline-start" />
-            {t(lang, "homeSettleNow")}
-          </Button>
+          <div className="flex items-center justify-center p-3">
+            <SettleBalanceButton onClick={onSettle} />
+          </div>
         ) : null}
       </div>
     </div>

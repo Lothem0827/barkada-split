@@ -5,7 +5,6 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
-  EllipsisVerticalIcon,
   PencilIcon,
   TriangleAlertIcon,
   Undo2Icon,
@@ -15,6 +14,7 @@ import { AmountDisplay } from "@/components/barkada/amount-display"
 import { ArmButton } from "@/components/barkada/arm-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { MoreExpenseActionsButton } from "@/components/ui/icon-button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { namesList, peso, sharesOf, totalOf } from "@/lib/calc"
 import { t, type CopyKey } from "@/lib/i18n"
@@ -170,15 +170,10 @@ export function ExpenseItem({
                 centsClassName="text-sm"
               />
               {hasMenu ? (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-6"
+                <MoreExpenseActionsButton
                   aria-label={expense.title}
                   onClick={() => setMenuOpen(true)}
-                >
-                  <EllipsisVerticalIcon className="size-6" />
-                </Button>
+                />
               ) : null}
             </div>
           </div>
