@@ -114,12 +114,9 @@ export function ExpenseSheet({
     ...roster.filter((member) => member.id !== state.as),
   ]
   const selectedPayer = roster.find((member) => member.id === draft.payer) ?? payerOrder[0]
-  const selectedPayerTone = avatarToneAt(
-    Math.max(
-      0,
-      payerOrder.findIndex((member) => member.id === selectedPayer?.id)
-    )
-  )
+  const toneFor = (id: string) =>
+    avatarToneAt(Math.max(0, roster.findIndex((member) => member.id === id)))
+  const selectedPayerTone = selectedPayer ? toneFor(selectedPayer.id) : avatarToneAt(0)
   const existing = draft.id ? trip.expenses.find((expense) => expense.id === draft.id) : undefined
   const shares =
     parsed.e.amount > 0
@@ -249,11 +246,11 @@ export function ExpenseSheet({
                 />
                 {payerOpen ? (
                   <div className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain">
-                    {payerOrder.map((member, index) => (
+                    {payerOrder.map((member) => (
                       <PayerChip
                         key={member.id}
                         name={member.name}
-                        tone={avatarToneAt(index)}
+                        tone={toneFor(member.id)}
                         selected={draft.payer === member.id}
                         label={
                           member.id === state.as
@@ -319,12 +316,7 @@ export function ExpenseSheet({
                         {index > 0 ? <div className="border-t border-border" /> : null}
                         <MemberShareRow
                           name={member.name}
-                          tone={avatarToneAt(
-                            Math.max(
-                              0,
-                              payerOrder.findIndex((row) => row.id === member.id)
-                            )
-                          )}
+                          tone={toneFor(member.id)}
                           amountLabel={peso(shares[member.id] || 0)}
                         />
                       </Fragment>

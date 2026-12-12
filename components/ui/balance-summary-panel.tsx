@@ -36,21 +36,35 @@ function BalanceSummaryPanel({
   return (
     <div
       data-slot="balance-summary-panel"
-      className={cn("flex w-full flex-col gap-4 rounded-4xl bg-card p-6", className)}
+      className={cn(
+        "flex w-full flex-col gap-4 rounded-4xl bg-card p-6",
+        className
+      )}
       {...props}
     >
       <div className="flex items-center justify-between">
-        <p className="text-lg leading-7 font-medium text-text-subtitle">{label}</p>
+        <p className="text-lg leading-7 font-medium text-text-subtitle">
+          {label}
+        </p>
         <DropdownSelect label={scopeLabel} />
       </div>
-      <AmountDisplay size="lg" signed cents={cents} />
+      <AmountDisplay
+        size="lg"
+        variant={positive ? "positive" : negative ? "negative" : "default"}
+        signed
+        cents={cents}
+      />
       <div className="flex flex-col gap-3">
         <div className="flex h-4 w-full gap-1">
           {settled > 0 ? (
             <div
               className={cn(
                 "h-full rounded-sm",
-                positive ? "bg-button-primary" : negative ? "bg-meter-short" : "bg-text-muted"
+                positive
+                  ? "bg-button-primary"
+                  : negative
+                    ? "bg-meter-short"
+                    : "bg-text-muted"
               )}
               style={{ width: `${settled}%` }}
             />
@@ -59,7 +73,11 @@ function BalanceSummaryPanel({
             <div
               className={cn(
                 "h-full min-w-0 flex-1 rounded-sm",
-                positive ? "bg-meter-pending" : negative ? "bg-text-error-muted" : "bg-text-muted"
+                positive
+                  ? "bg-meter-pending"
+                  : negative
+                    ? "bg-text-error-muted"
+                    : "bg-text-muted"
               )}
             />
           ) : null}
@@ -68,7 +86,9 @@ function BalanceSummaryPanel({
           <p className={cn("text-sm leading-5 font-medium", amountTone(cents))}>
             {settled}% settled
           </p>
-          <p className="text-sm leading-5 font-medium text-text-muted">{unpaidLabel}</p>
+          <p className="text-sm leading-5 font-medium text-text-muted">
+            {unpaidLabel}
+          </p>
         </div>
       </div>
       {negative ? (

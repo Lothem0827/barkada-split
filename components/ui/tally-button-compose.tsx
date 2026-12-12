@@ -14,7 +14,10 @@ function TripFilterButton({ className, ...props }: ComposeButtonProps) {
     <TallyButton
       variant="ghost"
       size="md"
-      className={cn("text-icon-dark-fill hover:text-icon-dark-fill/80", className)}
+      className={cn(
+        "text-icon-dark-fill hover:text-icon-dark-fill/80",
+        className
+      )}
       {...props}
     >
       <DesignIcon name="filter" data-icon="inline-start" />

@@ -99,16 +99,23 @@ function AppFrame() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [hatianFocus, setHatianFocus] = useState<string | null>(null)
   const [hiddenExpenseId, setHiddenExpenseId] = useState<string | null>(null)
+  const [activityOpen, setActivityOpen] = useState(false)
   const pendingDeleteRef = useRef<{ id: string; timer: number } | null>(null)
 
   const liveInvite = !!(trip && !isSeedTripId(trip.id))
   const lastSeen = useLastSeenActivity(trip?.id ?? null)
   const unreadActivity = trip ? unreadActivityCount(trip, lastSeen) : 0
+  const viewTab = tab === "activity" ? "gastos" : tab
 
   useEffect(() => {
-    if (tab !== "activity" || !trip) return
+    if (tab !== "activity") return
+    store.setTab("gastos")
+  }, [tab, store.setTab])
+
+  useEffect(() => {
+    if (!activityOpen || !trip) return
     markActivitySeen(trip.id, Math.max(Date.now(), latestActivityTs(trip)))
-  }, [tab, trip])
+  }, [activityOpen, trip])
 
   useEffect(() => {
     if (!trip || isSeedTripId(trip.id)) return
@@ -194,11 +201,11 @@ function AppFrame() {
       className="min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] overflow-x-hidden bg-surface"
     >
       <Tabs
-        value={tab}
+        value={viewTab}
         onValueChange={(value) => store.setTab(value as Tab)}
-        className={`min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] w-full gap-0 bg-surface ${tab === "home" || !trip ? "" : "pb-24"}`}
+        className={`min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] w-full gap-0 bg-surface ${viewTab === "home" || !trip ? "" : "pb-24"}`}
       >
-        {tab === "home" || !trip ? (
+        {viewTab === "home" || !trip ? (
           <DashboardHeader
             title={t(lang, "homeHello").replace("{name}", greetingName)}
             initial={initial(greetingName)}
@@ -210,17 +217,20 @@ function AppFrame() {
             code={liveInvite ? trip.joinCode : undefined}
             onCodeClick={liveInvite ? () => openInvite() : undefined}
             onHome={() => router.push("/")}
+            onActivity={() => setActivityOpen(true)}
             onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
             homeLabel={t(lang, "home")}
+            activityLabel={t(lang, "activity")}
             settingsLabel={t(lang, "settingsBtn")}
+            unreadActivity={unreadActivity}
           />
         )}
 
         <main
           className={`-mt-[env(safe-area-inset-top)] flex flex-col ${
-            tab === "home" || !trip
+            viewTab === "home" || !trip
               ? "gap-0 px-2 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-40"
-              : tab === "gastos"
+              : viewTab === "gastos"
                 ? "gap-4 px-2 pt-[calc(0.25rem+env(safe-area-inset-top))] pb-28"
                 : "gap-4 px-2 pt-[calc(1rem+env(safe-area-inset-top))] pb-28"
           }`}
@@ -291,19 +301,26 @@ function AppFrame() {
               />
             ) : null}
           </TabsContent>
-          <TabsContent value="activity">
-            {trip ? <ActivityLogCard trip={trip} now={store.now} lang={lang} onCopy={copy} /> : null}
-          </TabsContent>
         </main>
 
-        {trip && tab !== "home" ? (
+        {trip && viewTab !== "home" ? (
           <BottomNav
             lang={lang}
-            unreadActivity={unreadActivity}
             onAdd={wrappedTripId ? undefined : openAdd}
           />
         ) : null}
       </Tabs>
+
+      {trip ? (
+        <Drawer open={activityOpen} onOpenChange={setActivityOpen} swipeDirection="down">
+          <DrawerContent>
+            <DrawerTitle className="sr-only">{t(lang, "activityLog")}</DrawerTitle>
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(16px,env(safe-area-inset-bottom))]">
+              <ActivityLogCard trip={trip} now={store.now} lang={lang} onCopy={copy} />
+            </div>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
 
       <ExpenseSheet
         key={draft?.id ?? (expenseOpen ? "new" : "closed")}

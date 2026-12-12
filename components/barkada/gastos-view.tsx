@@ -15,16 +15,32 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
-import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
+import {
+  ExpenseSummaryRow,
+  type ExpenseSummaryChip,
+} from "@/components/ui/expense-summary-row"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
-import { totalOf } from "@/lib/calc"
+import { pesoParts, sharesOf, totalOf } from "@/lib/calc"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
-import { activeMembers, canEditExpense, isTreasurer, memberName, type Expense } from "@/lib/types"
+import {
+  activeMembers,
+  canEditExpense,
+  isTreasurer,
+  memberName,
+  type Expense,
+  type Lang,
+  type Trip,
+} from "@/lib/types"
 
 const METHOD_KEY: Record<Expense["method"], CopyKey> = {
   even: "even",
@@ -34,6 +50,34 @@ const METHOD_KEY: Record<Expense["method"], CopyKey> = {
 }
 
 type ExpenseFilter = "all" | "pending" | "approved"
+
+function shareChips(
+  trip: Trip,
+  expense: Expense,
+  lang: Lang
+): ExpenseSummaryChip[] {
+  const shares = sharesOf(trip, expense)
+  const chips: ExpenseSummaryChip[] = []
+  if (expense.method === "libre") {
+    for (const id of expense.ex) {
+      chips.push({
+        id: `treat-${id}`,
+        label: `${t(lang, "freeFor")} ${memberName(trip, id)}`,
+        variant: "success",
+      })
+    }
+  }
+  for (const member of trip.members) {
+    const cents = shares[member.id] || 0
+    if (cents <= 0) continue
+    const parts = pesoParts(cents)
+    chips.push({
+      id: member.id,
+      label: `${member.name} • ${parts.sign}${parts.whole}${parts.cents}`,
+    })
+  }
+  return chips
+}
 
 export function GastosView({
   onEdit,
@@ -64,20 +108,36 @@ export function GastosView({
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   if (!trip) return null
   const active = trip
   const { lang, as } = state
   const treasurer = isTreasurer(state, active)
   const newest = (a: Expense, b: Expense) => b.ts - a.ts
-  const visible = active.expenses.filter((expense) => expense.id !== hiddenExpenseId)
-  const pending = visible.filter((expense) => expense.status === "pending").slice().sort(newest)
+  const visible = active.expenses.filter(
+    (expense) => expense.id !== hiddenExpenseId
+  )
+  const pending = visible
+    .filter((expense) => expense.status === "pending")
+    .slice()
+    .sort(newest)
   const proposals = treasurer
-    ? visible.filter((expense) => expense.status === "approved" && expense.pendingEdit).slice().sort(newest)
+    ? visible
+        .filter(
+          (expense) => expense.status === "approved" && expense.pendingEdit
+        )
+        .slice()
+        .sort(newest)
     : []
-  const rejected = visible.filter((expense) => expense.status === "rejected").slice().sort(newest)
+  const rejected = visible
+    .filter((expense) => expense.status === "rejected")
+    .slice()
+    .sort(newest)
   const proposalIds = new Set(proposals.map((expense) => expense.id))
   const approved = visible
-    .filter((expense) => expense.status === "approved" && !proposalIds.has(expense.id))
+    .filter(
+      (expense) => expense.status === "approved" && !proposalIds.has(expense.id)
+    )
     .slice()
     .sort(newest)
   const allItems = [...pending, ...proposals, ...rejected, ...approved]
@@ -89,9 +149,15 @@ export function GastosView({
         : allItems
   const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
   const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
-  const actionRows = filtered.filter((expense) => expense.status !== "approved" || expense.pendingEdit)
-  const cardRows = filtered.filter((expense) => expense.status === "approved" && !expense.pendingEdit)
-  const menuExpense = menuId ? active.expenses.find((expense) => expense.id === menuId) : undefined
+  const actionRows = filtered.filter(
+    (expense) => expense.status !== "approved" || expense.pendingEdit
+  )
+  const cardRows = filtered.filter(
+    (expense) => expense.status === "approved" && !expense.pendingEdit
+  )
+  const menuExpense = menuId
+    ? active.expenses.find((expense) => expense.id === menuId)
+    : undefined
   const menuProps = menuExpense ? itemProps(menuExpense) : null
 
   function itemProps(expense: Expense) {
@@ -102,17 +168,23 @@ export function GastosView({
       trip: active,
       expense,
       proposalActions: proposal && treasurer,
-      onApprove: expense.status === "pending" && treasurer ? () => onApprove(expense.id) : undefined,
+      onApprove:
+        expense.status === "pending" && treasurer
+          ? () => onApprove(expense.id)
+          : undefined,
       onReject:
-        expense.status === "pending" && treasurer ? (reason: string) => onReject(expense.id, reason) : undefined,
-      onApproveEdit: proposal && treasurer ? () => onApproveEdit(expense.id) : undefined,
-      onRejectEdit: proposal && treasurer ? () => onRejectEdit(expense.id) : undefined,
-      onEdit:
-        proposal
-          ? undefined
-          : canEditExpense(state, active, expense)
-            ? () => onEdit(expense.id)
-            : undefined,
+        expense.status === "pending" && treasurer
+          ? (reason: string) => onReject(expense.id, reason)
+          : undefined,
+      onApproveEdit:
+        proposal && treasurer ? () => onApproveEdit(expense.id) : undefined,
+      onRejectEdit:
+        proposal && treasurer ? () => onRejectEdit(expense.id) : undefined,
+      onEdit: proposal
+        ? undefined
+        : canEditExpense(state, active, expense)
+          ? () => onEdit(expense.id)
+          : undefined,
       onDelete: proposal
         ? undefined
         : expense.status === "rejected"
@@ -133,9 +205,19 @@ export function GastosView({
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-2 px-0">
         <BalanceReminderBanner trip={active} viewerId={as} now={now} />
-        <ExpenseSummaryCard trip={active} viewerId={as} lang={lang} now={now} onSettle={onSettle} />
+        <ExpenseSummaryCard
+          trip={active}
+          viewerId={as}
+          lang={lang}
+          now={now}
+          onSettle={onSettle}
+        />
         {showInvite ? (
-          <PendingMembersBanner lang={lang} count={waiting.length} onInvite={onInvite} />
+          <PendingMembersBanner
+            lang={lang}
+            count={waiting.length}
+            onInvite={onInvite}
+          />
         ) : null}
       </div>
 
@@ -162,6 +244,18 @@ export function GastosView({
                       detail={`${memberName(active, expense.payer)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
                       cents={totalOf(expense)}
                       src={expense.photoUrl ?? undefined}
+                      open={openId === expense.id}
+                      items={expense.items.map((item, index) => ({
+                        id: `${expense.id}-${index}`,
+                        name: item.name,
+                        cents: item.price,
+                      }))}
+                      chips={shareChips(active, expense, lang)}
+                      onDetailClick={() =>
+                        setOpenId((id) =>
+                          id === expense.id ? null : expense.id
+                        )
+                      }
                       onMore={hasMenu ? () => setMenuId(expense.id) : undefined}
                     />
                   )
@@ -181,7 +275,12 @@ export function GastosView({
         )}
       </section>
 
-      <Drawer open={filterOpen} onOpenChange={setFilterOpen} swipeDirection="down" showSwipeHandle>
+      <Drawer
+        open={filterOpen}
+        onOpenChange={setFilterOpen}
+        swipeDirection="down"
+        showSwipeHandle
+      >
         <DrawerContent className="mx-auto">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>

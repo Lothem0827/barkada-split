@@ -12,6 +12,7 @@ import type { VariantProps } from "class-variance-authority"
 type TripCardMember = {
   name: string
   src?: string
+  toneIndex?: number
 }
 
 function TripCard({
@@ -70,6 +71,7 @@ function TripCard({
                   key={`${member.name}-${index}`}
                   name={member.name}
                   src={member.src}
+                  toneIndex={member.toneIndex ?? index}
                   size="xs"
                   stroke
                   className="relative"

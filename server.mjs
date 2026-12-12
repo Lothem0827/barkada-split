@@ -7,8 +7,7 @@ import { networkInterfaces } from "node:os"
 import next from "next"
 import { launchEditorMiddleware } from "@react-dev-inspector/middleware"
 
-// Middleware defaults to `code` (VS Code). This machine has Cursor CLI only.
-process.env.REACT_EDITOR ??= "cursor"
+process.env.REACT_EDITOR = "code"
 
 const dev = process.env.NODE_ENV !== "production"
 const hostname = process.env.HOST || "0.0.0.0"

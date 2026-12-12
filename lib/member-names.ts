@@ -12,6 +12,7 @@ function titleCaseWord(word: string) {
   const chars = [...word]
   const first = chars.findIndex((ch) => /\p{L}/u.test(ch))
   if (first < 0) return word
+  if (word === word.toLocaleUpperCase() && word !== word.toLocaleLowerCase()) return word
   return chars
     .map((ch, i) => {
       if (i === first) return ch.toLocaleUpperCase()

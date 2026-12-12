@@ -20,7 +20,7 @@ export function TripTabsPanel() {
     <Section
       id="trip-tabs"
       title="TripTabNavigation"
-      description="clickable bottom dock · active pill × 4 tabs"
+      description="clickable bottom dock · active pill × 3 tabs"
     >
       <InteractiveRow>
         <PreviewFrame className="border-0 bg-surface">

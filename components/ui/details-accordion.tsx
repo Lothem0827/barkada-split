@@ -25,7 +25,7 @@ function DetailsAccordion({
       )}
       {...props}
     >
-      <span className="w-max shrink-0 text-center text-sm leading-5 font-medium text-icon-sub">
+      <span className="w-max shrink-0 text-center text-xs leading-5 font-medium text-icon-sub">
         {text}
       </span>
       <span

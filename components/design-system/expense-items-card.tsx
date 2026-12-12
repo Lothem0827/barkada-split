@@ -10,13 +10,23 @@ import {
   StateRow,
 } from "@/components/design-system/section"
 import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
-import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
+import {
+  ExpenseSummaryRow,
+  type ExpenseSummaryChip,
+} from "@/components/ui/expense-summary-row"
 
 const DEMO = {
   title: "Beach Entrance",
   detail: "Carl paid • Even split",
   cents: 10_000,
 } as const
+
+const CHIPS: ExpenseSummaryChip[] = [
+  { id: "treat", label: "Treat for Mel", variant: "success" },
+  { id: "carl", label: "Carl • ₱25" },
+  { id: "mel", label: "Mel • ₱25" },
+  { id: "pals", label: "Pals • ₱25" },
+]
 
 export function ExpenseItemsCardPanel() {
   const [open, setOpen] = useState(false)
@@ -30,6 +40,7 @@ export function ExpenseItemsCardPanel() {
               <ExpenseSummaryRow
                 {...DEMO}
                 open={open}
+                chips={CHIPS}
                 onDetailClick={() => setOpen((value) => !value)}
               />
               <ExpenseSummaryRow {...DEMO} src="/tally-mascot.png" />

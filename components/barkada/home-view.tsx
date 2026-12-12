@@ -173,6 +173,10 @@ export function HomeView({
       )
     }
     const fromName = memberName(trip, item.fromId || "")
+    const toneIndex = Math.max(
+      0,
+      activeMembers(trip).findIndex((member) => member.id === item.fromId)
+    )
     return (
       <QuickActionBanner
         key={`${item.tripId}-nudge-${item.fromId ?? index}`}
@@ -181,7 +185,7 @@ export function HomeView({
           .replace("{name}", fromName)
           .replace("{amt}", peso(item.amount || 0))
           .replace("{trip}", trip.name)}
-        members={[{ name: fromName }]}
+        members={[{ name: fromName, toneIndex }]}
         memberCountLabel={t(lang, "homeFriendsCount").replace("{n}", "1")}
         action={<NudgeButton type="button" onClick={openItem} />}
       />
@@ -238,28 +242,26 @@ export function HomeView({
         />
       </div>
 
-      <div className="flex flex-col gap-2">
-        <SectionHeaderLabel
-          label={t(lang, "homeQuickActions")}
-          action={
-            <span className="inline-flex items-center gap-1.5 font-sans text-sm leading-5 font-semibold text-text-heading">
-              <DesignIcon name="filter" size={14} className="size-3.5" />
-              {t(lang, "homeSeeAll")}
-            </span>
-          }
-        />
-        {quickCards.length === 1 ? (
-          quickCards
-        ) : quickCards.length ? (
-          <div className="-mx-2 no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-2 pb-1">
-            {quickCards}
-          </div>
-        ) : (
-          <div className="rounded-4xl bg-card px-6 py-8 text-center text-muted-foreground">
-            {t(lang, "homeAllCaughtUp")}
-          </div>
-        )}
-      </div>
+      {quickCards.length ? (
+        <div className="flex flex-col gap-2">
+          <SectionHeaderLabel
+            label={t(lang, "homeQuickActions")}
+            action={
+              <span className="inline-flex items-center gap-1.5 font-sans text-sm leading-5 font-semibold text-text-heading">
+                <DesignIcon name="filter" size={14} className="size-3.5" />
+                {t(lang, "homeSeeAll")}
+              </span>
+            }
+          />
+          {quickCards.length === 1 ? (
+            quickCards
+          ) : (
+            <div className="-mx-2 no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-2 pb-1">
+              {quickCards}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <SectionHeaderLabel

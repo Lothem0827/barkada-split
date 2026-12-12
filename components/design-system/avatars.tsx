@@ -8,13 +8,14 @@ import { InvitationMascotAvatar } from "@/components/ui/tally-avatar-compose"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 
 const TALLY_AVATAR_SIZES = ["xs", "sm", "default", "lg"] as const
+const NO_IMAGE_NAMES = ["Ana", "Bea", "Carl", "Dina", "Ema", "Hana", "Jade"] as const
 
 export function AvatarsPanel() {
   return (
     <Section
       id="avatar"
       title="Avatar"
-      description="xs · sm · default · lg × stroke · compose"
+      description="xs · sm · default · lg × stroke · no image · compose"
     >
       <StateRow label="no stroke">
         <PreviewFrame className="border-0 bg-surface">
@@ -33,6 +34,17 @@ export function AvatarsPanel() {
             {TALLY_AVATAR_SIZES.map((size) => (
               <Sample key={size} name="TallyAvatar">
                 <TallyAvatar size={size} stroke name="M" />
+              </Sample>
+            ))}
+          </div>
+        </PreviewFrame>
+      </StateRow>
+      <StateRow label="no image">
+        <PreviewFrame className="border-0 bg-surface">
+          <div className="flex flex-wrap items-center gap-3">
+            {NO_IMAGE_NAMES.map((name, index) => (
+              <Sample key={name} name="TallyAvatar">
+                <TallyAvatar name={name} toneIndex={index} />
               </Sample>
             ))}
           </div>

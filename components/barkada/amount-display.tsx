@@ -5,7 +5,7 @@ import type { ComponentProps } from "react"
 import { pesoParts } from "@/lib/calc"
 
 const amountDisplayVariants = cva(
-  "inline-flex items-center tabular-nums font-display font-semibold",
+  "inline-flex items-center font-display font-semibold tabular-nums",
   {
     variants: {
       size: {
@@ -13,9 +13,15 @@ const amountDisplayVariants = cva(
         default: "",
         sm: "",
       },
+      variant: {
+        default: "text-text-heading",
+        positive: "text-brand-strong",
+        negative: "text-destructive-strong",
+      },
     },
     defaultVariants: {
       size: "default",
+      variant: "default",
     },
   }
 )
@@ -23,9 +29,9 @@ const amountDisplayVariants = cva(
 const amountWholeVariants = cva("shrink-0", {
   variants: {
     size: {
-      lg: "text-4xl leading-10",
-      default: "text-lg leading-7",
-      sm: "text-base leading-6",
+      lg: "text-4xl leading-10 tracking-tighter",
+      default: "text-lg leading-7 tracking-tighter",
+      sm: "text-base leading-6 tracking-tighter",
     },
   },
   defaultVariants: {
@@ -33,28 +39,23 @@ const amountWholeVariants = cva("shrink-0", {
   },
 })
 
-const amountCentsVariants = cva("shrink-0 text-text-subtitle", {
+const amountCentsVariants = cva("shrink-0", {
   variants: {
     size: {
-      lg: "text-2xl leading-8",
-      default: "text-sm leading-5",
-      sm: "text-xs leading-4",
+      lg: "text-2xl leading-8 tracking-tighter",
+      default: "text-sm leading-5 tracking-tighter",
+      sm: "text-xs leading-4 tracking-tighter",
     },
   },
   defaultVariants: {
     size: "default",
   },
 })
-
-function amountWholeTone(cents: number) {
-  if (cents > 0) return "text-brand-strong"
-  if (cents < 0) return "text-destructive-strong"
-  return "text-text-heading"
-}
 
 function AmountDisplay({
   cents,
   size = "default",
+  variant = "default",
   signed = false,
   showZeroCents = false,
   wholeClassName,
@@ -74,10 +75,10 @@ function AmountDisplay({
   return (
     <span
       data-slot="amount-display"
-      className={cn(amountDisplayVariants({ size, className }))}
+      className={cn(amountDisplayVariants({ size, variant, className }))}
       {...props}
     >
-      <span className={cn(amountWholeVariants({ size }), amountWholeTone(cents), wholeClassName)}>
+      <span className={cn(amountWholeVariants({ size }), wholeClassName)}>
         {signed && cents > 0 ? "+" : null}
         {parts.sign}
         {parts.whole}

@@ -28,12 +28,15 @@ type TallyHeaderProps = Omit<ComponentProps<"header">, "children" | "title"> &
     code?: string
     subtitle?: string
     onHome?: () => void
+    onActivity?: () => void
     onSettings?: () => void
     onClose?: () => void
     onCodeClick?: () => void
     homeLabel?: string
+    activityLabel?: string
     settingsLabel?: string
     closeLabel?: string
+    unreadActivity?: number
   }
 
 function TallyHeader({
@@ -42,12 +45,15 @@ function TallyHeader({
   subtitle,
   variant = "code",
   onHome,
+  onActivity,
   onSettings,
   onClose,
   onCodeClick,
   homeLabel = "Home",
+  activityLabel = "Activity",
   settingsLabel = "Settings",
   closeLabel = "Close",
+  unreadActivity = 0,
   className,
   ...props
 }: TallyHeaderProps) {
@@ -117,11 +123,27 @@ function TallyHeader({
         </h1>
         {meta}
       </div>
-      <IconButton
-        icon="settings"
-        aria-label={settingsLabel}
-        onClick={onSettings}
-      />
+      <div className="flex shrink-0 items-center gap-2">
+        {onActivity ? (
+          <span className="relative">
+            <IconButton
+              icon="activity"
+              aria-label={activityLabel}
+              onClick={onActivity}
+            />
+            {unreadActivity > 0 ? (
+              <span className="absolute -top-1 -right-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-2xs font-bold text-white">
+                {unreadActivity}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+        <IconButton
+          icon="settings"
+          aria-label={settingsLabel}
+          onClick={onSettings}
+        />
+      </div>
     </header>
   )
 }

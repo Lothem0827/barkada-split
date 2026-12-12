@@ -18,7 +18,7 @@ function BalanceReminderBanner({
       {...props}
     >
       <InvitationMascotAvatar />
-      <div className="flex min-w-0 flex-1 items-center justify-between rounded-tl-4xl rounded-tr-4xl rounded-br-4xl rounded-bl-lg bg-card p-6">
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-10 rounded-tl-4xl rounded-tr-4xl rounded-br-4xl rounded-bl-lg bg-card p-6">
         <p className="min-w-0 flex-1 font-heading text-base leading-6 font-semibold wrap-break-word whitespace-pre-wrap text-brand-strong">
           {text}
         </p>

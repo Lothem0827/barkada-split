@@ -28,8 +28,10 @@ export function HeaderPanel() {
               title="Heading"
               code="SIAG-26"
               onHome={() => setLast("home")}
+              onActivity={() => setLast("activity")}
               onSettings={() => setLast("settings")}
               onCodeClick={() => setLast("code")}
+              unreadActivity={2}
             />
           </Sample>
           <p className="px-4 pb-2 text-2xs text-muted-foreground">

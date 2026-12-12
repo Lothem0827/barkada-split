@@ -10,7 +10,6 @@ import {
 const TABS = [
   { id: "expense", label: "Expense", icon: "expenses" },
   { id: "settle", label: "Settle", icon: "settlement" },
-  { id: "activity", label: "Activity", icon: "activity" },
   { id: "friends", label: "Friends", icon: "friends" },
 ] as const satisfies ReadonlyArray<{
   id: TripTab
@@ -18,17 +17,15 @@ const TABS = [
   icon: DesignIconName
 }>
 
-export type TripTab = "expense" | "settle" | "activity" | "friends"
+export type TripTab = "expense" | "settle" | "friends"
 
 function TripTabNavigation({
   value,
   onValueChange,
-  unreadActivity = 0,
   className,
 }: {
   value: TripTab
   onValueChange?: (value: TripTab) => void
-  unreadActivity?: number
   className?: string
 }) {
   return (
@@ -50,26 +47,22 @@ function TripTabNavigation({
               aria-current={active ? "page" : undefined}
               onClick={() => onValueChange?.(tab.id)}
               className={cn(
-                "flex w-trip-tab shrink-0 flex-col items-center justify-center gap-1 overflow-clip rounded-full px-4 py-3 font-sans outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                active
-                  ? "bg-background text-brand-strong shadow-trip-tab-inset"
-                  : "text-icon-sub"
+                "w-trip-tab flex shrink-0 flex-col items-center justify-center gap-1 overflow-clip rounded-full px-4.5 py-3 font-sans outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                active ? "bg-white text-brand-strong" : "text-icon-sub"
               )}
             >
-              <span className="relative">
-                <DesignIcon
-                  name={tab.icon}
-                  size={16}
-                  className="size-4 shrink-0 [&_path]:fill-current"
-                  aria-hidden
-                />
-                {tab.id === "activity" && unreadActivity > 0 ? (
-                  <span className="absolute -top-1.5 -right-3 inline-flex min-h-4 min-w-4 animate-pulse items-center justify-center rounded-full bg-destructive px-1 text-2xs font-bold text-white">
-                    {unreadActivity}
-                  </span>
-                ) : null}
-              </span>
-              <span className="w-max text-center text-trip-tab font-semibold">
+              <DesignIcon
+                name={tab.icon}
+                size={16}
+                className="size-5 shrink-0 [&_path]:fill-current"
+                aria-hidden
+              />
+              <span
+                className={cn(
+                  "w-max text-center text-trip-tab",
+                  active ? "font-bold" : "font-semibold"
+                )}
+              >
                 {tab.label}
               </span>
             </button>

@@ -752,13 +752,15 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
 
 {
   assert.equal(titleCaseName("carl"), "Carl")
-  assert.equal(titleCaseName("  DJ   "), "Dj")
+  assert.equal(titleCaseName("  DJ   "), "DJ")
   assert.equal(titleCaseName("Jigs 🏄‍♂️"), "Jigs 🏄‍♂️")
   assert.equal(titleCaseName("<script>Bea"), "Scriptbea")
   assert.equal(titleCaseName(""), "")
   assert.equal(titleCaseText("taxi"), "Taxi")
   assert.equal(titleCaseText("  halo-halo deluxe  "), "Halo-halo Deluxe")
-  assert.equal(titleCaseText("KBBQ"), "Kbbq")
+  assert.equal(titleCaseText("KBBQ"), "KBBQ")
+  assert.equal(titleCaseText("KBBQ night"), "KBBQ Night")
+  assert.equal(titleCaseText("HALO-HALO DELUXE"), "HALO-HALO DELUXE")
   assert.equal(hasNameSeparator("Carl,"), true)
   assert.equal(hasNameSeparator("Carl"), false)
   assert.equal(hasNameSeparator("Carl & Mel"), true)

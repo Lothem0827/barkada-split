@@ -240,7 +240,7 @@ export function BarkadaGallery() {
         <StateRow label="BottomNav" className="w-full">
           <Tabs defaultValue="gastos" className="relative h-24 w-full overflow-hidden rounded-xl border">
             <div className="absolute inset-x-0 bottom-0 [&_[data-slot=tabs-list]]:static! [&_[data-slot=tabs-list]]:inset-x-auto! [&_[data-slot=tabs-list]]:bottom-auto!">
-              <BottomNav lang={fixtureLang} unreadActivity={3} />
+              <BottomNav lang={fixtureLang} />
             </div>
           </Tabs>
         </StateRow>

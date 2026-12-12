@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import type { ComponentProps } from "react"
 
+import { avatarToneAt, avatarToneForName } from "@/lib/avatar-tones"
 import { initial } from "@/lib/types"
 import { cn } from "cn"
 
@@ -11,7 +12,7 @@ const tallyAvatarVariants = cva(
       size: {
         xs: "size-4 rounded-full text-3xs",
         sm: "size-5 rounded-full text-2xs",
-        default: "size-10 rounded-avatar text-sm",
+        default: "size-10 rounded-xl text-sm",
         lg: "size-12 rounded-avatar text-base",
       },
       stroke: {
@@ -29,6 +30,7 @@ const tallyAvatarVariants = cva(
 function TallyAvatar({
   name,
   src,
+  toneIndex,
   size = "default",
   stroke = false,
   className,
@@ -37,6 +39,7 @@ function TallyAvatar({
   VariantProps<typeof tallyAvatarVariants> & {
     name: string
     src?: string
+    toneIndex?: number
   }) {
   return (
     <span
@@ -44,7 +47,10 @@ function TallyAvatar({
       data-size={size}
       data-stroke={stroke ? "true" : "false"}
       aria-hidden
-      className={cn(tallyAvatarVariants({ size, stroke, className }))}
+      className={cn(
+        tallyAvatarVariants({ size, stroke, className }),
+        src ? null : toneIndex == null ? avatarToneForName(name) : avatarToneAt(toneIndex)
+      )}
       {...props}
     >
       {src ? (

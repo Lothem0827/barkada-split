@@ -7,13 +7,14 @@ import {
 import { AmountDisplay } from "@/components/barkada/amount-display"
 
 const AMOUNT_SIZES = ["lg", "default", "sm"] as const
+const AMOUNT_VARIANTS = ["default", "positive", "negative"] as const
 
 export function AmountDisplayPanel() {
   return (
     <Section
       id="amount-display"
       title="Amount display"
-      description="lg · default · sm · hides .00 · shows cents when set · sign color"
+      description="lg · default · sm · default · positive · negative · cents inherit color"
     >
       <StateRow label="whole (.00 hidden)">
         <PreviewFrame className="border-0 bg-surface">
@@ -37,18 +38,18 @@ export function AmountDisplayPanel() {
           </div>
         </PreviewFrame>
       </StateRow>
-      <StateRow label="sign">
+      <StateRow label="color variants">
         <PreviewFrame className="border-0 bg-surface">
           <div className="flex flex-col items-start gap-5">
-            <Sample name="AmountDisplay">
-              <AmountDisplay signed cents={10_000} />
-            </Sample>
-            <Sample name="AmountDisplay">
-              <AmountDisplay signed cents={-19_167} />
-            </Sample>
-            <Sample name="AmountDisplay">
-              <AmountDisplay cents={0} />
-            </Sample>
+            {AMOUNT_VARIANTS.map((variant) => (
+              <Sample key={variant} name="AmountDisplay">
+                <AmountDisplay
+                  variant={variant}
+                  signed
+                  cents={variant === "negative" ? -19_167 : 19_167}
+                />
+              </Sample>
+            ))}
           </div>
         </PreviewFrame>
       </StateRow>

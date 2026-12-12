@@ -11,19 +11,11 @@ function ExpenseItemsCard({
   return (
     <div
       data-slot="expense-items-card"
-      className={cn(
-        "flex w-full flex-col overflow-hidden rounded-4xl bg-background",
-        className
-      )}
+      className={cn("flex w-full flex-col gap-2", className)}
       {...props}
     >
       {rows.map((row, index) => (
-        <div
-          key={index}
-          className={cn("p-5", index < rows.length - 1 && "border-b border-divider-light")}
-        >
-          {row}
-        </div>
+        <div key={index}>{row}</div>
       ))}
     </div>
   )

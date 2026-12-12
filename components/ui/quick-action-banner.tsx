@@ -43,6 +43,7 @@ function QuickActionBanner({
                   key={`${member.name}-${index}`}
                   name={member.name}
                   src={member.src}
+                  toneIndex={member.toneIndex ?? index}
                   size="xs"
                   stroke
                   className="relative"

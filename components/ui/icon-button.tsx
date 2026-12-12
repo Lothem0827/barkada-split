@@ -23,7 +23,7 @@ function IconButton({
       size="md"
       aria-label={ariaLabel}
       className={cn(
-        "size-10 rounded-2xl bg-background px-0 text-icon-dark-fill hover:bg-background/80",
+        "size-10 rounded-xl bg-background px-0 text-icon-dark-fill hover:bg-background/80",
         className
       )}
       {...props}
