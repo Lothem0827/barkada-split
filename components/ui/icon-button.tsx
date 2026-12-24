@@ -13,7 +13,10 @@ function IconButton({
   className,
   "aria-label": ariaLabel,
   ...props
-}: Omit<ComponentProps<typeof TallyButton>, "children" | "variant" | "size"> & {
+}: Omit<
+  ComponentProps<typeof TallyButton>,
+  "children" | "variant" | "size" | "icon"
+> & {
   icon: DesignIconName
   "aria-label": string
 }) {
@@ -22,14 +25,13 @@ function IconButton({
       variant="neutral"
       size="md"
       aria-label={ariaLabel}
+      icon={<DesignIcon name={icon} />}
       className={cn(
         "size-10 rounded-xl bg-background px-0 text-icon-dark-fill hover:bg-background/80",
         className
       )}
       {...props}
-    >
-      <DesignIcon name={icon} />
-    </TallyButton>
+    />
   )
 }
 
@@ -65,30 +67,31 @@ function ChevronIconButton({
   className,
   "aria-label": ariaLabel,
   ...props
-}: Omit<ComponentProps<typeof TallyButton>, "children" | "variant" | "size"> &
+}: Omit<
+  ComponentProps<typeof TallyButton>,
+  "children" | "variant" | "size" | "icon"
+> &
   VariantProps<typeof chevronIconButtonVariants> & {
     "aria-label": string
   }) {
-  const iconPx = size === "lg" ? 16 : 10
-
   return (
     <TallyButton
       variant="ghost"
       size="sm"
       aria-label={ariaLabel}
       aria-expanded={direction === "collapse"}
+      icon={
+        <DesignIcon
+          name="expandProfileMenu"
+          className={size === "lg" ? "size-4" : "size-2.5"}
+        />
+      }
       className={cn(
         chevronIconButtonVariants({ wrapper, size, direction }),
         className
       )}
       {...props}
-    >
-      <DesignIcon
-        name="expandProfileMenu"
-        size={iconPx}
-        className={size === "lg" ? "size-4" : "size-2.5"}
-      />
-    </TallyButton>
+    />
   )
 }
 
@@ -96,7 +99,10 @@ function MoreExpenseActionsButton({
   className,
   "aria-label": ariaLabel,
   ...props
-}: Omit<ComponentProps<typeof TallyButton>, "children" | "variant" | "size"> & {
+}: Omit<
+  ComponentProps<typeof TallyButton>,
+  "children" | "variant" | "size" | "icon"
+> & {
   "aria-label": string
 }) {
   return (
@@ -104,11 +110,12 @@ function MoreExpenseActionsButton({
       variant="ghost"
       size="sm"
       aria-label={ariaLabel}
+      icon={
+        <DesignIcon name="moreExpenseActions" size="medium" className="size-6" />
+      }
       className={cn("size-6 px-0", className)}
       {...props}
-    >
-      <DesignIcon name="moreExpenseActions" size={24} className="size-6" />
-    </TallyButton>
+    />
   )
 }
 

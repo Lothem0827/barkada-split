@@ -32,9 +32,9 @@ const TALLY_BUTTON_VARIANTS = [
   "primary",
   "secondary",
   "neutral",
+  "success",
   "ghost",
-  "link",
-  "error",
+  "destructive",
 ] as const
 
 const TALLY_BUTTON_SIZES = ["sm", "md", "lg"] as const
@@ -85,6 +85,26 @@ function ChevronIconDemo() {
   )
 }
 
+function TallyButtonClickDemo() {
+  const [count, setCount] = useState(0)
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Sample name="TallyButton">
+        <TallyButton
+          variant="primary"
+          size="lg"
+          icon={<DesignIcon name="plus" />}
+          onClick={() => setCount((value) => value + 1)}
+        >
+          Add new trip
+        </TallyButton>
+      </Sample>
+      <p className="text-2xs text-muted-foreground">clicks: {count}</p>
+    </div>
+  )
+}
+
 export function ButtonsPanel() {
   return (
     <Section
@@ -92,22 +112,43 @@ export function ButtonsPanel() {
       title="Button"
       description="variants × sizes + disabled"
     >
+      <InteractiveRow>
+        <PreviewFrame className="border-0 bg-surface">
+          <TallyButtonClickDemo />
+        </PreviewFrame>
+      </InteractiveRow>
       {TALLY_BUTTON_VARIANTS.map((variant) => (
         <StateRow key={variant} label={variant}>
           {TALLY_BUTTON_SIZES.map((size) => (
             <Sample key={size} name="TallyButton">
-              <TallyButton variant={variant} size={size}>
-                <DesignIcon name="plus" data-icon="inline-start" />
+              <TallyButton
+                variant={variant}
+                size={size}
+                icon={<DesignIcon name="plus" />}
+              >
                 Text
               </TallyButton>
             </Sample>
           ))}
         </StateRow>
       ))}
+      <StateRow label="icon right">
+        {TALLY_BUTTON_SIZES.map((size) => (
+          <Sample key={size} name="TallyButton">
+            <TallyButton
+              variant="neutral"
+              size={size}
+              icon={<DesignIcon name="reset" />}
+              iconPosition="right"
+            >
+              Reject
+            </TallyButton>
+          </Sample>
+        ))}
+      </StateRow>
       <StateRow label="states">
         <Sample name="TallyButton">
-          <TallyButton disabled>
-            <DesignIcon name="plus" data-icon="inline-start" />
+          <TallyButton disabled icon={<DesignIcon name="plus" />}>
             Text
           </TallyButton>
         </Sample>

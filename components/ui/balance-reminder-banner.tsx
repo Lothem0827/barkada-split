@@ -28,7 +28,7 @@ function BalanceReminderBanner({
         >
           <DesignIcon
             name="settlement"
-            size={16}
+            size="small"
             className="size-4 [&_path]:fill-brand-strong"
           />
         </span>

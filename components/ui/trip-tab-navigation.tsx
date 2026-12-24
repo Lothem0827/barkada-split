@@ -53,7 +53,7 @@ function TripTabNavigation({
             >
               <DesignIcon
                 name={tab.icon}
-                size={16}
+                size="small"
                 className="size-5 shrink-0 [&_path]:fill-current"
                 aria-hidden
               />

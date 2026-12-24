@@ -89,7 +89,7 @@ export function DesignSystemGallery() {
               {DESIGN_ICONS.map((icon) => (
                 <Sample key={icon.name} name="DesignIcon">
                   <div className="flex size-10 items-center justify-center">
-                    <DesignIcon name={icon.name} size={26} />
+                    <DesignIcon name={icon.name} size="medium" />
                   </div>
                 </Sample>
               ))}

@@ -18,7 +18,8 @@ function MemberCountBadge({
     >
       <DesignIcon
         name="friends"
-        size={16}
+        size="small"
+        aria-hidden
         className="size-4 shrink-0 text-text-subtitle [&_path]:fill-current"
       />
       <span className="shrink-0 font-sans text-xs leading-4 font-medium text-text-subtitle">

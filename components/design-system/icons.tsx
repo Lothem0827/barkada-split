@@ -3,39 +3,46 @@
 import type { SVGProps } from "react"
 
 const ICON_SLOTS = [
-  { name: "expenses", label: "Expenses", x: 0 },
-  { name: "review", label: "Review", x: 36 },
-  { name: "settlement", label: "Settlement", x: 72 },
-  { name: "activity", label: "Activity", x: 108 },
-  { name: "friends", label: "Friends", x: 144 },
-  { name: "plus", label: "Plus", x: 180 },
-  { name: "qr", label: "QR", x: 216 },
-  { name: "link", label: "Link", x: 252 },
-  { name: "expandProfileMenu", label: "Expand Profile Menu", x: 288 },
-  { name: "back", label: "Back", x: 324 },
-  { name: "filter", label: "Filter", x: 360 },
-  { name: "moreExpenseActions", label: "More Expense Actions", x: 396 },
-  { name: "paymentDirection", label: "Payment Direction", x: 432 },
-  { name: "memberAccessLock", label: "Member Access Lock", x: 468 },
-  { name: "selected", label: "Selected", x: 504 },
-  { name: "nudge", label: "Nudge", x: 540 },
-  { name: "settings", label: "Settings", x: 576 },
-  { name: "home", label: "Home", x: 612 },
-  { name: "editExpense", label: "Edit Expense", x: 648 },
-  { name: "approvalUnlocked", label: "Approval Unlocked", x: 684 },
-  { name: "delete", label: "Delete", x: 720 },
-  { name: "image", label: "Image", x: 756 },
-  { name: "close", label: "Close", x: 792 },
-  { name: "googleAccount", label: "Google Account", x: 828 },
-  { name: "gcash", label: "Gcash", x: 864 },
-  { name: "reset", label: "Reset", x: 900 },
-  { name: "save", label: "Save", x: 936 },
-  { name: "signout", label: "Signout", x: 972 },
+  { name: "expenses", label: "View trip expenses", x: 0 },
+  { name: "review", label: "Review pending expenses", x: 36 },
+  { name: "settlement", label: "Settle trip balances", x: 72 },
+  { name: "activity", label: "View trip activity", x: 108 },
+  { name: "friends", label: "View trip friends", x: 144 },
+  { name: "plus", label: "Add a new item", x: 180 },
+  { name: "qr", label: "Scan to join trip", x: 216 },
+  { name: "link", label: "Show trip join code", x: 252 },
+  { name: "expandProfileMenu", label: "Expand or collapse", x: 288 },
+  { name: "back", label: "Go back", x: 324 },
+  { name: "filter", label: "Filter the list", x: 360 },
+  { name: "moreExpenseActions", label: "More expense actions", x: 396 },
+  { name: "paymentDirection", label: "Show who pays whom", x: 432 },
+  { name: "memberAccessLock", label: "Seat is locked", x: 468 },
+  { name: "selected", label: "Currently selected", x: 504 },
+  { name: "nudge", label: "Remind them to pay", x: 540 },
+  { name: "settings", label: "Open trip settings", x: 576 },
+  { name: "home", label: "Go to trip list", x: 612 },
+  { name: "editExpense", label: "Edit this expense", x: 648 },
+  { name: "approvalUnlocked", label: "Approvals are automatic", x: 684 },
+  { name: "delete", label: "Delete this expense", x: 720 },
+  { name: "image", label: "View attached photo", x: 756 },
+  { name: "close", label: "Close this panel", x: 792 },
+  { name: "googleAccount", label: "Continue with Google", x: 828 },
+  { name: "gcash", label: "Pay with GCash", x: 864 },
+  { name: "reset", label: "Reset these changes", x: 900 },
+  { name: "save", label: "Save these changes", x: 936 },
+  { name: "signout", label: "Sign out of account", x: 972 },
 ] as const
 
 export type DesignIconName = (typeof ICON_SLOTS)[number]["name"]
+export type DesignIconSize = "small" | "medium" | "large"
 
 export const DESIGN_ICONS = ICON_SLOTS
+
+const DESIGN_ICON_PX: Record<DesignIconSize, number> = {
+  small: 16,
+  medium: 24,
+  large: 32,
+}
 
 const ICON_SPRITE = String.raw`
 <g>
@@ -179,26 +186,32 @@ const ICON_SPRITE = String.raw`
 
 export function DesignIcon({
   name,
-  size = 24,
+  size = "small",
   className,
   ...props
 }: {
   name: DesignIconName
-  size?: number
+  size?: DesignIconSize
   className?: string
 } & SVGProps<SVGSVGElement>) {
   const icon = ICON_SLOTS.find((slot) => slot.name === name)
   if (!icon) return null
+  const px = DESIGN_ICON_PX[size]
+  const hidden =
+    props["aria-hidden"] === true || props["aria-hidden"] === "true"
+  const ariaLabel = props["aria-label"] ?? (hidden ? undefined : icon.label)
 
   return (
     <svg
       viewBox={`${icon.x} 0 16 16`}
-      width={size}
-      height={size}
+      width={px}
+      height={px}
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       dangerouslySetInnerHTML={{ __html: ICON_SPRITE }}
       {...props}
+      aria-label={ariaLabel}
+      role={ariaLabel ? "img" : props.role}
     />
   )
 }

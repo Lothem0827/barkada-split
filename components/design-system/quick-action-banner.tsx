@@ -62,8 +62,11 @@ export function QuickActionBannerPanel() {
               title={"Jigs marked “Jollibee”\n$500 as paid"}
               subtitle="Elyu Surf & Grill"
               action={
-                <TallyButton variant="secondary" size="sm">
-                  <DesignIcon name="expenses" data-icon="inline-start" />
+                <TallyButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<DesignIcon name="expenses" />}
+                >
                   Confirm
                 </TallyButton>
               }
@@ -78,8 +81,11 @@ export function QuickActionBannerPanel() {
               title={"2 pending expenses\nwaiting for approval"}
               subtitle="Siargao Trip"
               action={
-                <TallyButton variant="secondary" size="sm">
-                  <DesignIcon name="review" data-icon="inline-start" />
+                <TallyButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<DesignIcon name="review" />}
+                >
                   Review
                 </TallyButton>
               }

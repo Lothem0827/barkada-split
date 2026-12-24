@@ -57,7 +57,7 @@ function TripCard({
               icon={
                 <DesignIcon
                   name="link"
-                  size={16}
+                  size="small"
                   className="size-4 text-text-subtitle [&_path]:fill-current"
                 />
               }

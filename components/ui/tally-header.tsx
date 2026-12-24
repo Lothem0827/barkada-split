@@ -88,14 +88,14 @@ function TallyHeader({
           <TripCodeBadge
             variant="dark"
             text={code}
-            icon={<DesignIcon name="link" size={16} />}
+            icon={<DesignIcon name="link" size="small" />}
           />
         </button>
       ) : (
         <TripCodeBadge
           variant="dark"
           text={code}
-          icon={<DesignIcon name="link" size={16} />}
+          icon={<DesignIcon name="link" size="small" />}
         />
       )
     ) : variant === "subtitle" && subtitle ? (

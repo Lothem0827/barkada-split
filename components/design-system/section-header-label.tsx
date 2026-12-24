@@ -17,10 +17,10 @@ function FilterAction({ onClick }: { onClick?: () => void }) {
   return (
     <TallyButton
       variant="ghost"
+      icon={<DesignIcon name="filter" className="size-3.5" />}
       className="h-6 gap-1.5 px-0 text-base text-icon-dark-fill hover:text-icon-dark-fill/80"
       onClick={onClick}
     >
-      <DesignIcon name="filter" size={14} className="size-3.5" />
       Filter by
     </TallyButton>
   )

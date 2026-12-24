@@ -140,9 +140,9 @@ export function HomeView({
               type="button"
               variant="secondary"
               size="sm"
+              icon={<DesignIcon name="expenses" />}
               onClick={openItem}
             >
-              <DesignIcon name="expenses" data-icon="inline-start" />
               {t(lang, "homeConfirmCta")}
             </TallyButton>
           }
@@ -163,9 +163,9 @@ export function HomeView({
               type="button"
               variant="secondary"
               size="sm"
+              icon={<DesignIcon name="review" />}
               onClick={openItem}
             >
-              <DesignIcon name="review" data-icon="inline-start" />
               {t(lang, "homeReviewCta")}
             </TallyButton>
           }
@@ -248,7 +248,7 @@ export function HomeView({
             label={t(lang, "homeQuickActions")}
             action={
               <span className="inline-flex items-center gap-1.5 font-sans text-sm leading-5 font-semibold text-text-heading">
-                <DesignIcon name="filter" size={14} className="size-3.5" />
+                <DesignIcon name="filter" aria-hidden className="size-3.5" />
                 {t(lang, "homeSeeAll")}
               </span>
             }
@@ -277,7 +277,7 @@ export function HomeView({
                 size="sm"
                 className="h-auto w-auto gap-1.5 border-0 bg-transparent px-0 py-0 font-sans text-sm font-semibold text-text-heading shadow-none focus-visible:ring-0 data-[size=sm]:h-auto [&_svg:last-child]:hidden"
               >
-                <DesignIcon name="filter" size={14} className="size-3.5" />
+                <DesignIcon name="filter" aria-hidden className="size-3.5" />
                 <span>{t(lang, "homeSeeAll")}</span>
               </SelectTrigger>
               <SelectContent align="end">
@@ -360,10 +360,10 @@ export function HomeView({
             type="button"
             variant="secondary"
             size="lg"
+            icon={<DesignIcon name="qr" />}
             className="min-w-0 flex-1"
             onClick={onJoin}
           >
-            <DesignIcon name="qr" data-icon="inline-start" />
             {t(lang, "homeJoin")}
           </TallyButton>
           <TallyButton
@@ -373,7 +373,6 @@ export function HomeView({
             className="min-w-0 flex-1"
             onClick={onNewTrip}
           >
-            <DesignIcon name="plus" data-icon="inline-start" />
             {t(lang, "homeAddTrip")}
           </TallyButton>
         </div>

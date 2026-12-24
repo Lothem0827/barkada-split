@@ -66,7 +66,7 @@ function SelectChip({
         : null}
       <span className="shrink-0 text-center">{text}</span>
       {selected ? (
-        <DesignIcon name="selected" size={12} aria-hidden className="size-3" />
+        <DesignIcon name="selected" aria-hidden className="size-3" />
       ) : null}
     </button>
   )
