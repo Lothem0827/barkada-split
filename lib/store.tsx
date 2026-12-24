@@ -21,7 +21,7 @@ import {
   roundToActivity,
   seenZonedActivity,
 } from "@/lib/activity"
-import { canMemberLeaveTrip, daysOwed, draftErrorMessage, draftToExpense, getTripDeleteStatus, memberCanRemove, totalOf } from "@/lib/calc"
+import { canMemberLeaveTrip, daysOwed, draftErrorMessage, draftToExpense, getTripDeleteStatus, memberCanRemove, splitFieldsOf, totalOf } from "@/lib/calc"
 import { isValidGcash, sanitizeGcash } from "@/lib/gcash"
 import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, resetMemberLock, seatStatus } from "@/lib/claim"
 import { hydrateState } from "@/lib/hydrate"
@@ -182,6 +182,7 @@ function applyPendingEdit(expense: Expense): Expense {
     })),
     pendingEdit: null,
     rejectionReason: undefined,
+    ...splitFieldsOf(proposal),
   }
 }
 
@@ -813,7 +814,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
           if (!existing || !canEditExpense(state, active, existing)) {
             return { ok: false, message: t(state.lang, "onlyT") }
           }
-          const parsed = draftToExpense(active, draft)
+          const parsed = draftToExpense(active, draft, existing)
           if (parsed.errs.length) return { ok: false, message: draftErrorMessage(parsed.errs, state.lang) }
           const direct = active.open || isTreasurer(state, active)
           const ts = nowTs(state)
@@ -834,6 +835,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
                     {
                       ...expense,
                       ...parsed.e,
+                      ...splitFieldsOf(parsed.e),
                       status: "approved" as const,
                       pendingEdit: null,
                       rejectionReason: undefined,
@@ -850,6 +852,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
                       ...expense,
                       pendingEdit: {
                         ...parsed.e,
+                        ...splitFieldsOf(parsed.e),
                         editedBy: state.as,
                         ts,
                       },
@@ -863,6 +866,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
                   {
                     ...expense,
                     ...parsed.e,
+                    ...splitFieldsOf(parsed.e),
                     status: "pending" as const,
                     pendingEdit: null,
                     rejectionReason: undefined,
