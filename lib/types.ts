@@ -8,7 +8,9 @@ export const LANGS = ["tl", "en", "ceb"] as const
 
 export type Lang = (typeof LANGS)[number]
 export type Tab = "home" | "gastos" | "hatian" | "barkada" | "activity"
-export type SplitMethod = "even" | "item" | "exclude" | "libre"
+export type SplitMethod = "even" | "item" | "exclude" | "libre" | "custom"
+export type CustomKind = "amount" | "percent" | "share"
+export const SPLIT_VERSION = 2
 export type ExpenseStatus = "pending" | "approved" | "rejected"
 export type PaymentStatus = "sent" | "confirmed"
 export type NudgeStatus = "unread" | "read" | "seen_zoned"
@@ -17,12 +19,25 @@ export type RoundTo = 0 | 100 | 500
 export type ShotRatio = "916" | "45"
 export type Avatar = (typeof AVATARS)[number]
 
-export const METHODS: { id: SplitMethod; key: "even" | "item" | "exclude" | "libre" }[] = [
+export const METHODS: { id: "even" | "item" | "custom"; key: "even" | "item" | "custom" }[] = [
   { id: "even", key: "even" },
   { id: "item", key: "item" },
-  { id: "exclude", key: "exclude" },
-  { id: "libre", key: "libre" },
+  { id: "custom", key: "custom" },
 ]
+
+export type PayerPart = { id: string; amount: number }
+export type TreatGift = { id: string; sponsors?: string[]; amount?: number }
+export type PersonDiscount = { id: string; amount: number }
+
+export type SplitFields = {
+  splitVersion?: 2
+  participants?: string[]
+  customKind?: CustomKind
+  custom?: Record<string, number>
+  payers?: PayerPart[]
+  treats?: TreatGift[]
+  discounts?: PersonDiscount[]
+}
 
 export const PERSONAS: { id: Persona; key: Persona }[] = [
   { id: "default", key: "default" },
@@ -74,7 +89,7 @@ export type ExpenseEditProposal = {
   items: Item[]
   editedBy: string
   ts: number
-}
+} & SplitFields
 
 export type Expense = {
   id: string
@@ -95,7 +110,7 @@ export type Expense = {
   edits?: EditNote[]
   photoUrl?: string | null
   photoType?: "memory" | "receipt"
-}
+} & SplitFields
 
 export type Payment = {
   id: string
@@ -203,6 +218,17 @@ export type ItemDraft = {
   eaters: string[]
 }
 
+export type TreatDraft = {
+  id: string
+  sponsors: string[]
+  amount: string
+}
+
+export type PayerDraft = {
+  id: string
+  amount: string
+}
+
 export type ExpenseDraft = {
   id?: string
   title: string
@@ -216,6 +242,13 @@ export type ExpenseDraft = {
   note: string
   photoUrl?: string
   photoType?: "memory" | "receipt"
+  participants: string[]
+  customKind: CustomKind
+  custom: Record<string, string>
+  treats: TreatDraft[]
+  payers: PayerDraft[]
+  discounts: Record<string, string>
+  keepLegacy?: boolean
 }
 
 export type Transfer = {
@@ -617,11 +650,12 @@ export function digits(value: string) {
   return String(value || "").replace(/[^\d+]/g, "")
 }
 
-export function newItemDraft(trip: Trip): ItemDraft {
-  return { name: "", price: "", eaters: activeMembers(trip).map((member) => member.id) }
+export function newItemDraft(trip: Trip, eaters?: string[]): ItemDraft {
+  return { name: "", price: "", eaters: eaters ?? activeMembers(trip).map((member) => member.id) }
 }
 
 export function newExpenseDraft(trip: Trip, payer: string): ExpenseDraft {
+  const participants = activeMembers(trip).map((member) => member.id)
   return {
     title: "",
     amount: "",
@@ -629,23 +663,70 @@ export function newExpenseDraft(trip: Trip, payer: string): ExpenseDraft {
     payer,
     method: "even",
     ex: [],
-    items: [newItemDraft(trip)],
+    items: [newItemDraft(trip, participants)],
     receipt: "",
     note: "",
+    participants,
+    customKind: "share",
+    custom: {},
+    treats: [],
+    payers: [{ id: payer, amount: "" }],
+    discounts: {},
   }
+}
+
+function presentAt(trip: Trip, at?: number) {
+  const created = at ?? 0
+  const ids = trip.members
+    .filter((member) => {
+      if (member.joinedAt && member.joinedAt > created) return false
+      if (member.leftAt && member.leftAt <= created) return false
+      return true
+    })
+    .map((member) => member.id)
+  return ids.length ? ids : trip.members.map((member) => member.id)
 }
 
 export function editExpenseDraft(trip: Trip, expense: Expense, viewerId?: string): ExpenseDraft {
   const proposal = expense.pendingEdit
   const source =
     expense.status === "approved" && proposal && viewerId && proposal.editedBy === viewerId ? proposal : expense
+  const legacy = source.splitVersion !== 2
+  const roster = source.participants?.length ? source.participants.slice() : presentAt(trip, expense.at)
+  let method = source.method
+  let participants = roster
+  let treats: TreatDraft[] = (source.treats || []).map((treat) => ({
+    id: treat.id,
+    sponsors: treat.sponsors?.slice() || [],
+    amount: treat.amount != null ? plainFromCents(treat.amount) : "",
+  }))
+  if (legacy && source.method === "exclude") {
+    method = "even"
+    participants = roster.filter((id) => !source.ex.includes(id))
+  } else if (legacy && source.method === "libre") {
+    method = "even"
+    treats = source.ex.map((id) => ({ id, sponsors: [], amount: "" }))
+  } else if (legacy && source.method !== "item") {
+    method = "even"
+  }
+  const custom: Record<string, string> = {}
+  if (source.custom) {
+    Object.keys(source.custom).forEach((id) => {
+      const value = source.custom![id]
+      custom[id] = source.customKind === "amount" ? plainFromCents(value) : String(value / (source.customKind === "percent" ? 100 : 1))
+    })
+  }
+  const discounts: Record<string, string> = {}
+  ;(source.discounts || []).forEach((row) => {
+    discounts[row.id] = plainFromCents(row.amount)
+  })
   return {
     id: expense.id,
     title: source.title,
     amount: source.method === "item" ? "" : plainFromCents(source.amount),
     sc: source.sc,
     payer: source.payer,
-    method: source.method,
+    method,
     ex: source.ex.slice(),
     items:
       source.method === "item"
@@ -654,9 +735,18 @@ export function editExpenseDraft(trip: Trip, expense: Expense, viewerId?: string
             price: plainFromCents(item.price),
             eaters: item.eaters.slice(),
           }))
-        : [newItemDraft(trip)],
+        : [newItemDraft(trip, participants)],
     receipt: "",
     note: "",
+    participants,
+    customKind: source.customKind || "share",
+    custom,
+    treats,
+    payers: source.payers?.length
+      ? source.payers.map((row) => ({ id: row.id, amount: plainFromCents(row.amount) }))
+      : [{ id: source.payer, amount: "" }],
+    discounts,
+    keepLegacy: legacy,
     ...(expense.photoUrl
       ? { photoUrl: expense.photoUrl, photoType: expense.photoType === "receipt" ? "receipt" as const : "memory" as const }
       : {}),

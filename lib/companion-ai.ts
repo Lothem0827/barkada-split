@@ -182,7 +182,7 @@ export function getExpenseReaction({
   }
   const names = joinNames(excludedNames)
   if (method === "libre" && names) {
-    return { mood: "fiesta", message: `Wow manlilibre si ${names}! ${perHead}/head sa natira!` }
+    return { mood: "fiesta", message: `Libre si ${names}! ${perHead}/head sa ${payingCount} sasalo.` }
   }
   if (method === "exclude" && names) {
     return {

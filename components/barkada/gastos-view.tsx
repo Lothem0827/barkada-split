@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/expense-summary-row"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
-import { pesoParts, sharesOf, totalOf } from "@/lib/calc"
+import { payersOf, peso, pesoParts, sharesOf, totalOf, treatedIds } from "@/lib/calc"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -47,6 +47,13 @@ const METHOD_KEY: Record<Expense["method"], CopyKey> = {
   item: "item",
   exclude: "exclude",
   libre: "libre",
+  custom: "custom",
+}
+
+function payerLabel(trip: Trip, expense: Expense) {
+  const rows = payersOf(expense)
+  if (rows.length > 1) return rows.map((row) => memberName(trip, row.id)).join(", ")
+  return memberName(trip, expense.payer)
 }
 
 type ExpenseFilter = "all" | "pending" | "approved"
@@ -58,12 +65,21 @@ function shareChips(
 ): ExpenseSummaryChip[] {
   const shares = sharesOf(trip, expense)
   const chips: ExpenseSummaryChip[] = []
-  if (expense.method === "libre") {
-    for (const id of expense.ex) {
+  for (const id of treatedIds(expense)) {
+    const treat = expense.splitVersion === 2 ? expense.treats?.find((row) => row.id === id) : undefined
+    chips.push({
+      id: `treat-${id}`,
+      label: treat?.amount
+        ? t(lang, "partialTreat").replace("{name}", memberName(trip, id)).replace("{amt}", peso(treat.amount))
+        : `${t(lang, "freeFor")} ${memberName(trip, id)}`,
+      variant: "success",
+    })
+  }
+  for (const member of trip.members) {
+    if (expense.participants?.length && !expense.participants.includes(member.id)) {
       chips.push({
-        id: `treat-${id}`,
-        label: `${t(lang, "freeFor")} ${memberName(trip, id)}`,
-        variant: "success",
+        id: `out-${member.id}`,
+        label: `${member.name} · ${t(lang, "notIn")}`,
       })
     }
   }
@@ -241,7 +257,7 @@ export function GastosView({
                     <ExpenseSummaryRow
                       key={expense.id}
                       title={expense.title}
-                      detail={`${memberName(active, expense.payer)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
+                      detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
                       cents={totalOf(expense)}
                       src={expense.photoUrl ?? undefined}
                       open={openId === expense.id}

@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { MoreExpenseActionsButton } from "@/components/ui/icon-button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
-import { namesList, peso, sharesOf, totalOf } from "@/lib/calc"
+import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds } from "@/lib/calc"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { memberName, type Expense, type Lang, type Trip } from "@/lib/types"
@@ -26,6 +26,27 @@ const METHOD_KEY: Record<Expense["method"], CopyKey> = {
   item: "item",
   exclude: "exclude",
   libre: "libre",
+  custom: "custom",
+}
+
+function payerLabel(trip: Trip, expense: Pick<Expense, "amount" | "sc" | "payer"> & Expense) {
+  const rows = payersOf(expense)
+  if (rows.length > 1) return rows.map((row) => memberName(trip, row.id)).join(", ")
+  return memberName(trip, expense.payer)
+}
+
+function treatLabel(trip: Trip, expense: Expense, id: string, lang: Lang) {
+  const treat = expense.splitVersion === 2 ? expense.treats?.find((row) => row.id === id) : undefined
+  if (treat?.amount) {
+    return t(lang, "partialTreat").replace("{name}", memberName(trip, id)).replace("{amt}", peso(treat.amount))
+  }
+  return `${t(lang, "freeFor")} ${memberName(trip, id)}`
+}
+
+function proposedOf(expense: Expense) {
+  const next = expense.pendingEdit
+  if (!next) return null
+  return { ...expense, ...next, ...splitFieldsOf(next), pendingEdit: null }
 }
 
 const RETURN_REASONS = ["reasonWrong", "reasonSplit", "reasonDuplicate", "reasonCancel"] as const
@@ -54,19 +75,21 @@ function reasonText(lang: Lang, reason?: string) {
 }
 
 function proposalLines(trip: Trip, expense: Expense, lang: Lang) {
-  const next = expense.pendingEdit
+  const next = proposedOf(expense)
   if (!next) return []
   const lines: string[] = []
   if (next.title !== expense.title) {
     lines.push(t(lang, "diffTitle").replace("{from}", expense.title).replace("{to}", next.title))
   }
   if (totalOf(expense) !== totalOf(next)) lines.push(`${peso(totalOf(expense))} → ${peso(totalOf(next))}`)
-  if (next.payer !== expense.payer) {
-    lines.push(
-      t(lang, "diffPayer")
-        .replace("{from}", memberName(trip, expense.payer))
-        .replace("{to}", memberName(trip, next.payer))
-    )
+  const beforePay = payersOf(expense)
+    .map((row) => memberName(trip, row.id) + " " + peso(row.amount))
+    .join(", ")
+  const afterPay = payersOf(next)
+    .map((row) => memberName(trip, row.id) + " " + peso(row.amount))
+    .join(", ")
+  if (beforePay !== afterPay) {
+    lines.push(t(lang, "diffPayer").replace("{from}", beforePay).replace("{to}", afterPay))
   }
   if (next.method !== expense.method) {
     lines.push(
@@ -76,7 +99,15 @@ function proposalLines(trip: Trip, expense: Expense, lang: Lang) {
     )
   }
   if (!sameList(expense.ex, next.ex)) lines.push(t(lang, "diffPeople"))
+  if (!sameList(expense.participants || [], next.participants || [])) lines.push(t(lang, "diffPeople"))
   if (!sameItems(expense.items, next.items)) lines.push(t(lang, "diffItems"))
+  const beforeShares = sharesOf(trip, expense)
+  const afterShares = sharesOf(trip, next)
+  trip.members.forEach((member) => {
+    const before = beforeShares[member.id] || 0
+    const after = afterShares[member.id] || 0
+    if (before !== after) lines.push(`${member.name}: ${peso(before)} → ${peso(after)}`)
+  })
   if (!lines.length) lines.push(t(lang, "diffDetails"))
   return lines
 }
@@ -219,13 +250,18 @@ export function ExpenseItem({
           {expanded ? (
             <>
               <div className="flex flex-wrap gap-1">
-                {expense.method === "libre" && expense.ex.length
-                  ? expense.ex.map((id) => (
-                      <Badge key={`treat-${id}`} variant="treat">
-                        {t(lang, "freeFor")} {memberName(trip, id)}
-                      </Badge>
-                    ))
-                  : null}
+                {treatedIds(expense).map((id) => (
+                  <Badge key={`treat-${id}`} variant="treat">
+                    {treatLabel(trip, expense, id, lang)}
+                  </Badge>
+                ))}
+                {trip.members
+                  .filter((member) => expense.participants?.length && !expense.participants.includes(member.id))
+                  .map((member) => (
+                    <Badge key={`out-${member.id}`} variant="secondary">
+                      {member.name} · {t(lang, "notIn")}
+                    </Badge>
+                  ))}
                 {shareMembers.map((member) => (
                   <Badge key={member.id} variant="share">
                     <span className="font-semibold">{member.name}</span>
@@ -345,7 +381,7 @@ export function ExpenseItem({
           <img src={expense.photoUrl} alt={expense.title} className="max-h-[75dvh] max-w-full object-contain" />
           <p className="mt-3 text-center text-base font-semibold">{expense.title}</p>
           <p className="text-sm opacity-80">
-            {memberName(trip, expense.payer)} · {peso(totalOf(expense))}
+            {payerLabel(trip, expense)} · {peso(totalOf(expense))}
           </p>
         </div>
       ) : null}

@@ -1441,7 +1441,7 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
     payingCount: 1,
   })
   assert.ok(libre)
-  assert.match(libre.message, /manlilibre si Bea/)
+  assert.match(libre.message, /Libre si Bea/)
   const pwera = getExpenseReaction({
     amount: 30000,
     method: "exclude",
@@ -1627,6 +1627,128 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.deepEqual(hydrateState({ lakads: [] }).hiddenTripIds, [])
   assert.deepEqual(hydrateState({ lakads: [], hiddenTripIds: ["t-1", 2] }).hiddenTripIds, ["t-1"])
   console.log("ok  trip delete / leave eligibility")
+}
+
+{
+  const members = [
+    { id: "carl", name: "Carl", gcash: "" },
+    { id: "jam", name: "Jam", gcash: "" },
+    { id: "bea", name: "Bea", gcash: "" },
+    { id: "mel", name: "Mel", gcash: "" },
+  ]
+  const ids = members.map((member) => member.id)
+  const base = (expense: Partial<Expense> & Pick<Expense, "id" | "amount" | "payer" | "method">): Trip => ({
+    id: "t-split",
+    joinCode: "SPLT-26",
+    name: "Split",
+    treasurer: "carl",
+    gcash: "",
+    open: true,
+    roundTo: 0,
+    members,
+    expenses: [
+      {
+        title: "Bill",
+        sc: false,
+        ex: [],
+        items: [],
+        addedBy: "carl",
+        status: "approved",
+        ts: 1,
+        at: 1,
+        ...expense,
+      },
+    ],
+    payments: [],
+  })
+  const four = base({
+    id: "e-even",
+    amount: 120000,
+    payer: "carl",
+    method: "even",
+    splitVersion: 2,
+    participants: ids,
+  })
+  const evenShares = sharesOf(four, four.expenses[0]!)
+  assert.equal(evenShares.carl, 30000)
+  assert.equal(evenShares.jam, 30000)
+  assert.equal(evenShares.bea, 30000)
+  assert.equal(evenShares.mel, 30000)
+  const out = base({
+    id: "e-out",
+    amount: 120000,
+    payer: "carl",
+    method: "even",
+    splitVersion: 2,
+    participants: ["carl", "jam", "mel"],
+  })
+  assert.equal(sharesOf(out, out.expenses[0]!).bea || 0, 0)
+  assert.equal(sharesOf(out, out.expenses[0]!).carl, 40000)
+  const treat = base({
+    id: "e-treat",
+    amount: 120000,
+    payer: "carl",
+    method: "even",
+    splitVersion: 2,
+    participants: ids,
+    treats: [{ id: "bea" }],
+  })
+  assert.equal(sharesOf(treat, treat.expenses[0]!).bea, 0)
+  assert.equal(sharesOf(treat, treat.expenses[0]!).carl, 40000)
+  assert.equal(wrappedStats(treat, 2).libreMagnet?.id, "bea")
+  const joined = { ...four, members: [...members, { id: "new", name: "New", gcash: "", joinedAt: 9 }] }
+  assert.equal(sharesOf(joined, joined.expenses[0]!).new, undefined)
+  assert.equal(sharesOf(joined, joined.expenses[0]!).carl, 30000)
+  const custom = base({
+    id: "e-custom",
+    amount: 120000,
+    payer: "carl",
+    method: "custom",
+    splitVersion: 2,
+    participants: ["carl", "jam", "bea"],
+    customKind: "share",
+    custom: { carl: 2, jam: 1, bea: 1 },
+  })
+  assert.equal(sharesOf(custom, custom.expenses[0]!).carl, 60000)
+  assert.equal(sharesOf(custom, custom.expenses[0]!).jam, 30000)
+  const partial = base({
+    id: "e-part",
+    amount: 120000,
+    payer: "carl",
+    method: "even",
+    splitVersion: 2,
+    participants: ids,
+    treats: [{ id: "bea", sponsors: ["carl"], amount: 10000 }],
+  })
+  assert.equal(sharesOf(partial, partial.expenses[0]!).carl, 40000)
+  assert.equal(sharesOf(partial, partial.expenses[0]!).bea, 20000)
+  assert.equal(sharesOf(partial, partial.expenses[0]!).jam, 30000)
+  const multi = base({
+    id: "e-multi",
+    amount: 200000,
+    payer: "carl",
+    method: "even",
+    splitVersion: 2,
+    participants: ids,
+    payers: [
+      { id: "carl", amount: 150000 },
+      { id: "jam", amount: 50000 },
+    ],
+  })
+  const multiBal = balances(multi)
+  assert.equal(multiBal.carl, 100000)
+  assert.equal(multiBal.jam, 0)
+  assert.equal(multiBal.bea, -50000)
+  const legacy = seed().lakads[0]!
+  assert.equal(legacy.expenses.find((expense) => expense.id === "e3")?.method, "exclude")
+  assert.equal(legacy.expenses.find((expense) => expense.id === "e4")?.splitVersion, undefined)
+  const round = importTrip(exportTrip(treat))
+  assert.equal(round.expenses[0]?.splitVersion, 2)
+  assert.deepEqual(round.expenses[0]?.participants, ids)
+  checkTrip(treat, "group treat")
+  checkTrip(multi, "multi payer")
+  checkTrip(custom, "custom shares")
+  console.log("ok  fixed participants, treats, custom, multi-payer")
 }
 
 console.log("\nAll checks passed.")

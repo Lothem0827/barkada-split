@@ -1,4 +1,18 @@
-import { DAY, activeMembers, memberName, type Expense, type SplitMethod, type Transfer, type Trip } from "@/lib/types"
+import {
+  DAY,
+  activeMembers,
+  memberName,
+  type Expense,
+  type PayerPart,
+  type SplitFields,
+  type SplitMethod,
+  type Transfer,
+  type TreatGift,
+  type Trip,
+} from "@/lib/types"
+
+export type SplitExpense = Pick<Expense, "amount" | "sc" | "method" | "ex" | "items"> &
+  SplitFields & { at?: number; payer?: string }
 
 export type BalanceLineItem = {
   id: string
@@ -31,8 +45,74 @@ function emptyMap() {
   return Object.create(null) as Record<string, number>
 }
 
-export function totalOf(expense: Pick<Expense, "amount" | "sc">) {
-  return expense.amount + (expense.sc ? Math.round(expense.amount / 10) : 0)
+export function discountTotal(expense: Pick<SplitFields, "discounts">) {
+  return (expense.discounts || []).reduce((sum, row) => sum + (row.amount > 0 ? row.amount : 0), 0)
+}
+
+export function netAmount(expense: Pick<Expense, "amount"> & Pick<SplitFields, "discounts">) {
+  return Math.max(0, expense.amount - discountTotal(expense))
+}
+
+export function totalOf(expense: Pick<Expense, "amount" | "sc"> & Pick<SplitFields, "discounts">) {
+  const base = netAmount(expense)
+  return base + (expense.sc ? Math.round(base / 10) : 0)
+}
+
+export function payersOf(expense: Pick<Expense, "amount" | "sc" | "payer"> & SplitFields): PayerPart[] {
+  if (expense.payers?.length) return expense.payers
+  return [{ id: expense.payer, amount: totalOf(expense) }]
+}
+
+export function treatedIds(expense: Pick<Expense, "method" | "ex"> & SplitFields) {
+  if (expense.splitVersion === 2) return (expense.treats || []).map((treat) => treat.id)
+  return expense.method === "libre" ? expense.ex || [] : []
+}
+
+export function splitFieldsOf(source: SplitFields): SplitFields {
+  if (source.splitVersion !== 2) {
+    return {
+      splitVersion: undefined,
+      participants: undefined,
+      customKind: undefined,
+      custom: undefined,
+      payers: undefined,
+      treats: undefined,
+      discounts: undefined,
+    }
+  }
+  return {
+    splitVersion: 2,
+    participants: source.participants?.slice(),
+    customKind: source.customKind,
+    custom: source.custom ? { ...source.custom } : undefined,
+    payers: source.payers?.map((row) => ({ ...row })),
+    treats: source.treats?.map((row) => ({ ...row, sponsors: row.sponsors?.slice() })),
+    discounts: source.discounts?.map((row) => ({ ...row })),
+  }
+}
+
+function fixedSplit(expense: SplitFields) {
+  return expense.splitVersion === 2
+}
+
+function presentIds(trip: Trip, at?: number) {
+  const created = at ?? 0
+  const present = trip.members
+    .filter((member) => {
+      if (member.joinedAt && member.joinedAt > created) return false
+      if (member.leftAt && member.leftAt <= created) return false
+      return true
+    })
+    .map((member) => member.id)
+  return present.length ? present : trip.members.map((member) => member.id)
+}
+
+export function participantIds(trip: Trip, expense: SplitExpense) {
+  const known = new Set(trip.members.map((member) => member.id))
+  if (fixedSplit(expense) && expense.participants?.length) {
+    return expense.participants.filter((id) => known.has(id))
+  }
+  return presentIds(trip, expense.at)
 }
 
 export function distribute(total: number, weights: Record<string, number>) {
@@ -59,23 +139,15 @@ export function distribute(total: number, weights: Record<string, number>) {
   return out
 }
 
-export function weightsOf(trip: Trip, expense: Pick<Expense, "method" | "ex" | "items" | "at">) {
+export function weightsOf(trip: Trip, expense: SplitExpense) {
   // Late joiners stay off bills created before they arrived.
   // Departed members stay on bills created before they left.
-  const created = expense.at ?? 0
-  const present = trip.members
-    .filter((member) => {
-      if (member.joinedAt && member.joinedAt > created) return false
-      if (member.leftAt && member.leftAt <= created) return false
-      return true
-    })
-    .map((member) => member.id)
-  const ids = present.length ? present : trip.members.map((member) => member.id)
+  const ids = participantIds(trip, expense)
   const weights = emptyMap()
   if (expense.method === "item") {
     ;(expense.items || []).forEach((item) => {
       let eaters = (item.eaters || []).filter((id) => ids.includes(id))
-      if (!eaters.length) eaters = ids
+      if (!eaters.length && !fixedSplit(expense)) eaters = ids
       const even = emptyMap()
       eaters.forEach((id) => {
         even[id] = 1
@@ -85,8 +157,14 @@ export function weightsOf(trip: Trip, expense: Pick<Expense, "method" | "ex" | "
         weights[id] = (weights[id] || 0) + shares[id]
       })
     })
+  } else if (expense.method === "custom" && fixedSplit(expense)) {
+    ids.forEach((id) => {
+      const value = expense.custom?.[id] || 0
+      if (value > 0) weights[id] = value
+    })
   } else {
-    const excluded = expense.method === "exclude" || expense.method === "libre" ? expense.ex || [] : []
+    const excluded =
+      !fixedSplit(expense) && (expense.method === "exclude" || expense.method === "libre") ? expense.ex || [] : []
     ids.forEach((id) => {
       if (!excluded.includes(id)) weights[id] = 1
     })
@@ -99,7 +177,7 @@ export function weightsOf(trip: Trip, expense: Pick<Expense, "method" | "ex" | "
       sum += weights[id]
     }
   })
-  if (!sum) {
+  if (!sum && !fixedSplit(expense)) {
     ids.forEach((id) => {
       ordered[id] = 1
     })
@@ -107,8 +185,58 @@ export function weightsOf(trip: Trip, expense: Pick<Expense, "method" | "ex" | "
   return ordered
 }
 
-export function sharesOf(trip: Trip, expense: Expense | (Pick<Expense, "amount" | "sc" | "method" | "ex" | "items">)) {
-  return distribute(totalOf(expense), weightsOf(trip, expense))
+function applyDiscounts(trip: Trip, expense: SplitExpense, shares: Record<string, number>) {
+  const next = { ...shares }
+  ;(expense.discounts || []).forEach((row) => {
+    if (!(row.id in next) || !(row.amount > 0)) return
+    next[row.id] = Math.max(0, next[row.id] - row.amount)
+  })
+  const subtotal = Object.values(next).reduce((sum, value) => sum + value, 0)
+  if (!expense.sc) return next
+  const total = subtotal + Math.round(subtotal / 10)
+  const weights = emptyMap()
+  participantIds(trip, expense).forEach((id) => {
+    if (next[id]) weights[id] = next[id]
+  })
+  return distribute(total, weights)
+}
+
+function sponsorIds(expense: SplitExpense, treat: TreatGift, participants: string[]) {
+  if (treat.sponsors?.length) return treat.sponsors.filter((id) => participants.includes(id) && id !== treat.id)
+  const treated = new Set(treatedIds(expense))
+  return participants.filter((id) => id !== treat.id && !treated.has(id))
+}
+
+function applyTreats(trip: Trip, expense: SplitExpense, shares: Record<string, number>) {
+  if (!fixedSplit(expense) || !expense.treats?.length) return shares
+  const next = { ...shares }
+  const participants = participantIds(trip, expense)
+  expense.treats.forEach((treat) => {
+    const have = next[treat.id] || 0
+    const cover = treat.amount == null ? have : Math.min(have, Math.max(0, treat.amount))
+    if (!(cover > 0)) return
+    const sponsors = sponsorIds(expense, treat, participants)
+    if (!sponsors.length) return
+    const weights = emptyMap()
+    sponsors.forEach((id) => {
+      weights[id] = 1
+    })
+    const parts = distribute(cover, weights)
+    next[treat.id] = have - cover
+    sponsors.forEach((id) => {
+      next[id] = (next[id] || 0) + (parts[id] || 0)
+    })
+  })
+  return next
+}
+
+export function sharesOf(trip: Trip, expense: Expense | SplitExpense) {
+  if (!fixedSplit(expense)) return distribute(totalOf(expense), weightsOf(trip, expense))
+  const weights = weightsOf(trip, expense)
+  const shares = expense.discounts?.length
+    ? applyDiscounts(trip, expense, distribute(expense.amount, weights))
+    : distribute(totalOf(expense), weights)
+  return applyTreats(trip, expense, shares)
 }
 
 export function balances(trip: Trip) {
@@ -117,8 +245,12 @@ export function balances(trip: Trip) {
     totals[member.id] = 0
   })
   trip.expenses.forEach((expense) => {
-    if (expense.status !== "approved" || !(expense.payer in totals)) return
-    totals[expense.payer] += totalOf(expense)
+    if (expense.status !== "approved") return
+    const fronted = payersOf(expense)
+    if (!fronted.some((row) => row.id in totals)) return
+    fronted.forEach((row) => {
+      if (row.id in totals) totals[row.id] += row.amount
+    })
     const shares = sharesOf(trip, expense)
     Object.keys(shares).forEach((id) => {
       totals[id] -= shares[id]
@@ -182,18 +314,19 @@ export function explainMemberBalance(trip: Trip, memberId: string): MemberMathBr
   let rawPairwiseCount = 0
 
   trip.expenses
-    .filter((expense) => expense.status === "approved" && expense.payer in onRoster)
+    .filter((expense) => expense.status === "approved" && payersOf(expense).some((row) => row.id in onRoster))
     .slice()
     .sort((a, b) => a.ts - b.ts)
     .forEach((expense) => {
       const shares = sharesOf(trip, expense)
       const totalBill = totalOf(expense)
       const myShare = shares[memberId] || 0
-      const iPaid = expense.payer === memberId ? totalBill : 0
+      const fronted = payersOf(expense)
+      const iPaid = fronted.find((row) => row.id === memberId)?.amount || 0
       const ex = expense.ex || []
-      const isLibreForMe = expense.method === "libre" && ex.includes(memberId)
+      const isLibreForMe = treatedIds(expense).includes(memberId)
       const isExcludedForMe = expense.method === "exclude" && ex.includes(memberId)
-      if (expense.payer === memberId) {
+      if (iPaid > 0) {
         Object.keys(shares).forEach((id) => {
           if (id !== memberId && shares[id] > 0) rawPairwiseCount += 1
         })
@@ -203,11 +336,12 @@ export function explainMemberBalance(trip: Trip, memberId: string): MemberMathBr
       totalPaidByMe += iPaid
       totalMyConsumption += myShare
       if (!(iPaid > 0 || myShare > 0 || isLibreForMe)) return
+      const payerNames = fronted.map((row) => memberName(trip, row.id)).join(", ")
       lineItems.push({
         id: expense.id,
         title: expense.title,
-        payerId: expense.payer,
-        payerName: memberName(trip, expense.payer),
+        payerId: fronted[0]?.id || expense.payer,
+        payerName: payerNames || memberName(trip, expense.payer),
         totalBill,
         myShare,
         iPaid,
@@ -288,16 +422,16 @@ export function wrappedStats(trip: Trip, now: number) {
 
   const paid = emptyMap()
   approved.forEach((expense) => {
-    if (isMember(expense.payer)) paid[expense.payer] = (paid[expense.payer] || 0) + totalOf(expense)
+    payersOf(expense).forEach((row) => {
+      if (isMember(row.id)) paid[row.id] = (paid[row.id] || 0) + row.amount
+    })
   })
 
   const libre = emptyMap()
   approved.forEach((expense) => {
-    if (expense.method === "libre") {
-      ;(expense.ex || []).forEach((id) => {
-        if (isMember(id)) libre[id] = (libre[id] || 0) + 1
-      })
-    }
+    treatedIds(expense).forEach((id) => {
+      if (isMember(id)) libre[id] = (libre[id] || 0) + 1
+    })
   })
 
   const confirmed = trip.payments.filter((payment) => payment.status === "confirmed" && isMember(payment.from))
@@ -391,7 +525,9 @@ export function canMemberLeaveTrip(trip: Trip, memberId: string) {
   const hasPendingItems =
     trip.expenses.some(
       (expense) =>
-        (expense.payer === memberId || expense.addedBy === memberId) &&
+        (expense.payer === memberId ||
+          expense.addedBy === memberId ||
+          (expense.payers || []).some((row) => row.id === memberId)) &&
         (expense.status === "pending" || Boolean(expense.pendingEdit))
     ) ||
     trip.payments.some(

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
+  DrawerDescription,
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
@@ -29,9 +30,10 @@ import {
   FieldSet,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { draftToExpense, parsePeso, peso, plain, sharesOf } from "@/lib/calc"
+import { draftToExpense, parsePeso, parsePercent, payersOf, peso, plain, sharesOf, totalOf } from "@/lib/calc"
 import { avatarToneAt } from "@/lib/avatar-tones"
 import { compressImage } from "@/lib/image-utils"
 import { toast } from "@/components/ui/toast"
@@ -40,17 +42,32 @@ import { useBarkada } from "@/lib/store"
 import {
   METHODS,
   activeMembers,
+  memberName,
   newItemDraft,
   type ExpenseDraft,
-  type SplitMethod,
+  type Lang,
+  type Trip,
 } from "@/lib/types"
 import { cn } from "cn"
 
-const METHOD_KEY: Record<SplitMethod, CopyKey> = {
+const METHOD_KEY: Record<"even" | "item" | "custom" | "exclude" | "libre", CopyKey> = {
   even: "even",
   item: "item",
+  custom: "custom",
   exclude: "exclude",
   libre: "libre",
+}
+
+function uiMethod(method: ExpenseDraft["method"]): "even" | "item" | "custom" {
+  return method === "item" || method === "custom" ? method : "even"
+}
+
+function touchSplit(draft: ExpenseDraft, next: Partial<ExpenseDraft>): ExpenseDraft {
+  return { ...draft, ...next, keepLegacy: false }
+}
+
+function includePerson(draft: ExpenseDraft, id: string) {
+  return draft.participants.includes(id) ? draft.participants : [...draft.participants, id]
 }
 
 export function ExpenseSheet({
@@ -70,6 +87,8 @@ export function ExpenseSheet({
   const [photoBusy, setPhotoBusy] = useState(false)
   const [payerOpen, setPayerOpen] = useState(false)
   const [splitOpen, setSplitOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [multiPayers, setMultiPayers] = useState(false)
   const savingRef = useRef(false)
   const photoRef = useRef<HTMLInputElement>(null)
 
@@ -79,13 +98,17 @@ export function ExpenseSheet({
       setSaving(false)
       setPayerOpen(false)
       setSplitOpen(false)
+      setMoreOpen(false)
+      setMultiPayers(false)
+      setError("")
     }
     onOpenChange(next)
   }
 
   const preview = useMemo(() => {
     if (!trip || !draft) return null
-    return draftToExpense(trip, draft)
+    const existing = draft.id ? trip.expenses.find((expense) => expense.id === draft.id) : undefined
+    return draftToExpense(trip, draft, existing)
   }, [trip, draft])
 
   if (!trip || !draft) {
@@ -106,9 +129,36 @@ export function ExpenseSheet({
   const roster = activeMembers(liveTrip)
   const treasurer = state.as === liveTrip.treasurer
   const willPend = !(liveTrip.open || treasurer)
-  const parsed = preview ?? draftToExpense(liveTrip, liveDraft)
+  const existing = draft.id ? trip.expenses.find((expense) => expense.id === draft.id) : undefined
+  const parsed = preview ?? draftToExpense(liveTrip, liveDraft, existing)
   const receiptCents = liveDraft.receipt.trim() ? parsePeso(liveDraft.receipt) : NaN
   const remainder = Number.isFinite(receiptCents) ? receiptCents - parsed.e.amount : 0
+  const billTotal = parsed.e.amount > 0 ? totalOf(parsed.e) : 0
+  const previewExpense = {
+    ...parsed.e,
+    id: "preview",
+    addedBy: state.as,
+    status: "approved" as const,
+    ts: 0,
+    at: existing?.at ?? 1,
+  }
+  const splitReady = parsed.errs.length === 0 && parsed.e.amount > 0
+  const shares = splitReady ? sharesOf(trip, previewExpense) : {}
+  const paidRows = splitReady ? payersOf(previewExpense) : []
+  const shareMembers = trip.members.filter((member) => (shares[member.id] || 0) > 0)
+  const sharePeople = trip.members.filter(
+    (member) =>
+      liveDraft.participants.includes(member.id) ||
+      (shares[member.id] || 0) > 0 ||
+      paidRows.some((row) => row.id === member.id)
+  )
+  const method = uiMethod(liveDraft.method)
+  const payingShares = liveDraft.participants.map((id) => shares[id] || 0)
+  const sharesMatch =
+    splitReady &&
+    payingShares.length > 0 &&
+    payingShares.every((value) => value === payingShares[0] && value > 0)
+  const showSplitBreak = splitReady && (!sharesMatch || method !== "even" || liveDraft.treats.length > 0)
   const payerOrder = [
     ...roster.filter((member) => member.id === state.as),
     ...roster.filter((member) => member.id !== state.as),
@@ -117,22 +167,30 @@ export function ExpenseSheet({
   const toneFor = (id: string) =>
     avatarToneAt(Math.max(0, roster.findIndex((member) => member.id === id)))
   const selectedPayerTone = selectedPayer ? toneFor(selectedPayer.id) : avatarToneAt(0)
-  const existing = draft.id ? trip.expenses.find((expense) => expense.id === draft.id) : undefined
-  const shares =
-    parsed.e.amount > 0
-      ? sharesOf(trip, {
-          ...parsed.e,
-          id: "preview",
-          addedBy: state.as,
-          status: "approved",
-          ts: 0,
-          at: existing?.at ?? 0,
-        })
-      : {}
-  const shareMembers = trip.members.filter((member) => (shares[member.id] || 0) > 0)
+  const showMulti = multiPayers || liveDraft.payers.length > 1
+  const assigned = liveDraft.payers.reduce((sum, row) => {
+    const value = parsePeso(row.amount)
+    return sum + (Number.isFinite(value) ? value : 0)
+  }, 0)
+  const payerDiff = billTotal - assigned
+  const paidValue = paidSummary(lang, liveTrip, liveDraft, state.as)
+  const splitValue = splitSummary(
+    lang,
+    method,
+    liveDraft.participants.length,
+    roster.length,
+    sharesMatch,
+    payingShares[0] || 0
+  )
+  const moreBits = moreSummary(lang, liveTrip, liveDraft)
 
   function patch(next: Partial<ExpenseDraft>) {
     onDraftChange({ ...liveDraft, ...next })
+    setError("")
+  }
+
+  function patchSplit(next: Partial<ExpenseDraft>) {
+    onDraftChange(touchSplit(liveDraft, next))
     setError("")
   }
 
@@ -145,6 +203,12 @@ export function ExpenseSheet({
       savingRef.current = false
       setSaving(false)
       setError(result.message)
+      const code = draftToExpense(liveTrip, liveDraft, existing).errs[0] || ""
+      if (code === "payer" || code === "payers" || code === "payers-sum") setPayerOpen(true)
+      else if (code.startsWith("treat") || code === "discount") setMoreOpen(true)
+      else if (code && code !== "title" && code !== "amount" && code !== "decimals" && code !== "too-big") {
+        setSplitOpen(true)
+      }
       return
     }
     toast.add({ title: result.message, timeout: 1800 })
@@ -165,11 +229,18 @@ export function ExpenseSheet({
 
   function splitRemainder() {
     if (!(remainder > 0)) return
-    patch({
+    patchSplit({
       items: [
         ...liveDraft.items,
-        { name: t(lang, "sukli"), price: plain(remainder), eaters: roster.map((m) => m.id) },
+        { name: t(lang, "sukli"), price: plain(remainder), eaters: liveDraft.participants.slice() },
       ],
+    })
+  }
+
+  function toggleParticipant(id: string) {
+    const on = liveDraft.participants.includes(id)
+    patchSplit({
+      participants: on ? liveDraft.participants.filter((item) => item !== id) : [...liveDraft.participants, id],
     })
   }
 
@@ -177,9 +248,12 @@ export function ExpenseSheet({
     <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="down" showSwipeHandle>
       <DrawerContent className="mx-auto rounded-t-4xl border-0 bg-expense-sheet [--drawer-bleed-background:var(--expense-sheet)]">
         <DrawerHeader className="text-center">
-          <DrawerTitle>
-            {draft.id ? t(lang, "edit") : t(lang, "add")}
-          </DrawerTitle>
+          <DrawerTitle>{draft.id ? t(lang, "edit") : t(lang, "add")}</DrawerTitle>
+          {willPend ? (
+            <DrawerDescription>
+              {t(lang, "pendingTreas").replace("{name}", trip.members.find((m) => m.id === trip.treasurer)?.name ?? "")}
+            </DrawerDescription>
+          ) : null}
         </DrawerHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3">
           {roster.length === 0 ? (
@@ -206,7 +280,15 @@ export function ExpenseSheet({
                     <p className="text-base font-semibold text-muted-foreground">{t(lang, "amount")}</p>
                   </div>
                 </ExpenseFormSection>
-              ) : null}
+              ) : (
+                <ExpenseFormSection padding="compact">
+                  <p className="font-heading text-3xl font-extrabold text-expense-amount">{peso(parsed.e.amount)}</p>
+                  <p className="text-base font-semibold text-muted-foreground">
+                    {t(lang, "previewTotal")} {peso(billTotal)}
+                    {parsed.e.sc ? ` (${t(lang, "inclSc")})` : ""}
+                  </p>
+                </ExpenseFormSection>
+              )}
 
               <ExpenseFormSection>
                 <Input
@@ -239,75 +321,261 @@ export function ExpenseSheet({
                         tone={selectedPayerTone}
                         selected
                         emphasis
-                        label={selectedPayer.name}
+                        label={showMulti ? paidValue : selectedPayer.name}
                       />
                     ) : null
                   }
                 />
                 {payerOpen ? (
-                  <div className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain">
-                    {payerOrder.map((member) => (
-                      <PayerChip
-                        key={member.id}
-                        name={member.name}
-                        tone={toneFor(member.id)}
-                        selected={draft.payer === member.id}
-                        label={
-                          member.id === state.as
-                            ? t(lang, "payerMe").replace("{name}", member.name)
-                            : member.name
-                        }
-                        onClick={() =>
-                          patch({
-                            payer: member.id,
-                            ex: draft.ex.filter((item) => item !== member.id),
-                          })
-                        }
-                      />
-                    ))}
+                  <div className="flex w-full flex-col gap-3">
+                    {showMulti ? (
+                      <>
+                        <div className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain">
+                          {payerOrder.map((member) => (
+                            <PayerChip
+                              key={member.id}
+                              name={member.name}
+                              tone={toneFor(member.id)}
+                              selected={draft.payers.some((row) => row.id === member.id)}
+                              label={
+                                member.id === state.as
+                                  ? t(lang, "payerMe").replace("{name}", member.name)
+                                  : member.name
+                              }
+                              onClick={() => {
+                                const on = draft.payers.some((row) => row.id === member.id)
+                                if (on) {
+                                  if (draft.payers.length < 2) return
+                                  const payers = draft.payers.filter((row) => row.id !== member.id)
+                                  patchSplit({ payers, payer: payers[0]?.id || draft.payer })
+                                  return
+                                }
+                                patchSplit({ payers: [...draft.payers, { id: member.id, amount: "" }] })
+                              }}
+                            />
+                          ))}
+                        </div>
+                        {draft.payers.map((row, index) => (
+                          <div key={row.id} className="flex items-center gap-2">
+                            <span className="min-w-0 flex-1 truncate text-sm">{memberName(trip, row.id)}</span>
+                            <Input
+                              className="w-28 font-mono"
+                              inputMode="decimal"
+                              value={row.amount}
+                              placeholder="0.00"
+                              aria-label={t(lang, "payerAmount")}
+                              onChange={(event) => {
+                                const payers = draft.payers.slice()
+                                payers[index] = { ...row, amount: event.target.value }
+                                patchSplit({ payers })
+                              }}
+                            />
+                          </div>
+                        ))}
+                        {billTotal > 0 ? (
+                          <FieldDescription>
+                            {payerDiff === 0
+                              ? peso(0)
+                              : payerDiff > 0
+                                ? t(lang, "payerLeft").replace("{amt}", peso(payerDiff))
+                                : t(lang, "payerOver").replace("{amt}", peso(-payerDiff))}
+                          </FieldDescription>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <div className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain">
+                          {payerOrder.map((member) => (
+                            <PayerChip
+                              key={member.id}
+                              name={member.name}
+                              tone={toneFor(member.id)}
+                              selected={draft.payer === member.id}
+                              label={
+                                member.id === state.as
+                                  ? t(lang, "payerMe").replace("{name}", member.name)
+                                  : member.name
+                              }
+                              onClick={() => {
+                                patch({
+                                  payer: member.id,
+                                  payers: [{ id: member.id, amount: "" }],
+                                })
+                                setMultiPayers(false)
+                                setPayerOpen(false)
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <Button type="button" size="touch" variant="outline" onClick={() => setMultiPayers(true)}>
+                          {t(lang, "multiplePayers")}
+                        </Button>
+                      </>
+                    )}
                   </div>
                 ) : null}
               </ExpenseFormSection>
 
               <ExpenseFormSection
-                className={
-                  splitOpen ? undefined : shareMembers.length > 0 ? "gap-4" : "gap-0"
-                }
+                className={splitOpen || shareMembers.length > 0 || showSplitBreak ? "gap-4" : "gap-0"}
               >
                 <ExpenseFormSectionHeader
                   label={t(lang, "split")}
                   expanded={splitOpen}
                   onToggle={() => setSplitOpen((open) => !open)}
-                  selection={
-                    <SplitMethodChip
-                      label={t(lang, METHOD_KEY[draft.method])}
-                      selected
-                      emphasis
-                    />
-                  }
+                  selection={<SplitMethodChip label={splitValue} selected emphasis />}
                 />
                 {splitOpen ? (
-                  <div className="flex w-full flex-col gap-2">
+                  <div className="flex w-full flex-col gap-3">
+                    <Field>
+                      <FieldLabel>
+                        {t(lang, "splitBetween")}:{" "}
+                        {draft.participants.length === roster.length
+                          ? t(lang, "everyoneCount").replace("{n}", String(roster.length))
+                          : String(draft.participants.length)}
+                      </FieldLabel>
+                      <MemberChipRow
+                        className="mx-0 px-0"
+                        members={roster}
+                        selected={draft.participants}
+                        onToggle={toggleParticipant}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="touch"
+                          variant="outline"
+                          onClick={() => patchSplit({ participants: roster.map((member) => member.id) })}
+                        >
+                          {t(lang, "all")}
+                        </Button>
+                        <Button type="button" size="touch" variant="outline" onClick={() => patchSplit({ participants: [] })}>
+                          {t(lang, "clear")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="touch"
+                          variant="outline"
+                          onClick={() => {
+                            const last = trip.expenses.slice().sort((a, b) => b.ts - a.ts)[0]
+                            if (!last) return
+                            const ids = (last.participants?.length
+                              ? last.participants
+                              : roster.map((member) => member.id)
+                            ).filter((id) => roster.some((member) => member.id === id))
+                            if (ids.length) patchSplit({ participants: ids })
+                          }}
+                        >
+                          {t(lang, "reuseGroup")}
+                        </Button>
+                      </div>
+                      {draft.keepLegacy ? <FieldDescription>{t(lang, "legacySplit")}</FieldDescription> : null}
+                    </Field>
                     <div className="flex gap-2">
-                      {METHODS.slice(0, 2).map((method) => (
+                      {METHODS.map((item) => (
                         <SplitMethodChip
-                          key={method.id}
-                          label={t(lang, METHOD_KEY[method.id])}
-                          selected={draft.method === method.id}
-                          onClick={() => patch({ method: method.id })}
+                          key={item.id}
+                          label={t(lang, METHOD_KEY[item.id])}
+                          selected={method === item.id}
+                          onClick={() => patchSplit({ method: item.id })}
                         />
                       ))}
                     </div>
-                    <div className="flex gap-2">
-                      {METHODS.slice(2).map((method) => (
-                        <SplitMethodChip
-                          key={method.id}
-                          label={t(lang, METHOD_KEY[method.id])}
-                          selected={draft.method === method.id}
-                          onClick={() => patch({ method: method.id })}
-                        />
-                      ))}
-                    </div>
+                    {draft.method === "custom" ? (
+                      <Field>
+                        <div className="flex gap-2">
+                          <SplitMethodChip
+                            label={t(lang, "customAmounts")}
+                            selected={draft.customKind === "amount"}
+                            onClick={() => patchSplit({ customKind: "amount", custom: {} })}
+                          />
+                          <SplitMethodChip
+                            label={t(lang, "customPercents")}
+                            selected={draft.customKind === "percent"}
+                            onClick={() => patchSplit({ customKind: "percent", custom: {} })}
+                          />
+                          <SplitMethodChip
+                            label={t(lang, "customShares")}
+                            selected={draft.customKind === "share"}
+                            onClick={() => patchSplit({ customKind: "share", custom: {} })}
+                          />
+                        </div>
+                        <FieldDescription>{t(lang, "beforeSc")}</FieldDescription>
+                        {roster.map((member) => (
+                          <div key={member.id} className="flex items-center gap-2">
+                            <span className="min-w-0 flex-1 truncate text-sm">{member.name}</span>
+                            <Input
+                              className="w-28 font-mono"
+                              inputMode="decimal"
+                              value={draft.custom[member.id] ?? ""}
+                              onChange={(event) =>
+                                patchSplit({
+                                  participants: includePerson(draft, member.id),
+                                  custom: { ...draft.custom, [member.id]: event.target.value },
+                                })
+                              }
+                            />
+                          </div>
+                        ))}
+                        {draft.customKind === "amount" ? (
+                          <Button
+                            type="button"
+                            size="touch"
+                            variant="outline"
+                            onClick={() => {
+                              const bill = parsePeso(draft.amount)
+                              if (!(bill > 0)) return
+                              const filled = draft.participants.filter((id) => (draft.custom[id] || "").trim())
+                              const blank = draft.participants.filter((id) => !(draft.custom[id] || "").trim())
+                              if (!blank.length) return
+                              const used = filled.reduce((sum, id) => sum + (parsePeso(draft.custom[id]) || 0), 0)
+                              const left = bill - used
+                              if (!(left > 0)) return
+                              const each = Math.floor(left / blank.length)
+                              let rest = left - each * blank.length
+                              const custom = { ...draft.custom }
+                              blank.forEach((id) => {
+                                const value = each + (rest > 0 ? 1 : 0)
+                                if (rest > 0) rest -= 1
+                                custom[id] = plain(value)
+                              })
+                              patchSplit({ custom })
+                            }}
+                          >
+                            {t(lang, "splitRestEqual")}
+                          </Button>
+                        ) : null}
+                        {draft.customKind === "amount" || draft.customKind === "percent" ? (
+                          <FieldDescription>
+                            {(() => {
+                              const bill = draft.customKind === "percent" ? 10000 : parsePeso(draft.amount)
+                              const sum = draft.participants.reduce((total, id) => {
+                                const raw = draft.custom[id] || ""
+                                const value = draft.customKind === "percent" ? parsePercent(raw) : parsePeso(raw)
+                                return total + (Number.isFinite(value) ? value : 0)
+                              }, 0)
+                              if (!Number.isFinite(bill)) return ""
+                              const diff = bill - sum
+                              if (draft.customKind === "percent") {
+                                return diff === 0
+                                  ? "100%"
+                                  : diff > 0
+                                    ? `${(diff / 100).toFixed(2)}% left`
+                                    : `${(-diff / 100).toFixed(2)}% over`
+                              }
+                              return diff === 0
+                                ? peso(0)
+                                : diff > 0
+                                  ? t(lang, "customLeft").replace("{amt}", peso(diff))
+                                  : t(lang, "customOver").replace("{amt}", peso(-diff))
+                            })()}
+                          </FieldDescription>
+                        ) : null}
+                      </Field>
+                    ) : null}
+                    {showSplitBreak ? (
+                      <ShareBreak lang={lang} trip={trip} members={sharePeople} shares={shares} paidRows={paidRows} />
+                    ) : null}
                   </div>
                 ) : shareMembers.length > 0 ? (
                   <div className="flex flex-col gap-4 rounded-3xl bg-muted p-6">
@@ -323,49 +591,22 @@ export function ExpenseSheet({
                     ))}
                   </div>
                 ) : null}
+                {!splitOpen && showSplitBreak ? (
+                  <ShareBreak lang={lang} trip={trip} members={sharePeople} shares={shares} paidRows={paidRows} />
+                ) : null}
               </ExpenseFormSection>
 
-              {draft.method === "exclude" || draft.method === "libre" ? (
-                <ExpenseFormSection>
-                  <FieldLabel className="text-base font-semibold text-muted-foreground">
-                    {draft.method === "libre" ? t(lang, "libreWho") : t(lang, "excludeWho")}
-                  </FieldLabel>
-                  <MemberChipRow
-                    className="mx-0 px-0"
-                    members={[
-                      ...roster.filter((member) => member.id !== draft.payer),
-                      ...roster.filter((member) => member.id === draft.payer),
-                    ]}
-                    selected={draft.ex}
-                    onToggle={(id) => {
-                      const selected = draft.ex.includes(id)
-                      if (!selected && draft.ex.length >= roster.length - 1) return
-                      patch({
-                        ex: selected ? draft.ex.filter((item) => item !== id) : [...draft.ex, id],
-                      })
-                    }}
-                    disabled={(id) => !draft.ex.includes(id) && draft.ex.length >= roster.length - 1}
-                  />
-                  {draft.ex.includes(draft.payer) ? (
-                    <Alert>
-                      <AlertDescription>
-                        {(draft.method === "libre" ? t(lang, "abonoLibre") : t(lang, "abonoPwera")).replace(
-                          "{name}",
-                          trip.members.find((member) => member.id === draft.payer)?.name ?? ""
-                        )}
-                      </AlertDescription>
-                    </Alert>
-                  ) : null}
-                </ExpenseFormSection>
-              ) : null}
-
-              {draft.method === "item" ? (
+              {method === "item" ? (
                 <ExpenseFormSection className="gap-3">
                   <FieldSet>
                     <FieldLegend variant="label">{t(lang, "items")}</FieldLegend>
-                    <FieldDescription>{t(lang, "itemsHint")}</FieldDescription>
+                    <FieldDescription>
+                      {t(lang, "itemsHint")} · {peso(parsed.e.amount)}
+                    </FieldDescription>
                     {draft.items.map((item, index) => {
-                      const allOn = roster.length > 0 && roster.every((member) => item.eaters.includes(member.id))
+                      const allOn =
+                        roster.length > 0 &&
+                        roster.every((member) => draft.participants.includes(member.id) && item.eaters.includes(member.id))
                       return (
                         <div key={index} className="flex flex-col gap-2 rounded-xl bg-muted p-3">
                           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem_auto] gap-2">
@@ -380,7 +621,7 @@ export function ExpenseSheet({
                                 onChange={(event) => {
                                   const items = draft.items.slice()
                                   items[index] = { ...item, name: event.target.value }
-                                  patch({ items })
+                                  patchSplit({ items })
                                 }}
                               />
                               {item.name.length >= 48 ? (
@@ -401,7 +642,7 @@ export function ExpenseSheet({
                               onChange={(event) => {
                                 const items = draft.items.slice()
                                 items[index] = { ...item, price: event.target.value }
-                                patch({ items })
+                                patchSplit({ items })
                               }}
                             />
                             <Button
@@ -409,7 +650,7 @@ export function ExpenseSheet({
                               variant="outline"
                               className="size-11"
                               aria-label={t(lang, "del")}
-                              onClick={() => patch({ items: draft.items.filter((_, i) => i !== index) })}
+                              onClick={() => patchSplit({ items: draft.items.filter((_, i) => i !== index) })}
                             >
                               <XIcon />
                             </Button>
@@ -417,14 +658,20 @@ export function ExpenseSheet({
                           <MemberChipRow
                             className="mx-0 px-0"
                             members={roster}
-                            selected={item.eaters}
+                            selected={item.eaters.filter((id) => draft.participants.includes(id))}
                             onToggle={(id) => {
+                              const showing = item.eaters.includes(id) && draft.participants.includes(id)
                               const items = draft.items.slice()
-                              const eaters = item.eaters.includes(id)
+                              const eaters = showing
                                 ? item.eaters.filter((eater) => eater !== id)
-                                : item.eaters.concat(id)
+                                : item.eaters.includes(id)
+                                  ? item.eaters
+                                  : item.eaters.concat(id)
                               items[index] = { ...item, eaters }
-                              patch({ items })
+                              patchSplit({
+                                items,
+                                participants: showing ? draft.participants : includePerson(draft, id),
+                              })
                             }}
                           />
                           <div className="flex gap-2">
@@ -438,7 +685,10 @@ export function ExpenseSheet({
                                   ...item,
                                   eaters: allOn ? [] : roster.map((member) => member.id),
                                 }
-                                patch({ items })
+                                patchSplit({
+                                  items,
+                                  participants: allOn ? draft.participants : roster.map((member) => member.id),
+                                })
                               }}
                             >
                               {allOn ? t(lang, "clear") : t(lang, "all")}
@@ -450,7 +700,7 @@ export function ExpenseSheet({
                     <Button
                       size="touch"
                       variant="outline"
-                      onClick={() => patch({ items: [...draft.items, newItemDraft(trip)] })}
+                      onClick={() => patchSplit({ items: [...draft.items, newItemDraft(trip, draft.participants)] })}
                     >
                       <PlusIcon data-icon="inline-start" />
                       {t(lang, "addItem")}
@@ -500,6 +750,103 @@ export function ExpenseSheet({
                   ) : null}
                 </ExpenseFormSection>
               ) : null}
+
+              <ExpenseFormSection className={moreOpen ? undefined : "gap-0"}>
+                <ExpenseFormSectionHeader
+                  label={t(lang, "moreOptions")}
+                  expanded={moreOpen}
+                  onToggle={() => setMoreOpen((open) => !open)}
+                  selection={moreBits ? <span className="max-w-40 truncate text-sm text-muted-foreground">{moreBits}</span> : null}
+                />
+                {moreOpen ? (
+                  <div className="flex w-full flex-col gap-3">
+                    <Field>
+                      <FieldLabel>{t(lang, "treatSomeone")}</FieldLabel>
+                      <MemberChipRow
+                        className="mx-0 px-0"
+                        members={roster}
+                        selected={draft.treats.map((treat) => treat.id)}
+                        onToggle={(id) => {
+                          const on = draft.treats.some((treat) => treat.id === id)
+                          patchSplit({
+                            participants: includePerson(draft, id),
+                            treats: on
+                              ? draft.treats.filter((treat) => treat.id !== id)
+                              : [...draft.treats, { id, sponsors: [], amount: "" }],
+                          })
+                        }}
+                      />
+                      {draft.treats.map((treat, index) => (
+                        <div key={treat.id} className="flex flex-col gap-2 rounded-xl bg-muted p-3">
+                          <p className="text-sm font-medium">{memberName(trip, treat.id)}</p>
+                          <FieldLabel>{t(lang, "treatSponsors")}</FieldLabel>
+                          <MemberChipRow
+                            className="mx-0 px-0"
+                            members={roster.filter((member) => member.id !== treat.id)}
+                            selected={
+                              treat.sponsors.length
+                                ? treat.sponsors
+                                : draft.participants.filter(
+                                    (id) => id !== treat.id && !draft.treats.some((row) => row.id === id)
+                                  )
+                            }
+                            onToggle={(id) => {
+                              const current = treat.sponsors.length
+                                ? treat.sponsors
+                                : draft.participants.filter(
+                                    (item) => item !== treat.id && !draft.treats.some((row) => row.id === item)
+                                  )
+                              const sponsors = current.includes(id)
+                                ? current.filter((item) => item !== id)
+                                : [...current, id]
+                              const treats = draft.treats.slice()
+                              treats[index] = { ...treat, sponsors }
+                              patchSplit({ participants: includePerson(draft, id), treats })
+                            }}
+                          />
+                          <Input
+                            className="font-mono"
+                            inputMode="decimal"
+                            value={treat.amount}
+                            placeholder={t(lang, "treatAmount")}
+                            onChange={(event) => {
+                              const treats = draft.treats.slice()
+                              treats[index] = { ...treat, amount: event.target.value }
+                              patchSplit({ treats })
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </Field>
+                    <Field>
+                      <FieldLabel>{t(lang, "discountPerson")}</FieldLabel>
+                      {roster.map((member) => (
+                        <div key={member.id} className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-sm">{member.name}</span>
+                          <Input
+                            className="w-28 font-mono"
+                            inputMode="decimal"
+                            value={draft.discounts[member.id] ?? ""}
+                            placeholder="0.00"
+                            onChange={(event) =>
+                              patchSplit({
+                                participants: event.target.value.trim()
+                                  ? includePerson(draft, member.id)
+                                  : draft.participants,
+                                discounts: { ...draft.discounts, [member.id]: event.target.value },
+                              })
+                            }
+                          />
+                        </div>
+                      ))}
+                    </Field>
+                    <Field orientation="horizontal">
+                      <Switch id="d-sc" checked={draft.sc} onCheckedChange={(checked) => patch({ sc: !!checked })} />
+                      <FieldLabel htmlFor="d-sc">{t(lang, "sc")}</FieldLabel>
+                    </Field>
+                  </div>
+                ) : null}
+              </ExpenseFormSection>
 
               <input
                 ref={photoRef}
@@ -598,5 +945,77 @@ export function ExpenseSheet({
         ) : null}
       </DrawerContent>
     </Drawer>
+  )
+}
+
+function paidSummary(lang: Lang, trip: Trip, draft: ExpenseDraft, as: string) {
+  if (draft.payers.length > 1) return draft.payers.map((row) => memberName(trip, row.id)).join(", ")
+  if (draft.payer === as) return t(lang, "paidByYou")
+  return memberName(trip, draft.payer)
+}
+
+function splitSummary(
+  lang: Lang,
+  method: "even" | "item" | "custom",
+  people: number,
+  total: number,
+  sharesMatch: boolean,
+  each: number
+) {
+  if (method === "item") return t(lang, "splitItemPeople").replace("{n}", String(people))
+  if (method === "custom") return t(lang, "splitCustomSome").replace("{n}", String(people)).replace("{total}", String(total))
+  if (sharesMatch && people === total) {
+    return t(lang, "splitEvenAll").replace("{n}", String(people)).replace("{amt}", peso(each))
+  }
+  if (sharesMatch && people > 0) {
+    return `${t(lang, "splitEvenSome").replace("{n}", String(people)).replace("{total}", String(total))} · ${t(lang, "splitEach").replace("{amt}", peso(each))}`
+  }
+  if (people === total) return t(lang, "splitEvenAllOnly").replace("{n}", String(people))
+  return t(lang, "splitEvenSome").replace("{n}", String(people)).replace("{total}", String(total))
+}
+
+function moreSummary(lang: Lang, trip: Trip, draft: ExpenseDraft) {
+  const bits: string[] = []
+  if (draft.treats.length) {
+    bits.push(t(lang, "treatForNames").replace("{names}", draft.treats.map((treat) => memberName(trip, treat.id)).join(", ")))
+  }
+  if (Object.values(draft.discounts).some((value) => value.trim())) bits.push(t(lang, "discountOn"))
+  if (draft.sc) bits.push(t(lang, "sc"))
+  if (draft.photoUrl) bits.push(t(lang, "photoOn"))
+  return bits.join(" · ")
+}
+
+function ShareBreak({
+  lang,
+  trip,
+  members,
+  shares,
+  paidRows,
+}: {
+  lang: Lang
+  trip: Trip
+  members: { id: string; name: string }[]
+  shares: Record<string, number>
+  paidRows: { id: string; amount: number }[]
+}) {
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="text-sm font-medium text-muted-foreground">{t(lang, "splitBreak")}</p>
+      {members.map((member) => {
+        const paid = paidRows.find((row) => row.id === member.id)?.amount || 0
+        const share = shares[member.id] || 0
+        return (
+          <div key={member.id} className="min-w-0">
+            <div className="truncate font-medium">{member.name}</div>
+            <div className="font-mono text-xs tabular-nums wrap-break-word">
+              {t(lang, "paidShareNet")
+                .replace("{paid}", peso(paid))
+                .replace("{share}", peso(share))
+                .replace("{net}", peso(paid - share))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
   )
 }

@@ -9,16 +9,21 @@ import {
   uiLang,
   type ActivityLogItem,
   type EmergencyLogEntry,
+  type CustomKind,
   type Expense,
   type ExpenseEditProposal,
   type Item,
   type Lang,
   type Member,
   type Nudge,
+  type PayerPart,
   type Payment,
+  type PersonDiscount,
   type Persona,
   type RoundTo,
+  type SplitFields,
   type SplitMethod,
+  type TreatGift,
   type Trip,
 } from "@/lib/types"
 
@@ -129,10 +134,73 @@ function cleanText(value: unknown, max: number) {
   return value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max)
 }
 
+const METHODS: SplitMethod[] = ["even", "item", "exclude", "libre", "custom"]
+
+function readSplit(row: Record<string, unknown>, has: (id: string) => boolean, strict: boolean): SplitFields {
+  const version = row.splitVersion
+  if (version == null) return {}
+  if (version !== 2) {
+    if (strict) bad("split version")
+    return {}
+  }
+  const participants = idList(row.participants, 60).filter((id) => has(id))
+  if (!participants.length) {
+    if (strict) bad("participants")
+    return {}
+  }
+  const out: SplitFields = { splitVersion: 2, participants }
+  if (row.customKind === "amount" || row.customKind === "percent" || row.customKind === "share") {
+    out.customKind = row.customKind as CustomKind
+  }
+  if (row.custom && typeof row.custom === "object" && !Array.isArray(row.custom)) {
+    const custom: Record<string, number> = {}
+    Object.entries(row.custom as Record<string, unknown>).forEach(([id, value]) => {
+      if (has(id) && Number.isSafeInteger(value) && (value as number) >= 0) custom[id] = value as number
+    })
+    out.custom = custom
+  }
+  if (Array.isArray(row.payers)) {
+    const payers: PayerPart[] = []
+    row.payers.slice(0, 60).forEach((entry) => {
+      if (!entry || typeof entry !== "object") return
+      const part = entry as Record<string, unknown>
+      if (typeof part.id !== "string" || !has(part.id)) return
+      if (!Number.isSafeInteger(part.amount) || (part.amount as number) <= 0) return
+      payers.push({ id: part.id, amount: part.amount as number })
+    })
+    if (payers.length) out.payers = payers
+  }
+  if (Array.isArray(row.treats)) {
+    const treats: TreatGift[] = []
+    row.treats.slice(0, 60).forEach((entry) => {
+      if (!entry || typeof entry !== "object") return
+      const treat = entry as Record<string, unknown>
+      if (typeof treat.id !== "string" || !has(treat.id)) return
+      const gift: TreatGift = { id: treat.id }
+      if (Array.isArray(treat.sponsors)) gift.sponsors = idList(treat.sponsors, 60).filter((id) => has(id))
+      if (Number.isSafeInteger(treat.amount) && (treat.amount as number) > 0) gift.amount = treat.amount as number
+      treats.push(gift)
+    })
+    if (treats.length) out.treats = treats
+  }
+  if (Array.isArray(row.discounts)) {
+    const discounts: PersonDiscount[] = []
+    row.discounts.slice(0, 60).forEach((entry) => {
+      if (!entry || typeof entry !== "object") return
+      const discount = entry as Record<string, unknown>
+      if (typeof discount.id !== "string" || !has(discount.id)) return
+      if (!Number.isSafeInteger(discount.amount) || (discount.amount as number) <= 0) return
+      discounts.push({ id: discount.id, amount: discount.amount as number })
+    })
+    if (discounts.length) out.discounts = discounts
+  }
+  return out
+}
+
 function readProposal(raw: unknown, has: (id: string) => boolean): ExpenseEditProposal | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   const row = raw as Record<string, unknown>
-  const methods: SplitMethod[] = ["even", "item", "exclude", "libre"]
+  const methods = METHODS
   const title = cleanText(row.title, 80)
   if (!title) return null
   if (!Number.isSafeInteger(row.amount) || (row.amount as number) < 0 || (row.amount as number) > 1e11) return null
@@ -167,6 +235,7 @@ function readProposal(raw: unknown, has: (id: string) => boolean): ExpenseEditPr
     items,
     editedBy: row.editedBy,
     ts: row.ts as number,
+    ...readSplit(row, has, false),
   }
 }
 
@@ -175,7 +244,7 @@ export function sanitizeTrip(raw: unknown): Trip {
   const o = raw as Record<string, unknown>
   const seen = Object.create(null) as Record<string, 1>
   const has = (id: string) => seen[id] === 1
-  const methods: SplitMethod[] = ["even", "item", "exclude", "libre"]
+  const methods = METHODS
 
   const members: Member[] = list(o.members, "members", 60).map((row) => {
     if (!row || typeof row !== "object") bad("member")
@@ -278,6 +347,8 @@ export function sanitizeTrip(raw: unknown): Trip {
       out.photoUrl = expense.photoUrl
       if (expense.photoType === "receipt" || expense.photoType === "memory") out.photoType = expense.photoType
     }
+    Object.assign(out, readSplit(expense, has, true))
+    if (out.splitVersion === 2 && out.method === "custom" && !out.customKind) bad("custom split")
     return goneExpense[out.id] ? [] : [out]
   })
 
