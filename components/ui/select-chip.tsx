@@ -57,7 +57,7 @@ function SelectChip({
       type={type}
       data-slot="select-chip"
       data-variant={variant}
-      aria-pressed={selected}
+      aria-pressed={selected === true}
       className={cn(selectChipVariants({ variant, size, selected, className }))}
       {...props}
     >
