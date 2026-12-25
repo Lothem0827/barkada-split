@@ -1,0 +1,22 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher
+drawable settle_celebration
+drawable settle_current
+drawable settle_overdue
+drawable tally_empty
+drawable tally_empty_mascot
+drawable tally_mascot
+font geist
+font geist_bold
+font geist_medium
+font geist_mono_medium
+font geist_mono_regular
+font geist_mono_semibold
+font geist_regular
+font geist_semibold
+font mint_grotesk_bold
+font mint_grotesk_extrabold
+string app_name
+style Theme.Tally
+xml file_paths
