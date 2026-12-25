@@ -31,12 +31,27 @@ const ICON_SLOTS = [
   { name: "reset", label: "Reset these changes", x: 900 },
   { name: "save", label: "Save these changes", x: 936 },
   { name: "signout", label: "Sign out of account", x: 972 },
+  { name: "chevronDown", label: "Chevron down", x: 1008 },
+  { name: "chevronUp", label: "Chevron up", x: 1044 },
+  { name: "chevronRight", label: "Chevron right", x: 1080 },
+  { name: "chevronLeft", label: "Chevron left", x: 1116 },
+  { name: "search", label: "Search the list", x: 1152 },
 ] as const
 
 export type DesignIconName = (typeof ICON_SLOTS)[number]["name"]
 export type DesignIconSize = "small" | "medium" | "large"
 
 export const DESIGN_ICONS = ICON_SLOTS
+
+export function designIconAriaLabel(
+  name: DesignIconName,
+  ariaLabel?: string,
+  ariaHidden?: boolean | "true" | "false"
+) {
+  const icon = ICON_SLOTS.find((slot) => slot.name === name)
+  const hidden = ariaHidden === true || ariaHidden === "true"
+  return ariaLabel ?? (hidden ? undefined : icon?.label)
+}
 
 const DESIGN_ICON_PX: Record<DesignIconSize, number> = {
   small: 16,
@@ -182,6 +197,21 @@ const ICON_SPRITE = String.raw`
 <g transform="matrix(1 0 0 1 972 0)">
   <path transform="matrix(1 0 0 1 1.6 2.4)" d="M4.000 1.600C4.442 1.600 4.800 1.243 4.800 0.800C4.800 0.358 4.442 0.000 4.000 0.000C4.000 0.000 2.400 0.000 2.400 0.000C1.075 0.000 0.000 1.075 0.000 2.400C0.000 2.400 0.000 8.800 0.000 8.800C0.000 10.125 1.075 11.200 2.400 11.200C2.400 11.200 4.000 11.200 4.000 11.200C4.442 11.200 4.800 10.843 4.800 10.400C4.800 9.958 4.442 9.600 4.000 9.600C4.000 9.600 2.400 9.600 2.400 9.600C1.957 9.600 1.600 9.243 1.600 8.800C1.600 8.800 1.600 2.400 1.600 2.400C1.600 1.958 1.957 1.600 2.400 1.600C2.400 1.600 4.000 1.600 4.000 1.600ZM12.565 6.165C12.877 5.853 12.877 5.345 12.565 5.033C12.565 5.033 9.365 1.833 9.365 1.833C9.052 1.520 8.545 1.520 8.232 1.833C7.920 2.145 7.920 2.653 8.232 2.965C8.232 2.965 10.067 4.800 10.067 4.800C10.067 4.800 4.800 4.800 4.800 4.800C4.357 4.800 4.000 5.158 4.000 5.600C4.000 6.043 4.357 6.400 4.800 6.400C4.800 6.400 10.067 6.400 10.067 6.400C10.067 6.400 8.232 8.235 8.232 8.235C7.920 8.548 7.920 9.055 8.232 9.368C8.545 9.680 9.052 9.680 9.365 9.368C9.365 9.368 12.565 6.168 12.565 6.168C12.565 6.168 12.565 6.165 12.565 6.165Z" fill-rule="nonzero" fill="#030712" />
 </g>
+<g transform="matrix(1 0 0 1 1008 0)">
+  <path d="M4 6.00001L8 10L12 6.00001" vector-effect="non-scaling-stroke" fill="none" stroke="#030712" stroke-width="1.77778" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="matrix(1 0 0 1 1044 0)">
+  <path d="M12 10L8 6L4 10" vector-effect="non-scaling-stroke" fill="none" stroke="#030712" stroke-width="1.77778" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="matrix(1 0 0 1 1080 0)">
+  <path d="M6 12L10 8L6 4" vector-effect="non-scaling-stroke" fill="none" stroke="#030712" stroke-width="1.77778" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="matrix(1 0 0 1 1116 0)">
+  <path d="M10 4L6 8L10 12" vector-effect="non-scaling-stroke" fill="none" stroke="#030712" stroke-width="1.77778" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<g transform="matrix(1 0 0 1 1152 0)">
+  <path transform="matrix(1 0 0 1 1.75 1.75)" d="M6.5 0C10.09 0 13 2.91 13 6.5C13 8.14 12.39 9.63 11.39 10.77C11.39 10.77 13.06 12.44 13.06 12.44C13.35 12.73 13.35 13.19 13.06 13.48C12.77 13.77 12.31 13.77 12.02 13.48C12.02 13.48 10.35 11.81 10.35 11.81C9.25 12.56 7.93 13 6.5 13C2.91 13 0 10.09 0 6.5C0 2.91 2.91 0 6.5 0ZM6.5 2C4.01 2 2 4.01 2 6.5C2 8.99 4.01 11 6.5 11C8.99 11 11 8.99 11 6.5C11 4.01 8.99 2 6.5 2Z" fill-rule="nonzero" fill="#030712" />
+</g>
 `
 
 export function DesignIcon({
@@ -197,9 +227,11 @@ export function DesignIcon({
   const icon = ICON_SLOTS.find((slot) => slot.name === name)
   if (!icon) return null
   const px = DESIGN_ICON_PX[size]
-  const hidden =
-    props["aria-hidden"] === true || props["aria-hidden"] === "true"
-  const ariaLabel = props["aria-label"] ?? (hidden ? undefined : icon.label)
+  const ariaLabel = designIconAriaLabel(
+    name,
+    props["aria-label"],
+    props["aria-hidden"]
+  )
 
   return (
     <svg

@@ -1,0 +1,16 @@
+---
+description: Every new component gets one Storybook Default story
+alwaysApply: true
+---
+
+# Storybook components
+
+Every new React component in this repo gets a Storybook story in the same change. Storybook only picks up files matching `components/**/*.stories.*`.
+
+- Colocate the story next to the component: `foo.tsx` → `foo.stories.tsx`.
+- Export exactly one story: `Default`. Put shared args and argTypes on `meta`. Put the interactive `play` function on `Default`.
+- Extra named stories (variants, disabled, empty, error, and so on) only when the user asks for them.
+- Follow `/write-stories` for CSF factories, imports, `play`, and mocks. This rule overrides that skill’s one-story-per-state guidance.
+- Skip hooks, type-only modules, pages, layouts, and story files themselves.
+
+Pattern: `components/ui/tally-button.stories.tsx`.

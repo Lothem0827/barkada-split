@@ -3,7 +3,7 @@ import { cn } from "cn"
 import type { ComponentProps } from "react"
 
 const tallyBadgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center rounded-md px-2 py-1 font-sans text-xs font-medium whitespace-nowrap",
+  "inline-flex w-fit shrink-0 items-center justify-center rounded-md px-2 py-1 font-sans text-xs leading-snug font-medium whitespace-nowrap",
   {
     variants: {
       variant: {

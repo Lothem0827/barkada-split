@@ -7,7 +7,7 @@ import {
 import { InvitationMascotAvatar } from "@/components/ui/tally-avatar-compose"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 
-const TALLY_AVATAR_SIZES = ["xs", "sm", "default", "lg"] as const
+const TALLY_AVATAR_SIZES = ["xs", "sm", "md", "default", "lg"] as const
 const NO_IMAGE_NAMES = ["Ana", "Bea", "Carl", "Dina", "Ema", "Hana", "Jade"] as const
 
 export function AvatarsPanel() {
@@ -15,7 +15,7 @@ export function AvatarsPanel() {
     <Section
       id="avatar"
       title="Avatar"
-      description="xs · sm · default · lg × stroke · no image · compose"
+      description="xs · sm · md · default · lg × stroke · no image · compose"
     >
       <StateRow label="no stroke">
         <PreviewFrame className="border-0 bg-surface">

@@ -9,29 +9,92 @@ import {
   Section,
   StateRow,
 } from "@/components/design-system/section"
-import { TallyHeader } from "@/components/ui/tally-header"
+import { Header } from "@/components/ui/header"
+import { IconButton } from "@/components/ui/icon-button"
+import { TallyButton } from "@/components/ui/tally-button"
+
+const LOOKS = ["badge", "none", "left"] as const
+type Look = (typeof LOOKS)[number]
+
+function HeaderDemo({
+  look,
+  onHome,
+  onSettings,
+  onBack,
+  onMore,
+  onClose,
+}: {
+  look: Look
+  onHome?: () => void
+  onSettings?: () => void
+  onBack?: () => void
+  onMore?: () => void
+  onClose?: () => void
+}) {
+  if (look === "left") {
+    return (
+      <Header
+        variant="left"
+        title="Select pending expenses"
+        subtitle="Tap items to approve, return, or delete"
+        right={<IconButton icon="close" onClick={onClose} />}
+      />
+    )
+  }
+
+  if (look === "none") {
+    return (
+      <Header
+        title="Trip Expenses"
+        left={<IconButton icon="back" onClick={onBack} />}
+        right={<IconButton icon="moreExpenseActions" onClick={onMore} />}
+      />
+    )
+  }
+
+  return (
+    <Header
+      title="Siargao Trip"
+      code="SIAG-26"
+      left={<IconButton icon="home" onClick={onHome} />}
+      right={<IconButton icon="settings" onClick={onSettings} />}
+    />
+  )
+}
 
 export function HeaderPanel() {
+  const [look, setLook] = useState<Look>("badge")
   const [last, setLast] = useState("none")
 
   return (
     <Section
       id="header"
       title="Header"
-      description="code · subtitle · sheet"
+      description="center badge · center none · left"
     >
-      <InteractiveRow>
+      <InteractiveRow className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="TallyHeader" className="w-full">
-            <TallyHeader
-              variant="code"
-              title="Heading"
-              code="SIAG-26"
+          <div className="flex flex-wrap gap-2 px-4 pt-3">
+            {LOOKS.map((item) => (
+              <TallyButton
+                key={item}
+                size="xxs"
+                variant={look === item ? "secondary" : "neutral"}
+                icon={null}
+                onClick={() => setLook(item)}
+              >
+                {item}
+              </TallyButton>
+            ))}
+          </div>
+          <Sample name="Header" className="w-full">
+            <HeaderDemo
+              look={look}
               onHome={() => setLast("home")}
-              onActivity={() => setLast("activity")}
               onSettings={() => setLast("settings")}
-              onCodeClick={() => setLast("code")}
-              unreadActivity={2}
+              onBack={() => setLast("back")}
+              onMore={() => setLast("more")}
+              onClose={() => setLast("close")}
             />
           </Sample>
           <p className="px-4 pb-2 text-2xs text-muted-foreground">
@@ -39,28 +102,24 @@ export function HeaderPanel() {
           </p>
         </PreviewFrame>
       </InteractiveRow>
-      <StateRow label="code" className="w-full">
+      <StateRow label="badge" className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="TallyHeader" className="w-full">
-            <TallyHeader variant="code" title="Heading" code="SIAG-26" />
+          <Sample name="Header" className="w-full">
+            <HeaderDemo look="badge" />
           </Sample>
         </PreviewFrame>
       </StateRow>
-      <StateRow label="subtitle" className="w-full">
+      <StateRow label="none" className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="TallyHeader" className="w-full">
-            <TallyHeader
-              variant="subtitle"
-              title="Heading"
-              subtitle="Subtext"
-            />
+          <Sample name="Header" className="w-full">
+            <HeaderDemo look="none" />
           </Sample>
         </PreviewFrame>
       </StateRow>
-      <StateRow label="sheet" className="w-full">
+      <StateRow label="left" className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="TallyHeader" className="w-full">
-            <TallyHeader variant="sheet" title="Heading" />
+          <Sample name="Header" className="w-full">
+            <HeaderDemo look="left" />
           </Sample>
         </PreviewFrame>
       </StateRow>

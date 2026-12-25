@@ -4,35 +4,28 @@ import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { DesignIcon } from "@/components/design-system/icons"
+import { HomeHero } from "@/components/ui/home-hero"
+import { ActionsDock } from "@/components/ui/actions-dock"
 import { BalanceReminderBanner } from "@/components/ui/balance-reminder-banner"
-import { BalanceSummaryPanel } from "@/components/ui/balance-summary-panel"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@/components/ui/select"
-import { SectionHeaderLabel } from "@/components/ui/section-header-label"
-import { NudgeButton } from "@/components/ui/tally-button-compose"
-import { TallyButton } from "@/components/ui/tally-button"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
+import { SectionHeaderLabel } from "@/components/ui/section-header-label"
+import { SeeAllButton } from "@/components/ui/see-all-button"
+import { TallyButton } from "@/components/ui/tally-button"
 import { TripCard } from "@/components/ui/trip-card"
 import { getHomeMoodLine } from "@/lib/companion-ai"
-import { balances, peso, transfers, wrappedStats } from "@/lib/calc"
+import { balances, peso } from "@/lib/calc"
 import {
   homeAttention,
-  homeMood,
   homeSeat,
-  homeTotals,
-  isActiveTrip,
-  isSettledTrip,
+  latestTrips,
+  tripCardModel,
   type AttentionItem,
 } from "@/lib/home-dashboard"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { activeMembers, memberName, type Trip } from "@/lib/types"
+import { memberName, type Trip } from "@/lib/types"
 
-const CARD_WIDTH = "w-[21.5rem] shrink-0"
+const HOME_TRIPS = 3
 
 export function HomeView({
   onNewTrip,
@@ -44,298 +37,192 @@ export function HomeView({
   const router = useRouter()
   const { state, now, openTrip } = useBarkada()
   const { lang, lakads, profile, authUid, as } = state
-  const [bucket, setBucket] = useState<"active" | "settled">("active")
   const ids = { authUid, profileName: profile.name, as }
-  const attention = useMemo(
-    () => homeAttention(lakads, ids),
-    [lakads, authUid, profile.name, as]
-  )
+  const [selectedId, setSelectedId] = useState("")
+
+  const ordered = useMemo(() => latestTrips(lakads), [lakads])
+  const selected = ordered.find((trip) => trip.id === selectedId) ?? ordered[0]
+  const attention = useMemo(() => homeAttention(lakads, ids), [lakads, authUid, profile.name, as])
   const tripIndex = useMemo(
     () => new Map(lakads.map((trip) => [trip.id, trip])),
     [lakads]
   )
-  const totals = useMemo(
-    () => homeTotals(lakads, ids),
-    [lakads, authUid, profile.name, as]
-  )
-  const active = lakads.filter(isActiveTrip)
-  const settled = lakads.filter(isSettledTrip)
-  const shown = bucket === "active" ? active : settled
-  const mood = homeMood(totals)
-  const settledPercent = lakads.length
-    ? Math.round((settled.length / lakads.length) * 100)
-    : 0
-
-  const unpaidCount = useMemo(() => {
-    let count = 0
-    for (const trip of lakads) {
-      const seat = homeSeat(trip, ids)
-      if (!seat) continue
-      count += transfers(trip).filter(
-        (row) => row.from === seat.id || row.to === seat.id
-      ).length
-    }
-    return count
-  }, [lakads, authUid, profile.name, as])
-
-  const oweSummary = useMemo(() => {
-    const names: string[] = []
-    let tripCount = 0
-    let openId = ""
-    for (const trip of lakads) {
-      const seat = homeSeat(trip, ids)
-      if (!seat) continue
-      const rows = transfers(trip).filter(
-        (row) => row.to === seat.id && row.amount > 0
-      )
-      if (!rows.length) continue
-      tripCount += 1
-      if (!openId) openId = trip.id
-      for (const row of rows) names.push(memberName(trip, row.from))
-    }
-    return {
-      count: names.length,
-      tripCount,
-      openId,
-      members: names.slice(0, 4).map((name) => ({ name })),
-    }
-  }, [lakads, authUid, profile.name, as])
 
   function open(id: string, tab?: "gastos" | "hatian") {
     openTrip(id, tab)
     router.push("/lakad/" + id)
   }
 
-  function settleFirstOwe() {
-    for (const trip of lakads) {
-      const seat = homeSeat(trip, ids)
-      if (!seat) continue
-      const net = balances(trip)[seat.id] || 0
-      if (net < 0) {
-        open(trip.id, "hatian")
-        return
-      }
-    }
+  function goTrips() {
+    router.push("/trips")
   }
 
-  const quickCount =
-    (oweSummary.count > 0 ? 1 : 0) +
-    attention.filter((item) => tripIndex.has(item.tripId)).length
-  const cardClass = quickCount === 1 ? "w-full" : CARD_WIDTH
+  function goNotifications() {
+    router.push("/notifications")
+  }
+
+  const arcTrips = ordered.slice(0, 5).map((trip) => {
+    const seat = homeSeat(trip, ids)
+    return {
+      id: trip.id,
+      name: trip.name,
+      netCents: seat ? balances(trip)[seat.id] || 0 : 0,
+    }
+  })
+
+  const seat = selected ? homeSeat(selected, ids) : null
+  const net = selected && seat ? balances(selected)[seat.id] || 0 : 0
+  const status = !selected
+    ? "empty"
+    : net > 0
+      ? "owed"
+      : net < 0
+        ? "owe"
+        : "settled"
+
+  const members = selected?.members.filter((member) => !member.leftAt) ?? []
+  const nets = selected ? balances(selected) : {}
+  const settledCount = members.filter(
+    (member) => (nets[member.id] || 0) === 0
+  ).length
+  const settledPercent = members.length
+    ? Math.round((settledCount / members.length) * 100)
+    : 0
+
+  const heroLabel =
+    status === "owed"
+      ? t(lang, "homeOwedIn")
+      : status === "owe"
+        ? t(lang, "homeOweIn")
+        : status === "settled"
+          ? t(lang, "homeSettledIn")
+          : t(lang, "homeEmptyTitle")
+
+  const quickCards: AttentionItem[] = attention.filter((item) =>
+    tripIndex.has(item.tripId)
+  )
 
   function attentionCard(item: AttentionItem, trip: Trip, index: number) {
-    const openItem = () => open(item.tripId, item.tab)
     if (item.kind === "confirm") {
       return (
         <QuickActionBanner
           key={`${item.tripId}-confirm-${item.fromId ?? index}`}
-          className={cardClass}
+          className="w-home-card shrink-0"
+          kindLabel={t(lang, "homeConfirmCta")}
+          icon="review"
+          iconClassName="text-button-primary"
+          remainingCount={1}
+          totalCount={1}
           title={t(lang, "homePayRow")
             .replace("{name}", memberName(trip, item.fromId || ""))
             .replace("{amt}", peso(item.amount || 0))
             .replace("{trip}", trip.name)}
           subtitle={trip.name}
-          action={
-            <TallyButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={<DesignIcon name="expenses" />}
-              onClick={openItem}
-            >
-              {t(lang, "homeConfirmCta")}
-            </TallyButton>
-          }
+          onAction={() => open(item.tripId, item.tab)}
         />
       )
     }
     if (item.kind === "review") {
+      const count = item.count || 0
       return (
         <QuickActionBanner
           key={`${item.tripId}-review`}
-          className={cardClass}
+          className="w-home-card shrink-0"
+          kindLabel={t(lang, "homeReviewCta")}
+          icon="review"
+          iconClassName="text-button-primary"
+          remainingCount={count}
+          totalCount={Math.max(count, 1)}
           title={t(lang, "homeReviewRow")
-            .replace("{n}", String(item.count || 0))
+            .replace("{n}", String(count))
             .replace("{trip}", trip.name)}
           subtitle={trip.name}
-          action={
-            <TallyButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={<DesignIcon name="review" />}
-              onClick={openItem}
-            >
-              {t(lang, "homeReviewCta")}
-            </TallyButton>
-          }
+          onAction={() => open(item.tripId, item.tab)}
         />
       )
     }
-    const fromName = memberName(trip, item.fromId || "")
-    const toneIndex = Math.max(
-      0,
-      activeMembers(trip).findIndex((member) => member.id === item.fromId)
-    )
     return (
       <QuickActionBanner
         key={`${item.tripId}-nudge-${item.fromId ?? index}`}
-        className={cardClass}
+        className="w-home-card shrink-0"
+        kindLabel={t(lang, "filterNudge")}
+        icon="nudge"
+        iconClassName="text-icon-nudge"
+        remainingCount={1}
+        totalCount={1}
         title={t(lang, "homeNudgeRow")
-          .replace("{name}", fromName)
+          .replace("{name}", memberName(trip, item.fromId || ""))
           .replace("{amt}", peso(item.amount || 0))
           .replace("{trip}", trip.name)}
-        members={[{ name: fromName, toneIndex }]}
-        memberCountLabel={t(lang, "homeFriendsCount").replace("{n}", "1")}
-        action={<NudgeButton type="button" onClick={openItem} />}
+        subtitle={trip.name}
+        onAction={() => open(item.tripId, item.tab)}
       />
     )
   }
 
-  const quickCards = [
-    ...(oweSummary.count > 0
-      ? [
-          <QuickActionBanner
-            key="owe-summary"
-            className={cardClass}
-            title={t(lang, "homeOweSummary")
-              .replace("{n}", String(oweSummary.count))
-              .replace("{amt}", peso(totals.totalOwedToMe))
-              .replace("{trips}", String(oweSummary.tripCount))}
-            members={oweSummary.members}
-            memberCountLabel={t(lang, "homeFriendsCount").replace(
-              "{n}",
-              String(oweSummary.count)
-            )}
-            action={
-              <NudgeButton
-                type="button"
-                onClick={() => {
-                  if (oweSummary.openId) open(oweSummary.openId, "hatian")
-                }}
-              />
-            }
-          />,
-        ]
-      : []),
-    ...attention.flatMap((item, index) => {
-      const trip = tripIndex.get(item.tripId)
-      if (!trip) return []
-      return [attentionCard(item, trip, index)]
-    }),
-  ]
+  const banners = quickCards.flatMap((item, index) => {
+    const trip = tripIndex.get(item.tripId)
+    return trip ? [attentionCard(item, trip, index)] : []
+  })
+
+  const recent = ordered.slice(0, HOME_TRIPS)
 
   return (
-    <div className="flex flex-col gap-6 pb-8">
-      <div className="flex flex-col gap-2">
-        <BalanceReminderBanner text={getHomeMoodLine(mood)} />
-        <BalanceSummaryPanel
-          cents={totals.overallNet}
-          settledPercent={settledPercent}
-          unpaidLabel={t(lang, "homeUnpaidItems").replace(
-            "{n}",
-            String(unpaidCount)
-          )}
-          label={t(lang, "homeOverall")}
-          scopeLabel={t(lang, "homeAcrossTrips")}
-          onSettle={settleFirstOwe}
-        />
-      </div>
+    <div className="flex flex-col gap-8 pb-8">
+      <HomeHero
+        status={status}
+        label={heroLabel}
+        totalLabel={t(lang, "homeTotalOf")}
+        amountCents={net}
+        settledPercent={settledPercent}
+        settledLabel={t(lang, "homeSettledShare").replace(
+          "{n}",
+          String(settledPercent)
+        )}
+        emptyTitle={t(lang, "homeEmptyTitle")}
+        emptyBody={t(lang, "homeEmptyBody")}
+        pickerLabel={t(lang, "homePickTrip")}
+        trips={arcTrips}
+        activeId={selected?.id}
+        onSelectTrip={setSelectedId}
+      />
 
-      {quickCards.length ? (
-        <div className="flex flex-col gap-2">
-          <SectionHeaderLabel
-            label={t(lang, "homeQuickActions")}
-            action={
-              <span className="inline-flex items-center gap-1.5 font-sans text-sm leading-5 font-semibold text-text-heading">
-                <DesignIcon name="filter" aria-hidden className="size-3.5" />
-                {t(lang, "homeSeeAll")}
-              </span>
-            }
+      {status === "owe" && selected ? (
+        <div className="px-4">
+          <BalanceReminderBanner
+            text={`${profile.name.split(" ")[0] || t(lang, "homeFriend")}, ${getHomeMoodLine("tampo")}`}
+            onAction={() => open(selected.id, "hatian")}
           />
-          {quickCards.length === 1 ? (
-            quickCards
-          ) : (
-            <div className="-mx-2 no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-2 pb-1">
-              {quickCards}
-            </div>
-          )}
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <SectionHeaderLabel
-          label={t(lang, "homeYourTrips")}
-          action={
-            <Select
-              value={bucket}
-              onValueChange={(value) => {
-                if (value === "active" || value === "settled") setBucket(value)
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="h-auto w-auto gap-1.5 border-0 bg-transparent px-0 py-0 font-sans text-sm font-semibold text-text-heading shadow-none focus-visible:ring-0 data-[size=sm]:h-auto [&_svg:last-child]:hidden"
-              >
-                <DesignIcon name="filter" aria-hidden className="size-3.5" />
-                <span>{t(lang, "homeSeeAll")}</span>
-              </SelectTrigger>
-              <SelectContent align="end">
-                <SelectItem value="active">
-                  {t(lang, "homeActive").replace("{n}", String(active.length))}
-                </SelectItem>
-                <SelectItem value="settled">
-                  {t(lang, "homeSettled").replace(
-                    "{n}",
-                    String(settled.length)
-                  )}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          }
-        />
+      {status === "empty" ? null : (
+        <>
+          {banners.length ? (
+            <div className="flex flex-col gap-3 px-4">
+              <SectionHeaderLabel
+                label={t(lang, "homeQuickActions")}
+                action={<SeeAllButton onClick={goNotifications} />}
+              />
+              <div className="no-scrollbar -mr-4 flex snap-x snap-mandatory gap-2 overflow-x-auto">
+                {banners}
+              </div>
+            </div>
+          ) : null}
 
-        {shown.length ? (
-          <div className="flex flex-col gap-2">
-            {shown.map((trip) => {
-              const seat = homeSeat(trip, ids)
-              const myNet = seat ? balances(trip)[seat.id] || 0 : 0
-              const stats = wrappedStats(trip, now)
-              const settledTrip = isSettledTrip(trip)
-              const members = activeMembers(trip)
-              const badgeVariant = settledTrip
-                ? "success"
-                : myNet < 0
-                  ? "error"
-                  : myNet > 0
-                    ? "warning"
-                    : "success"
-              const badgeLabel = settledTrip
-                ? t(lang, "homeSettledPill")
-                : myNet > 0
-                  ? t(lang, "homeOwedPill").replace("{amt}", peso(myNet))
-                  : myNet < 0
-                    ? t(lang, "homeOwePill").replace("{amt}", peso(-myNet))
-                    : t(lang, "homeSettledPill")
-              return (
+          <div className="flex flex-col gap-3 px-4">
+            <SectionHeaderLabel
+              label={t(lang, "homeLatestTrips")}
+              action={<SeeAllButton onClick={goTrips} />}
+            />
+            <div className="flex flex-col gap-2">
+              {recent.map((trip) => (
                 <TripCard
                   key={trip.id}
                   role="button"
                   tabIndex={0}
                   className="cursor-pointer"
-                  title={trip.name}
-                  joinCode={trip.joinCode}
-                  members={members
-                    .slice(0, 4)
-                    .map((member) => ({ name: member.name }))}
-                  memberCountLabel={t(lang, "homeFriendsCount").replace(
-                    "{n}",
-                    String(members.length)
-                  )}
-                  badgeLabel={badgeLabel}
-                  badgeVariant={badgeVariant}
-                  totalLabel={t(lang, "homeTotalExp")}
-                  totalCents={stats.total}
+                  {...tripCardModel(trip, ids, now)}
                   onClick={() => open(trip.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -344,24 +231,19 @@ export function HomeView({
                     }
                   }}
                 />
-              )
-            })}
+              ))}
+            </div>
           </div>
-        ) : (
-          <div className="rounded-4xl bg-card px-6 py-8 text-center text-muted-foreground">
-            {t(lang, "emptyHome")}
-          </div>
-        )}
-      </div>
+        </>
+      )}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20">
-        <div className="pointer-events-auto flex gap-2 px-4 pt-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+        <ActionsDock className="pointer-events-auto bg-linear-to-b from-transparent to-background pb-[max(16px,env(safe-area-inset-bottom))]">
           <TallyButton
             type="button"
             variant="secondary"
             size="lg"
             icon={<DesignIcon name="qr" />}
-            className="min-w-0 flex-1"
             onClick={onJoin}
           >
             {t(lang, "homeJoin")}
@@ -370,12 +252,12 @@ export function HomeView({
             type="button"
             variant="primary"
             size="lg"
-            className="min-w-0 flex-1"
+            icon={<DesignIcon name="plus" />}
             onClick={onNewTrip}
           >
             {t(lang, "homeAddTrip")}
           </TallyButton>
-        </div>
+        </ActionsDock>
       </div>
     </div>
   )

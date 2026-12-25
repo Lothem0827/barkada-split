@@ -1,27 +1,27 @@
 import type { ComponentProps } from "react"
 
-import { AmountDisplay } from "@/components/barkada/amount-display"
-import { DesignIcon } from "@/components/design-system/icons"
-import { MemberCountBadge } from "@/components/ui/member-count-badge"
-import { TallyAvatar } from "@/components/ui/tally-avatar"
-import { TallyBadge, tallyBadgeVariants } from "@/components/ui/tally-badge"
 import { TripCodeBadge } from "@/components/ui/trip-code-badge"
+import { peso } from "@/lib/calc"
 import { cn } from "cn"
-import type { VariantProps } from "class-variance-authority"
 
-type TripCardMember = {
-  name: string
-  src?: string
-  toneIndex?: number
+function signedPeso(cents: number) {
+  if (cents > 0) return `+${peso(cents)}`
+  return peso(cents)
+}
+
+function balanceTone(cents: number) {
+  if (cents > 0) return "text-brand-strong"
+  if (cents < 0) return "text-destructive-strong"
+  return "text-text-heading"
 }
 
 function TripCard({
   title,
   joinCode,
-  members,
-  memberCountLabel,
-  badgeLabel,
-  badgeVariant = "success",
+  settledPercent,
+  settledLabel,
+  balanceLabel,
+  balanceCents,
   totalLabel,
   totalCents,
   className,
@@ -29,68 +29,70 @@ function TripCard({
 }: Omit<ComponentProps<"div">, "children" | "title"> & {
   title: string
   joinCode: string
-  members: TripCardMember[]
-  memberCountLabel: string
-  badgeLabel: string
-  badgeVariant?: VariantProps<typeof tallyBadgeVariants>["variant"]
+  settledPercent: number
+  settledLabel?: string
+  balanceLabel: string
+  balanceCents: number
   totalLabel: string
   totalCents: number
 }) {
+  const settled = Math.min(100, Math.max(0, settledPercent))
+  const shareLabel = settledLabel ?? `${settled}% settled`
+
   return (
     <div
       data-slot="trip-card"
       className={cn(
-        "flex h-32 w-full flex-col overflow-clip rounded-4xl bg-background p-6",
+        "flex w-full flex-col items-start gap-4 overflow-clip rounded-4xl border border-surface-neutral bg-background p-6",
         className
       )}
       {...props}
     >
-      <div className="flex items-center justify-between self-stretch">
-        <div className="flex h-20 min-w-0 flex-col items-start justify-between">
-          <div className="flex flex-col items-start justify-center gap-1 self-stretch">
-            <p className="w-max max-w-full truncate text-center font-sans text-base leading-6 font-semibold text-text-heading">
-              {title}
-            </p>
-            <TripCodeBadge
-              variant="muted"
-              text={joinCode}
-              icon={
-                <DesignIcon
-                  name="link"
-                  size="small"
-                  className="size-4 text-text-subtitle [&_path]:fill-current"
-                />
-              }
-            />
-          </div>
-
-          <div className="flex items-center gap-2.5 self-stretch">
-            <div className="flex items-center -space-x-1.5">
-              {members.map((member, index) => (
-                <TallyAvatar
-                  key={`${member.name}-${index}`}
-                  name={member.name}
-                  src={member.src}
-                  toneIndex={member.toneIndex ?? index}
-                  size="xs"
-                  stroke
-                  className="relative"
-                  style={{ zIndex: members.length - index }}
-                />
-              ))}
-            </div>
-            <MemberCountBadge label={memberCountLabel} />
+      <div className="flex w-full items-center justify-between">
+        <div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-1.5">
+          <p className="max-w-full truncate font-sans text-base leading-normal font-medium text-text-heading">
+            {title}
+          </p>
+          <TripCodeBadge variant="muted" text={joinCode} />
+        </div>
+        <div className="flex shrink-0 flex-col items-end justify-center gap-2">
+          <p className="text-right font-sans text-xs leading-snug font-normal text-text-subtitle">
+            {shareLabel}
+          </p>
+          <div className="flex h-2 w-21 items-start gap-1" aria-hidden>
+            {settled > 0 ? (
+              <div
+                className="h-full shrink-0 rounded-sm bg-meter-brand"
+                style={{ width: `${settled}%` }}
+              />
+            ) : null}
+            {settled < 100 ? (
+              <div className="h-full min-w-0 flex-1 rounded-sm bg-meter-track" />
+            ) : null}
           </div>
         </div>
-
-        <div className="flex shrink-0 flex-col items-end justify-between self-stretch">
-          <TallyBadge variant={badgeVariant}>{badgeLabel}</TallyBadge>
-          <div className="flex flex-col items-end justify-center">
-            <p className="w-max font-sans text-xs leading-4 font-medium text-text-subtitle">
-              {totalLabel}
-            </p>
-            <AmountDisplay cents={totalCents} size="default" />
-          </div>
+      </div>
+      <div className="flex w-full items-center justify-between">
+        <div className="flex flex-col items-start justify-center gap-1">
+          <p className="font-sans text-xs leading-snug font-normal text-text-subtitle">
+            {balanceLabel}
+          </p>
+          <p
+            className={cn(
+              "font-sans text-lg leading-normal font-semibold",
+              balanceTone(balanceCents)
+            )}
+          >
+            {signedPeso(balanceCents)}
+          </p>
+        </div>
+        <div className="flex flex-col items-end justify-center gap-1.5">
+          <p className="text-right font-sans text-xs leading-snug font-normal text-text-subtitle">
+            {totalLabel}
+          </p>
+          <p className="text-right font-sans text-xl leading-7 font-semibold text-text-heading">
+            {peso(totalCents)}
+          </p>
         </div>
       </div>
     </div>
@@ -98,4 +100,3 @@ function TripCard({
 }
 
 export { TripCard }
-export type { TripCardMember }

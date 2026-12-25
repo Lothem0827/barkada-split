@@ -22,13 +22,9 @@ export function BalanceReminderBanner({
   const message = line.startsWith("Hi ") ? line : `Hi ${name}, ${line}`
 
   return (
-    <button
-      type="button"
-      className="w-full text-left"
-      onClick={() => setCycle((value) => value + 1)}
-      aria-label={message}
-    >
-      <BalanceReminderBannerUi text={message} />
-    </button>
+    <BalanceReminderBannerUi
+      text={message}
+      onAction={() => setCycle((value) => value + 1)}
+    />
   )
 }

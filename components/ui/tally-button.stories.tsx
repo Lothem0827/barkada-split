@@ -27,12 +27,13 @@ const meta = preview.meta({
         "neutral",
         "success",
         "ghost",
+        "outline",
         "destructive",
       ],
     },
     size: {
       control: "radio",
-      options: ["sm", "md", "lg"],
+      options: ["xxs", "sm", "md", "lg"],
     },
     iconPosition: {
       control: "radio",

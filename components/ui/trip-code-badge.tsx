@@ -1,9 +1,11 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
-import type { ComponentProps, ReactNode } from "react"
+import type { ComponentProps } from "react"
+
+import { DesignIcon } from "@/components/design-system/icons"
 
 const tripCodeBadgeVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 font-sans text-xs font-semibold leading-4 tracking-code uppercase",
+  "inline-flex items-center justify-center gap-1.5 font-sans text-xs font-semibold leading-snug tracking-code uppercase [&_svg]:size-4 [&_svg_path]:fill-current",
   {
     variants: {
       variant: {
@@ -19,14 +21,12 @@ const tripCodeBadgeVariants = cva(
 
 function TripCodeBadge({
   text,
-  icon,
   className,
   variant = "muted",
   ...props
 }: Omit<ComponentProps<"span">, "children"> &
   VariantProps<typeof tripCodeBadgeVariants> & {
     text: string
-    icon: ReactNode
   }) {
   return (
     <span
@@ -35,10 +35,10 @@ function TripCodeBadge({
       {...props}
     >
       <span
-        className="inline-flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
+        className="inline-flex size-4 shrink-0 items-center justify-center"
         aria-hidden
       >
-        {icon}
+        <DesignIcon name="link" size="small" />
       </span>
       <span className="shrink-0 text-center whitespace-nowrap">{text}</span>
     </span>

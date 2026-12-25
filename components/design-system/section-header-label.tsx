@@ -10,6 +10,7 @@ import {
   Section,
   StateRow,
 } from "@/components/design-system/section"
+import { SeeAllButton } from "@/components/ui/see-all-button"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { TallyButton } from "@/components/ui/tally-button"
 
@@ -33,20 +34,32 @@ export function SectionHeaderLabelPanel() {
     <Section
       id="section-header-label"
       title="Section header label"
-      description="label · action · swap"
+      description="label · See all · swap"
     >
       <InteractiveRow className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="SectionHeaderLabel" className="w-full">
             <SectionHeaderLabel
-              label="Expenses (3)"
-              action={<FilterAction onClick={() => setLast("filter")} />}
+              label="Quick Actions"
+              action={
+                <SeeAllButton onClick={() => setLast("see all")} />
+              }
             />
           </Sample>
           <p className="px-2 pt-2 text-2xs text-muted-foreground">last: {last}</p>
         </PreviewFrame>
       </InteractiveRow>
       <StateRow label="default" className="w-full">
+        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
+          <Sample name="SectionHeaderLabel" className="w-full">
+            <SectionHeaderLabel
+              label="Quick Actions"
+              action={<SeeAllButton />}
+            />
+          </Sample>
+        </PreviewFrame>
+      </StateRow>
+      <StateRow label="filter" className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="SectionHeaderLabel" className="w-full">
             <SectionHeaderLabel label="Expenses (3)" action={<FilterAction />} />

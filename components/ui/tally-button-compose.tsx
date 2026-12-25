@@ -30,7 +30,7 @@ function InviteLinkButton({ className, ...props }: ComposeButtonProps) {
   return (
     <TallyButton
       variant="secondary"
-      size="sm"
+      size="xxs"
       icon={<DesignIcon name="link" />}
       className={className}
       {...props}
@@ -44,7 +44,7 @@ function NudgeButton({ className, ...props }: ComposeButtonProps) {
   return (
     <TallyButton
       variant="success"
-      size="sm"
+      size="xxs"
       icon={
         <DesignIcon name="nudge" className="[&_path]:stroke-current" />
       }
@@ -108,7 +108,7 @@ function AddExpenseButton({
       variant="primary"
       size="md"
       aria-label={ariaLabel}
-      icon={<DesignIcon name="plus" />}
+      icon={<DesignIcon name="plus" size="medium" className="size-6" />}
       className={cn("h-16 w-20 px-0", className)}
       {...props}
     />

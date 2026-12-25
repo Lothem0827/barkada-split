@@ -11,7 +11,6 @@ import {
   StateRow,
 } from "@/components/design-system/section"
 import {
-  ChevronIconButton,
   IconButton,
   MoreExpenseActionsButton,
 } from "@/components/ui/icon-button"
@@ -34,53 +33,24 @@ const TALLY_BUTTON_VARIANTS = [
   "neutral",
   "success",
   "ghost",
+  "outline",
   "destructive",
 ] as const
 
-const TALLY_BUTTON_SIZES = ["sm", "md", "lg"] as const
+const TALLY_BUTTON_SIZES = ["xxs", "sm", "md", "lg"] as const
 
-function ChevronIconDemo() {
-  const [open, setOpen] = useState(false)
-  const direction = open ? "collapse" : "expand"
+function IconButtonClickDemo() {
+  const [count, setCount] = useState(0)
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Sample name="ChevronIconButton">
-        <ChevronIconButton
-          wrapper="circle"
-          size="sm"
-          direction={direction}
-          aria-label={open ? "Collapse" : "Expand"}
-          onClick={() => setOpen((v) => !v)}
+      <Sample name="IconButton">
+        <IconButton
+          icon="home"
+          onClick={() => setCount((value) => value + 1)}
         />
       </Sample>
-      <Sample name="ChevronIconButton">
-        <ChevronIconButton
-          wrapper="circle"
-          size="lg"
-          direction={direction}
-          aria-label={open ? "Collapse" : "Expand"}
-          onClick={() => setOpen((v) => !v)}
-        />
-      </Sample>
-      <Sample name="ChevronIconButton">
-        <ChevronIconButton
-          wrapper="none"
-          size="sm"
-          direction={direction}
-          aria-label={open ? "Collapse" : "Expand"}
-          onClick={() => setOpen((v) => !v)}
-        />
-      </Sample>
-      <Sample name="ChevronIconButton">
-        <ChevronIconButton
-          wrapper="none"
-          size="lg"
-          direction={direction}
-          aria-label={open ? "Collapse" : "Expand"}
-          onClick={() => setOpen((v) => !v)}
-        />
-      </Sample>
+      <p className="text-2xs text-muted-foreground">clicks: {count}</p>
     </div>
   )
 }
@@ -179,14 +149,22 @@ export function ButtonsPanel() {
           <AddExpenseButton aria-label="Add expense" />
         </Sample>
       </StateRow>
+      <InteractiveRow>
+        <PreviewFrame className="border-0 bg-surface">
+          <IconButtonClickDemo />
+        </PreviewFrame>
+      </InteractiveRow>
       <StateRow label="icon">
         <PreviewFrame className="border-0 bg-surface">
           <div className="flex flex-wrap items-center gap-2">
             <Sample name="IconButton">
-              <IconButton icon="home" aria-label="Home" />
+              <IconButton icon="home" />
             </Sample>
             <Sample name="IconButton">
-              <IconButton icon="settings" aria-label="Settings" />
+              <IconButton icon="settings" />
+            </Sample>
+            <Sample name="IconButton">
+              <IconButton icon="home" disabled />
             </Sample>
           </div>
         </PreviewFrame>
@@ -208,99 +186,6 @@ export function ButtonsPanel() {
           <Sample name="MoreExpenseActionsButton">
             <MoreExpenseActionsButton aria-label="More expense actions" />
           </Sample>
-        </PreviewFrame>
-      </StateRow>
-      <InteractiveRow>
-        <PreviewFrame className="border-0 bg-surface">
-          <ChevronIconDemo />
-        </PreviewFrame>
-      </InteractiveRow>
-      <StateRow label="chevron · circle · sm">
-        <PreviewFrame className="border-0 bg-surface">
-          <div className="flex flex-wrap items-center gap-2">
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="circle"
-                size="sm"
-                direction="expand"
-                aria-label="Expand"
-              />
-            </Sample>
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="circle"
-                size="sm"
-                direction="collapse"
-                aria-label="Collapse"
-              />
-            </Sample>
-          </div>
-        </PreviewFrame>
-      </StateRow>
-      <StateRow label="chevron · circle · lg">
-        <PreviewFrame className="border-0 bg-surface">
-          <div className="flex flex-wrap items-center gap-2">
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="circle"
-                size="lg"
-                direction="expand"
-                aria-label="Expand"
-              />
-            </Sample>
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="circle"
-                size="lg"
-                direction="collapse"
-                aria-label="Collapse"
-              />
-            </Sample>
-          </div>
-        </PreviewFrame>
-      </StateRow>
-      <StateRow label="chevron · none · sm">
-        <PreviewFrame className="border-0 bg-surface">
-          <div className="flex flex-wrap items-center gap-2">
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="none"
-                size="sm"
-                direction="expand"
-                aria-label="Expand"
-              />
-            </Sample>
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="none"
-                size="sm"
-                direction="collapse"
-                aria-label="Collapse"
-              />
-            </Sample>
-          </div>
-        </PreviewFrame>
-      </StateRow>
-      <StateRow label="chevron · none · lg">
-        <PreviewFrame className="border-0 bg-surface">
-          <div className="flex flex-wrap items-center gap-2">
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="none"
-                size="lg"
-                direction="expand"
-                aria-label="Expand"
-              />
-            </Sample>
-            <Sample name="ChevronIconButton">
-              <ChevronIconButton
-                wrapper="none"
-                size="lg"
-                direction="collapse"
-                aria-label="Collapse"
-              />
-            </Sample>
-          </div>
         </PreviewFrame>
       </StateRow>
     </Section>

@@ -1,10 +1,7 @@
 "use client"
 
-import { AddExpenseButton } from "@/components/ui/tally-button-compose"
-import {
-  TripTabNavigation,
-  type TripTab,
-} from "@/components/ui/trip-tab-navigation"
+import { BottomNavigationBar } from "@/components/ui/bottom-navigation-bar"
+import { type TripTab } from "@/components/ui/trip-tab-navigation"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { type Lang, type Tab } from "@/lib/types"
@@ -29,15 +26,14 @@ export function BottomNav({ lang, onAdd }: { lang: Lang; onAdd?: () => void }) {
       : TO_TRIP[state.tab]
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 px-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
-      <TripTabNavigation
+    <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-center px-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+      <BottomNavigationBar
         value={tripTab}
         onValueChange={(next) => setTab(TO_STORE[next])}
+        onAdd={onAdd}
+        addLabel={t(lang, "add")}
         className="min-w-0"
       />
-      {onAdd ? (
-        <AddExpenseButton aria-label={t(lang, "add")} onClick={onAdd} />
-      ) : null}
     </div>
   )
 }

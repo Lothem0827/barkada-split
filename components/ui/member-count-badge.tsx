@@ -22,7 +22,7 @@ function MemberCountBadge({
         aria-hidden
         className="size-4 shrink-0 text-text-subtitle [&_path]:fill-current"
       />
-      <span className="shrink-0 font-sans text-xs leading-4 font-medium text-text-subtitle">
+      <span className="shrink-0 font-sans text-xs leading-snug font-medium text-text-subtitle">
         {label}
       </span>
     </div>

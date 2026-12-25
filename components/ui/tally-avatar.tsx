@@ -12,6 +12,7 @@ const tallyAvatarVariants = cva(
       size: {
         xs: "size-4 rounded-full text-3xs",
         sm: "size-5 rounded-full text-2xs",
+        md: "size-8 rounded-md text-sm",
         default: "size-10 rounded-xl text-sm",
         lg: "size-12 rounded-avatar text-base",
       },
@@ -48,8 +49,9 @@ function TallyAvatar({
       data-stroke={stroke ? "true" : "false"}
       aria-hidden
       className={cn(
-        tallyAvatarVariants({ size, stroke, className }),
-        src ? null : toneIndex == null ? avatarToneForName(name) : avatarToneAt(toneIndex)
+        tallyAvatarVariants({ size, stroke }),
+        src ? null : toneIndex == null ? avatarToneForName(name) : avatarToneAt(toneIndex),
+        className
       )}
       {...props}
     >

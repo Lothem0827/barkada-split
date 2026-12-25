@@ -33,7 +33,7 @@ function TripTabNavigation({
       data-slot="trip-tab-navigation"
       aria-label="Trip sections"
       className={cn(
-        "flex items-start rounded-full bg-trip-tab-track p-1 shadow-trip-tab-inset backdrop-blur-trip-tab",
+        "flex items-start rounded-full bg-fill-tab-navigation p-1 backdrop-blur-trip-tab",
         className
       )}
     >
@@ -47,22 +47,17 @@ function TripTabNavigation({
               aria-current={active ? "page" : undefined}
               onClick={() => onValueChange?.(tab.id)}
               className={cn(
-                "w-trip-tab flex shrink-0 flex-col items-center justify-center gap-1 overflow-clip rounded-full px-4.5 py-3 font-sans outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "w-trip-tab flex shrink-0 flex-col items-center justify-center gap-1 overflow-clip rounded-full px-4 py-3 font-sans outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 active ? "bg-white text-brand-strong" : "text-icon-sub"
               )}
             >
               <DesignIcon
                 name={tab.icon}
                 size="small"
-                className="size-5 shrink-0 [&_path]:fill-current"
+                className="size-4 shrink-0 [&_path]:fill-current"
                 aria-hidden
               />
-              <span
-                className={cn(
-                  "w-max text-center text-trip-tab",
-                  active ? "font-bold" : "font-semibold"
-                )}
-              >
+              <span className="w-max text-center text-trip-tab font-semibold">
                 {tab.label}
               </span>
             </button>

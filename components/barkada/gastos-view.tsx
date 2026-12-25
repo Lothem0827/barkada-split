@@ -1,34 +1,24 @@
 "use client"
 
 import { useState } from "react"
-import { ReceiptIcon } from "lucide-react"
+import { useRouter } from "next/navigation"
 
-import { ArmButton } from "@/components/barkada/arm-button"
-import { BalanceReminderBanner } from "@/components/barkada/balance-reminder-banner"
-import { ExpenseItem } from "@/components/barkada/expense-item"
-import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
 import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
-import { Button } from "@/components/ui/button"
+import { DesignIcon } from "@/components/design-system/icons"
+import { AmountHeroInner, type AmountHeroInnerVariant } from "@/components/ui/amount-hero-inner"
 import {
   Drawer,
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
-import {
-  ExpenseSummaryRow,
-  type ExpenseSummaryChip,
-} from "@/components/ui/expense-summary-row"
+import { ExpenseRow } from "@/components/ui/expense-row"
+import { ExpenseSummarySheet } from "@/components/ui/expense-summary-sheet"
+import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
-import { TripFilterButton } from "@/components/ui/tally-button-compose"
-import { payersOf, peso, pesoParts, sharesOf, totalOf, treatedIds } from "@/lib/calc"
+import { SeeAllButton } from "@/components/ui/see-all-button"
+import { TallyButton } from "@/components/ui/tally-button"
+import { balances, payersOf, peso, sharesOf, totalOf, wrappedStats } from "@/lib/calc"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -38,7 +28,6 @@ import {
   isTreasurer,
   memberName,
   type Expense,
-  type Lang,
   type Trip,
 } from "@/lib/types"
 
@@ -56,44 +45,16 @@ function payerLabel(trip: Trip, expense: Expense) {
   return memberName(trip, expense.payer)
 }
 
-type ExpenseFilter = "all" | "pending" | "approved"
-
-function shareChips(
-  trip: Trip,
-  expense: Expense,
-  lang: Lang
-): ExpenseSummaryChip[] {
-  const shares = sharesOf(trip, expense)
-  const chips: ExpenseSummaryChip[] = []
-  for (const id of treatedIds(expense)) {
-    const treat = expense.splitVersion === 2 ? expense.treats?.find((row) => row.id === id) : undefined
-    chips.push({
-      id: `treat-${id}`,
-      label: treat?.amount
-        ? t(lang, "partialTreat").replace("{name}", memberName(trip, id)).replace("{amt}", peso(treat.amount))
-        : `${t(lang, "freeFor")} ${memberName(trip, id)}`,
-      variant: "success",
-    })
-  }
-  for (const member of trip.members) {
-    if (expense.participants?.length && !expense.participants.includes(member.id)) {
-      chips.push({
-        id: `out-${member.id}`,
-        label: `${member.name} · ${t(lang, "notIn")}`,
-      })
-    }
-  }
-  for (const member of trip.members) {
-    const cents = shares[member.id] || 0
-    if (cents <= 0) continue
-    const parts = pesoParts(cents)
-    chips.push({
-      id: member.id,
-      label: `${member.name} • ${parts.sign}${parts.whole}${parts.cents}`,
-    })
-  }
-  return chips
+function expenseDetail(trip: Trip, expense: Expense, lang: Parameters<typeof t>[0]) {
+  return `${payerLabel(trip, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`
 }
+
+const RETURN_REASONS = [
+  "reasonWrong",
+  "reasonSplit",
+  "reasonDuplicate",
+  "reasonCancel",
+] as const
 
 export function GastosView({
   onEdit,
@@ -120,183 +81,151 @@ export function GastosView({
   onSettle: () => void
   hiddenExpenseId?: string | null
 }) {
+  const router = useRouter()
   const { state, trip, now } = useBarkada()
-  const [filter, setFilter] = useState<ExpenseFilter>("all")
+  const [filter, setFilter] = useState<"all" | "pending" | "approved">("all")
   const [filterOpen, setFilterOpen] = useState(false)
-  const [menuId, setMenuId] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [summaryId, setSummaryId] = useState<string | null>(null)
+  const [rejectId, setRejectId] = useState<string | null>(null)
+  const [rejectIds, setRejectIds] = useState<string[] | null>(null)
+
   if (!trip) return null
   const active = trip
   const { lang, as } = state
   const treasurer = isTreasurer(state, active)
   const newest = (a: Expense, b: Expense) => b.ts - a.ts
-  const visible = active.expenses.filter(
-    (expense) => expense.id !== hiddenExpenseId
-  )
-  const pending = visible
-    .filter((expense) => expense.status === "pending")
-    .slice()
-    .sort(newest)
+  const visible = active.expenses.filter((expense) => expense.id !== hiddenExpenseId)
+  const pending = visible.filter((expense) => expense.status === "pending").slice().sort(newest)
   const proposals = treasurer
     ? visible
-        .filter(
-          (expense) => expense.status === "approved" && expense.pendingEdit
-        )
+        .filter((expense) => expense.status === "approved" && expense.pendingEdit)
         .slice()
         .sort(newest)
     : []
-  const rejected = visible
-    .filter((expense) => expense.status === "rejected")
-    .slice()
-    .sort(newest)
-  const proposalIds = new Set(proposals.map((expense) => expense.id))
   const approved = visible
-    .filter(
-      (expense) => expense.status === "approved" && !proposalIds.has(expense.id)
-    )
+    .filter((expense) => expense.status === "approved" && !expense.pendingEdit)
     .slice()
     .sort(newest)
-  const allItems = [...pending, ...proposals, ...rejected, ...approved]
   const filtered =
     filter === "pending"
-      ? [...pending, ...proposals, ...rejected]
+      ? [...pending, ...proposals]
       : filter === "approved"
         ? approved
-        : allItems
+        : approved
   const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
   const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
-  const actionRows = filtered.filter(
-    (expense) => expense.status !== "approved" || expense.pendingEdit
-  )
-  const cardRows = filtered.filter(
-    (expense) => expense.status === "approved" && !expense.pendingEdit
-  )
-  const menuExpense = menuId
-    ? active.expenses.find((expense) => expense.id === menuId)
+  const members = activeMembers(active)
+  const nets = balances(active)
+  const myNet = nets[as] || 0
+  const settledCount = members.filter((member) => (nets[member.id] || 0) === 0).length
+  const settledPercent = members.length ? Math.round((settledCount / members.length) * 100) : 0
+  const totalCents = wrappedStats(active, now).total
+  const heroVariant: AmountHeroInnerVariant =
+    myNet > 0 ? "owed" : myNet < 0 ? "owe" : "total"
+  const inlinePending = filter === "pending" && pending.length > 0
+  const summaryExpense = summaryId
+    ? active.expenses.find((expense) => expense.id === summaryId)
     : undefined
-  const menuProps = menuExpense ? itemProps(menuExpense) : null
+  const rejectTargets = rejectIds ?? (rejectId ? [rejectId] : [])
 
-  function itemProps(expense: Expense) {
-    const mine = expense.addedBy === as
-    const proposal = expense.status === "approved" && !!expense.pendingEdit
-    const recoverable = expense.status === "rejected" && (mine || treasurer)
-    return {
-      trip: active,
-      expense,
-      proposalActions: proposal && treasurer,
-      onApprove:
-        expense.status === "pending" && treasurer
-          ? () => onApprove(expense.id)
-          : undefined,
-      onReject:
-        expense.status === "pending" && treasurer
-          ? (reason: string) => onReject(expense.id, reason)
-          : undefined,
-      onApproveEdit:
-        proposal && treasurer ? () => onApproveEdit(expense.id) : undefined,
-      onRejectEdit:
-        proposal && treasurer ? () => onRejectEdit(expense.id) : undefined,
-      onEdit: proposal
-        ? undefined
-        : canEditExpense(state, active, expense)
-          ? () => onEdit(expense.id)
-          : undefined,
-      onDelete: proposal
-        ? undefined
-        : expense.status === "rejected"
-          ? recoverable
-            ? () => onDelete(expense.id)
-            : undefined
-          : expense.status === "pending"
-            ? mine || treasurer
-              ? () => onDelete(expense.id)
-              : undefined
-            : treasurer
-              ? () => onDelete(expense.id)
-              : undefined,
-    }
+  function canAct(expense: Expense) {
+    return expense.status === "pending" && treasurer
+  }
+
+  function openList(tab?: "pending" | "approved") {
+    const query = tab ? "?tab=" + tab : ""
+    router.push("/lakad/" + active.id + "/expenses" + query)
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-2 px-0">
-        <BalanceReminderBanner trip={active} viewerId={as} now={now} />
-        <ExpenseSummaryCard
-          trip={active}
-          viewerId={as}
-          lang={lang}
-          now={now}
-          onSettle={onSettle}
+    <div className="flex flex-col gap-5">
+      {inlinePending ? null : (
+        <AmountHeroInner
+          className="px-2"
+          variant={heroVariant}
+          amountCents={heroVariant === "total" ? totalCents : myNet}
+          sideCents={heroVariant === "total" ? myNet : totalCents}
+          settledPercent={settledPercent}
+          settledCount={settledCount}
+          memberCount={members.length}
+          onSelect={() =>
+            setFilter((current) =>
+              current === "all" ? "pending" : current === "pending" ? "approved" : "all"
+            )
+          }
+          onAction={onSettle}
         />
-        {showInvite ? (
-          <PendingMembersBanner
-            lang={lang}
-            count={waiting.length}
-            onInvite={onInvite}
+      )}
+
+      {showInvite ? (
+        <PendingMembersBanner lang={lang} count={waiting.length} onInvite={onInvite} />
+      ) : null}
+
+      {pending.length ? (
+        <section className="flex flex-col gap-3">
+          <SectionHeaderLabel
+            label={t(lang, "homeQuickActions")}
+            action={<SeeAllButton onClick={() => openList("pending")} />}
           />
-        ) : null}
-      </div>
-
-      <section className="mt-6 flex flex-col gap-2">
-        <SectionHeaderLabel
-          label={`${t(lang, "gastos")} (${filtered.length})`}
-          action={<TripFilterButton onClick={() => setFilterOpen(true)} />}
-        />
-
-        {filtered.length ? (
-          <div className="flex flex-col gap-2">
-            {actionRows.map((expense) => (
-              <ExpenseItem key={expense.id} {...itemProps(expense)} />
-            ))}
-            {cardRows.length ? (
-              <ExpenseItemsCard>
-                {cardRows.map((expense) => {
-                  const actions = itemProps(expense)
-                  const hasMenu = !!(actions.onEdit || actions.onDelete)
-                  return (
-                    <ExpenseSummaryRow
-                      key={expense.id}
-                      title={expense.title}
-                      detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
-                      cents={totalOf(expense)}
-                      src={expense.photoUrl ?? undefined}
-                      open={openId === expense.id}
-                      items={expense.items.map((item, index) => ({
-                        id: `${expense.id}-${index}`,
-                        name: item.name,
-                        cents: item.price,
-                      }))}
-                      chips={shareChips(active, expense, lang)}
-                      onDetailClick={() =>
-                        setOpenId((id) =>
-                          id === expense.id ? null : expense.id
-                        )
-                      }
-                      onMore={hasMenu ? () => setMenuId(expense.id) : undefined}
-                    />
-                  )
-                })}
-              </ExpenseItemsCard>
-            ) : null}
+          <div className="no-scrollbar -mr-4 flex snap-x snap-mandatory gap-2 overflow-x-auto">
+            <QuickActionBanner
+              className="w-home-card shrink-0"
+              kindLabel={t(lang, "approvalKind")}
+              icon="review"
+              iconClassName="text-button-primary"
+              remainingCount={pending.length}
+              totalCount={Math.max(pending.length, visible.length)}
+              title={t(lang, "pendingQueue").replace("{n}", String(pending.length))}
+              subtitle={t(lang, "reviewThisExpense")}
+              onAction={() => setFilter("pending")}
+            />
           </div>
-        ) : (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ReceiptIcon />
-              </EmptyMedia>
-              <EmptyTitle>{t(lang, "emptyGastos")}</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        )}
+        </section>
+      ) : null}
+
+      <section className="flex flex-col gap-3">
+        <SectionHeaderLabel
+          label={
+            <button
+              type="button"
+              className="inline-flex items-center gap-1"
+              onClick={() => setFilterOpen(true)}
+            >
+              {t(lang, "allExpenses").replace("{n}", String(filtered.length))}
+              <DesignIcon name="chevronDown" aria-hidden className="size-4 text-text-heading" />
+            </button>
+          }
+          action={<SeeAllButton onClick={() => openList()} />}
+        />
+        <div className="flex flex-col gap-2">
+          {filtered.map((expense, index) => {
+            const pendingActions = canAct(expense) && (inlinePending ? index === 0 : false)
+            return (
+              <ExpenseRow
+                key={expense.id}
+                title={expense.title}
+                detail={expenseDetail(active, expense, lang)}
+                amount={peso(totalOf(expense))}
+                src={expense.photoUrl ?? undefined}
+                pending={pendingActions}
+                rejectLabel={t(lang, "reject")}
+                approveLabel={t(lang, "approve")}
+                onApprove={pendingActions ? () => onApprove(expense.id) : undefined}
+                onReject={pendingActions ? () => setRejectId(expense.id) : undefined}
+                onClick={() => {
+                  if (expense.pendingEdit && treasurer) {
+                    onApproveEdit(expense.id)
+                    return
+                  }
+                  setSummaryId(expense.id)
+                }}
+              />
+            )
+          })}
+        </div>
       </section>
 
-      <Drawer
-        open={filterOpen}
-        onOpenChange={setFilterOpen}
-        swipeDirection="down"
-        showSwipeHandle
-      >
+      <Drawer open={filterOpen} onOpenChange={setFilterOpen} swipeDirection="down" showSwipeHandle>
         <DrawerContent className="mx-auto">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
@@ -309,60 +238,102 @@ export function GastosView({
                 ["approved", "filterApproved"],
               ] as const
             ).map(([value, key]) => (
-              <Button
+              <TallyButton
                 key={value}
-                variant={filter === value ? "default" : "outline"}
-                size="cta"
+                variant={filter === value ? "primary" : "neutral"}
+                size="lg"
                 onClick={() => {
                   setFilter(value)
                   setFilterOpen(false)
                 }}
               >
                 {t(lang, key)}
-              </Button>
+              </TallyButton>
             ))}
           </div>
         </DrawerContent>
       </Drawer>
 
-      {menuExpense && menuProps ? (
+      <Drawer
+        open={!!summaryExpense}
+        onOpenChange={(open) => {
+          if (!open) setSummaryId(null)
+        }}
+        swipeDirection="down"
+        showSwipeHandle
+      >
+        <DrawerContent className="mx-auto rounded-t-4xl">
+          {summaryExpense ? (
+            <ExpenseSummarySheet
+              title={summaryExpense.title}
+              amountCents={totalOf(summaryExpense)}
+              photos={summaryExpense.photoUrl ? [summaryExpense.photoUrl] : []}
+              payerName={payerLabel(active, summaryExpense)}
+              methodLabel={t(lang, METHOD_KEY[summaryExpense.method])}
+              shares={Object.entries(sharesOf(active, summaryExpense))
+                .filter(([, cents]) => cents > 0)
+                .map(([id, cents]) => ({
+                  id,
+                  name: memberName(active, id),
+                  cents,
+                }))}
+              frontedByLabel={t(lang, "frontedBy")}
+              splitMethodLabel={t(lang, "splitMethodLabel")}
+              totalLabel={t(lang, "totalExpense")}
+              editLabel={t(lang, "edit")}
+              deleteLabel={t(lang, "del")}
+              onDelete={
+                treasurer || summaryExpense.addedBy === as
+                  ? () => {
+                      setSummaryId(null)
+                      onDelete(summaryExpense.id)
+                    }
+                  : undefined
+              }
+              onEdit={
+                canEditExpense(state, active, summaryExpense)
+                  ? () => {
+                      setSummaryId(null)
+                      onEdit(summaryExpense.id)
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
+        </DrawerContent>
+      </Drawer>
+
+      {rejectTargets.length ? (
         <Drawer
           open
           onOpenChange={(open) => {
-            if (!open) setMenuId(null)
+            if (!open) {
+              setRejectId(null)
+              setRejectIds(null)
+            }
           }}
           swipeDirection="down"
           showSwipeHandle
         >
           <DrawerContent className="mx-auto">
             <DrawerHeader>
-              <DrawerTitle>{menuExpense.title}</DrawerTitle>
+              <DrawerTitle>{t(lang, "returnReject")}</DrawerTitle>
             </DrawerHeader>
-            <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
-              {menuProps.onEdit ? (
-                <Button
-                  size="cta"
-                  variant="outline"
+            <div className="flex flex-col gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+              {RETURN_REASONS.map((reason) => (
+                <TallyButton
+                  key={reason}
+                  variant="neutral"
+                  size="lg"
                   onClick={() => {
-                    setMenuId(null)
-                    menuProps.onEdit?.()
+                    rejectTargets.forEach((id) => onReject(id, reason))
+                    setRejectId(null)
+                    setRejectIds(null)
                   }}
                 >
-                  {t(lang, "edit")}
-                </Button>
-              ) : null}
-              {menuProps.onDelete ? (
-                <ArmButton
-                  className="w-full"
-                  label={t(lang, "del")}
-                  armedLabel={t(lang, "sureDel")}
-                  cancelLabel={t(lang, "cancel")}
-                  onConfirm={() => {
-                    setMenuId(null)
-                    menuProps.onDelete?.()
-                  }}
-                />
-              ) : null}
+                  {t(lang, reason)}
+                </TallyButton>
+              ))}
             </div>
           </DrawerContent>
         </Drawer>
@@ -370,3 +341,5 @@ export function GastosView({
     </div>
   )
 }
+
+export { expenseDetail, payerLabel, METHOD_KEY }

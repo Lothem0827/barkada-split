@@ -1,4 +1,4 @@
-import { balances, transfers } from "@/lib/calc"
+import { balances, transfers, wrappedStats } from "@/lib/calc"
 import { pendingQueueCount, type MascotMood } from "@/lib/companion-ai"
 import { activeMembers, nameKey, newestUnreadNudge, type Member, type Tab, type Trip } from "@/lib/types"
 
@@ -44,6 +44,45 @@ export function isActiveTrip(trip: Trip) {
   return !isSettledTrip(trip)
 }
 
+/** Trips carry no createdAt: latest stamp across expenses, payments, and activity. */
+export function tripStamp(trip: Trip) {
+  const stamps = [
+    ...trip.expenses.map((expense) => expense.ts),
+    ...trip.payments.map((payment) => payment.ts),
+    ...(trip.activityLog ?? []).map((item) => item.ts),
+  ]
+  return stamps.length ? Math.max(...stamps) : 0
+}
+
+export function latestTrips(lakads: Trip[]) {
+  return [...lakads].sort((a, b) => tripStamp(b) - tripStamp(a))
+}
+
+/** Props for TripCard on home and /trips, so both screens stay in sync. */
+export function tripCardModel(trip: Trip, ids: HomeIds, now: number) {
+  const seat = homeSeat(trip, ids)
+  const myNet = seat ? balances(trip)[seat.id] || 0 : 0
+  const members = activeMembers(trip)
+  const nets = balances(trip)
+  const settledMembers = members.filter(
+    (member) => (nets[member.id] || 0) === 0
+  ).length
+  const settledPercent = members.length
+    ? Math.round((settledMembers / members.length) * 100)
+    : 0
+  return {
+    title: trip.name,
+    joinCode: trip.joinCode,
+    settledPercent,
+    settledLabel: `${settledPercent}% settled`,
+    balanceLabel:
+      myNet > 0 ? "You’re owed" : myNet < 0 ? "You owed" : "Settled",
+    balanceCents: myNet,
+    totalLabel: "Total expense",
+    totalCents: wrappedStats(trip, now).total,
+  }
+}
+
 export function homeTotals(lakads: Trip[], ids: HomeIds) {
   let totalOwedToMe = 0
   let totalIOwe = 0
@@ -63,8 +102,7 @@ export function homeMood(totals: { totalOwedToMe: number; totalIOwe: number }): 
   return "fiesta"
 }
 
-export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
-  const items: AttentionItem[] = []
+export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {  const items: AttentionItem[] = []
   for (const trip of lakads) {
     const seat = homeSeat(trip, ids)
     if (!seat) continue

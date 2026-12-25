@@ -7,7 +7,6 @@ import { ActivityLogCard } from "@/components/barkada/activity-log"
 import { BarkadaView, markActivitySeen, useLastSeenActivity } from "@/components/barkada/barkada-view"
 import { BottomNav } from "@/components/barkada/bottom-nav"
 import { OnboardingView } from "@/components/barkada/onboarding-view"
-import { ExpenseSheet } from "@/components/barkada/expense-sheet"
 import { GastosView } from "@/components/barkada/gastos-view"
 import { HatianView } from "@/components/barkada/hatian-view"
 import { HomeView } from "@/components/barkada/home-view"
@@ -37,13 +36,7 @@ import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { copyText } from "@/lib/snapshot"
 import { useBarkada } from "@/lib/store"
-import {
-  editExpenseDraft,
-  initial,
-  newExpenseDraft,
-  type ExpenseDraft,
-  type Tab,
-} from "@/lib/types"
+import { type Tab } from "@/lib/types"
 
 type Confirm = { kind: "delete"; id: string } | { kind: "reset-lock"; id: string; name: string } | null
 
@@ -85,8 +78,6 @@ function AppFrame() {
   const store = useBarkada()
   const { state, trip } = store
   const { lang, as, tab, onboarded } = state
-  const [expenseOpen, setExpenseOpen] = useState(false)
-  const [draft, setDraft] = useState<ExpenseDraft | null>(null)
   const [tripOpen, setTripOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -167,16 +158,12 @@ function AppFrame() {
 
   function openAdd() {
     if (!trip) return
-    setDraft(newExpenseDraft(trip, as))
-    setExpenseOpen(true)
+    router.push("/lakad/" + trip.id + "/expense/new")
   }
 
   function openEdit(id: string) {
     if (!trip) return
-    const expense = trip.expenses.find((item) => item.id === id)
-    if (!expense) return
-    setDraft(editExpenseDraft(trip, expense, as))
-    setExpenseOpen(true)
+    router.push("/lakad/" + trip.id + "/expense/" + id)
   }
 
   function viewWrapped(id: string) {
@@ -207,9 +194,10 @@ function AppFrame() {
       >
         {viewTab === "home" || !trip ? (
           <DashboardHeader
-            title={t(lang, "homeHello").replace("{name}", greetingName)}
-            initial={initial(greetingName)}
+            name={greetingName}
             onProfile={() => router.push("/profile")}
+            onNotifications={() => router.push("/notifications")}
+            onTrips={() => router.push("/trips")}
           />
         ) : (
           <TallyHeader
@@ -219,9 +207,6 @@ function AppFrame() {
             onHome={() => router.push("/")}
             onActivity={() => setActivityOpen(true)}
             onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
-            homeLabel={t(lang, "home")}
-            activityLabel={t(lang, "activity")}
-            settingsLabel={t(lang, "settingsBtn")}
             unreadActivity={unreadActivity}
           />
         )}
@@ -229,9 +214,9 @@ function AppFrame() {
         <main
           className={`-mt-[env(safe-area-inset-top)] flex flex-col ${
             viewTab === "home" || !trip
-              ? "gap-0 px-2 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-40"
+              ? "gap-0 px-0 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-40"
               : viewTab === "gastos"
-                ? "gap-4 px-2 pt-[calc(0.25rem+env(safe-area-inset-top))] pb-28"
+                ? "gap-4 px-4 pt-[calc(0.25rem+env(safe-area-inset-top))] pb-28"
                 : "gap-4 px-2 pt-[calc(1rem+env(safe-area-inset-top))] pb-28"
           }`}
         >
@@ -322,16 +307,6 @@ function AppFrame() {
         </Drawer>
       ) : null}
 
-      <ExpenseSheet
-        key={draft?.id ?? (expenseOpen ? "new" : "closed")}
-        open={expenseOpen}
-        draft={draft}
-        onDraftChange={setDraft}
-        onOpenChange={(open) => {
-          setExpenseOpen(open)
-          if (!open) setDraft(null)
-        }}
-      />
       {tripOpen ? <TripSheet key="trip" open onOpenChange={setTripOpen} /> : null}
       {joinOpen ? <JoinSheet key="join" open onOpenChange={setJoinOpen} /> : null}
       {liveInvite ? (

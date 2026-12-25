@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
-import { DesignIcon } from "@/components/design-system/icons"
 import { IconButton } from "@/components/ui/icon-button"
 import { TripCodeBadge } from "@/components/ui/trip-code-badge"
 import { cn } from "cn"
@@ -32,10 +31,6 @@ type TallyHeaderProps = Omit<ComponentProps<"header">, "children" | "title"> &
     onSettings?: () => void
     onClose?: () => void
     onCodeClick?: () => void
-    homeLabel?: string
-    activityLabel?: string
-    settingsLabel?: string
-    closeLabel?: string
     unreadActivity?: number
   }
 
@@ -45,15 +40,11 @@ function TallyHeader({
   subtitle,
   variant = "code",
   onHome,
-  onActivity,
+  onActivity: _onActivity,
   onSettings,
   onClose,
   onCodeClick,
-  homeLabel = "Home",
-  activityLabel = "Activity",
-  settingsLabel = "Settings",
-  closeLabel = "Close",
-  unreadActivity = 0,
+  unreadActivity: _unreadActivity = 0,
   className,
   ...props
 }: TallyHeaderProps) {
@@ -68,11 +59,7 @@ function TallyHeader({
         <h1 className="min-w-0 shrink font-heading text-2xl leading-7.5 font-semibold text-icon-dark-fill wrap-break-word">
           {title}
         </h1>
-        <IconButton
-          icon="close"
-          aria-label={closeLabel}
-          onClick={onClose}
-        />
+        <IconButton icon="close" onClick={onClose} />
       </header>
     )
   }
@@ -85,18 +72,10 @@ function TallyHeader({
           onClick={onCodeClick}
           className="inline-flex items-center justify-center"
         >
-          <TripCodeBadge
-            variant="dark"
-            text={code}
-            icon={<DesignIcon name="link" size="small" />}
-          />
+          <TripCodeBadge variant="dark" text={code} />
         </button>
       ) : (
-        <TripCodeBadge
-          variant="dark"
-          text={code}
-          icon={<DesignIcon name="link" size="small" />}
-        />
+        <TripCodeBadge variant="dark" text={code} />
       )
     ) : variant === "subtitle" && subtitle ? (
       <p className="w-max text-center font-sans text-base leading-6 text-text-subtitle">
@@ -111,39 +90,19 @@ function TallyHeader({
       className={cn(tallyHeaderVariants({ variant, className }))}
       {...props}
     >
-      <IconButton icon="home" aria-label={homeLabel} onClick={onHome} />
+      <IconButton icon="home" onClick={onHome} />
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col items-center justify-center",
           variant === "code" ? "gap-2" : "gap-1"
         )}
       >
-        <h1 className="w-full text-center font-heading text-xl leading-7 font-semibold text-text-heading wrap-break-word">
+        <h1 className="w-full text-center font-sans text-lg leading-normal font-medium text-text-heading wrap-break-word">
           {title}
         </h1>
         {meta}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {onActivity ? (
-          <span className="relative">
-            <IconButton
-              icon="activity"
-              aria-label={activityLabel}
-              onClick={onActivity}
-            />
-            {unreadActivity > 0 ? (
-              <span className="absolute -top-1 -right-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-2xs font-bold text-white">
-                {unreadActivity}
-              </span>
-            ) : null}
-          </span>
-        ) : null}
-        <IconButton
-          icon="settings"
-          aria-label={settingsLabel}
-          onClick={onSettings}
-        />
-      </div>
+      <IconButton icon="settings" onClick={onSettings} />
     </header>
   )
 }

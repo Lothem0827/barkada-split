@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CheckIcon, InboxIcon, SearchIcon } from "lucide-react"
+import { CheckIcon, InboxIcon, SearchIcon, StarIcon } from "lucide-react"
 
 import { ButtonsPanel } from "@/components/design-system/buttons"
 import { Section, StateRow } from "@/components/design-system/section"

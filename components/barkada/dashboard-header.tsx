@@ -1,42 +1,54 @@
 "use client"
 
-import {
-  appHeaderClassName,
-  appHeaderContentMinClassName,
-} from "@/components/barkada/app-header"
-import { ProfileMenuButton } from "@/components/ui/profile-menu-button"
+import { GreetingBlock } from "@/components/ui/greeting-block"
+import { IconButton } from "@/components/ui/icon-button"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { cn } from "cn"
 
 export function DashboardHeader({
-  title,
-  initial: mark,
+  name,
   onProfile,
+  onNotifications,
+  onTrips,
   className,
 }: {
-  title: string
-  initial: string
+  name: string
   onProfile: () => void
+  onNotifications: () => void
+  onTrips: () => void
   className?: string
 }) {
   const { state } = useBarkada()
 
   return (
-    <header className={cn(appHeaderClassName, "bg-transparent", className)}>
-      <h1
-        className={cn(
-          appHeaderContentMinClassName,
-          "flex min-w-0 flex-1 items-center font-heading text-3xl font-bold text-foreground wrap-break-word"
-        )}
-      >
-        {title}
-      </h1>
-      <ProfileMenuButton
-        initial={mark}
-        aria-label={t(state.lang, "openProfile")}
+    <header
+      data-slot="dashboard-header"
+      className={cn(
+        "flex w-full items-center justify-between gap-2 p-4",
+        className
+      )}
+    >
+      <button
+        type="button"
         onClick={onProfile}
-      />
+        aria-label={t(state.lang, "openProfile")}
+        className="min-w-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <GreetingBlock greeting={t(state.lang, "homeMorning")} name={name} />
+      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        <IconButton
+          icon="nudge"
+          onClick={onNotifications}
+          aria-label={t(state.lang, "notificationsTitle")}
+        />
+        <IconButton
+          icon="activity"
+          onClick={onTrips}
+          aria-label={t(state.lang, "tripsTitle")}
+        />
+      </div>
     </header>
   )
 }
