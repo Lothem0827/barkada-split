@@ -23,9 +23,8 @@ export function SplitMethodChip({
     "inline-flex items-center justify-center gap-1.5 rounded-full text-base font-semibold transition-[color,background-color,border-color] outline-none select-none",
     emphasis ? "w-auto shrink-0 px-3 py-1.5" : "min-h-11 flex-1 p-3",
     selected
-      ? "border border-expense-selected-border bg-expense-selected"
-      : "border border-transparent bg-muted",
-    emphasis && selected ? "text-expense-selected-foreground" : "text-foreground",
+      ? "border border-expense-selected-border bg-expense-selected text-expense-selected-foreground"
+      : "border border-transparent bg-muted text-foreground",
     onClick &&
       "focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
     className

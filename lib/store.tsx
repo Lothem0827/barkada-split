@@ -451,7 +451,6 @@ export const useBarkadaStore = create<BarkadaStore>()(
             return { ok: false, message: takenNicknameMessage(state.lang, parsed.existing, parsed.vsYou) }
           }
           const extra = parsed.extra.slice(0, 59)
-          if (!extra.length) return { ok: false, message: t(state.lang, "obNeedFriend") }
           const profile = sanitizeProfile(draft)
           const members = [
             { id: uid("m"), name: you, gcash: profile.gcash, claimedByUid: state.authUid || null },

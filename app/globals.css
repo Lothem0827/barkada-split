@@ -5,8 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-display);
-  --font-display: var(--font-display);
+  --font-heading: var(--font-sans);
+  --font-display: var(--font-sans);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -78,6 +78,9 @@
   --text-trip-tab: 0.75rem;
   --text-trip-tab--line-height: 0.875rem;
   --size-invite-qr: 9.375rem;
+  --size-stamp: 9.5rem;
+  --size-stamp-photo: 7.25rem;
+  --spacing-ticket-end: 2.625rem;
   --aspect-invite-recipient: 386 / 250;
   --color-settle-arrow: var(--settle-arrow);
   --radius-settle-tabs: 1.125rem;
@@ -87,6 +90,7 @@
   --color-surface-neutral: var(--surface-neutral);
   --color-brand-strong: var(--brand-strong);
   --color-button-primary: var(--button-primary);
+  --color-stamp-frame: var(--stamp-frame);
   --color-meter-pending: var(--meter-pending);
   --color-meter-short: var(--meter-short);
   --color-destructive-strong: var(--destructive-strong);
@@ -177,6 +181,7 @@
   --surface-neutral: #f3f4f6;
   --brand-strong: #008236;
   --button-primary: #00a63e;
+  --stamp-frame: #d8f999;
   --meter-pending: #fcc800;
   --meter-short: #ff6467;
   --destructive-strong: #e7000b;
@@ -281,6 +286,7 @@
   --surface-neutral: #f3f4f6;
   --brand-strong: #008236;
   --button-primary: #00a63e;
+  --stamp-frame: #d8f999;
   --meter-pending: #fcc800;
   --meter-short: #ff6467;
   --destructive-strong: #e7000b;
@@ -352,6 +358,7 @@
   }
   html {
     @apply bg-surface font-sans;
+    font-size: 15px;
     min-height: 100dvh;
     min-height: -webkit-fill-available;
   }
@@ -371,7 +378,7 @@
   }
 }
 
-/* 20px+ → Mint Grotesk Bold (display) */
+/* 20px+ → Geist Sans Semibold */
 .text-xl,
 .text-2xl,
 .text-3xl,
@@ -383,8 +390,8 @@
 .text-9xl,
 .text-welcome,
 .text-amount {
-  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 700;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
   font-synthesis: none;
 }
 
@@ -394,6 +401,17 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+@utility ticket-dash {
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--color-divider-light) 0,
+    var(--color-divider-light) 0.875rem,
+    transparent 0.875rem,
+    transparent 1.75rem
+  );
 }
 
 @layer components {

@@ -23,3 +23,24 @@ export function MemberAvatar({
     </span>
   )
 }
+
+export function MemberAvatarStack({
+  members,
+  className,
+}: {
+  members: { id: string; name: string; tone?: string }[]
+  className?: string
+}) {
+  return (
+    <span className={cn("flex items-center", className)} aria-hidden>
+      {members.map((member, index) => (
+        <MemberAvatar
+          key={member.id}
+          name={member.name}
+          tone={member.tone}
+          className={cn("size-8 border border-card text-xs", index > 0 && "-ml-3")}
+        />
+      ))}
+    </span>
+  )
+}

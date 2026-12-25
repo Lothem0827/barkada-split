@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
-import localFont from "next/font/local"
 
 import "./globals.css"
 import { BarkadaProvider } from "@/components/barkada/providers"
@@ -11,15 +10,6 @@ import { Toaster } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 const fontSans = Geist({ subsets: ["latin"], variable: "--font-sans" })
-
-const fontDisplay = localFont({
-  src: "../public/fonts/MintGrotesk-Bold.woff2",
-  // Single Bold cut — cover all weights so font-bold/extrabold do not fall back
-  weight: "100 900",
-  style: "normal",
-  variable: "--font-display",
-  display: "swap",
-})
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
@@ -76,7 +66,6 @@ export default function RootLayout({
         "antialiased",
         "font-sans",
         fontSans.variable,
-        fontDisplay.variable,
         fontMono.variable
       )}
     >

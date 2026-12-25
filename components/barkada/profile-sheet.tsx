@@ -98,7 +98,7 @@ export function ProfilePill({ onClick }: { onClick: () => void }) {
       aria-label={t(state.lang, "openProfile")}
       className="flex shrink-0 items-center gap-1 rounded-xl bg-card py-1 pr-2 pl-1 transition active:scale-95"
     >
-      <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-extrabold text-brand-foreground">
+      <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-brand-foreground">
         {mark}
       </span>
       <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />

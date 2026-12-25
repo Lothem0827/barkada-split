@@ -20,6 +20,7 @@ import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { memberName, type Expense, type Lang, type Trip } from "@/lib/types"
+import { cn } from "cn"
 
 const METHOD_KEY: Record<Expense["method"], CopyKey> = {
   even: "even",
@@ -129,6 +130,7 @@ export function ExpenseItem({
   onRejectEdit,
   onEdit,
   onDelete,
+  onOpen,
 }: {
   trip: Trip
   expense: Expense
@@ -139,6 +141,7 @@ export function ExpenseItem({
   onRejectEdit?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onOpen?: () => void
 }) {
   const { state } = useBarkada()
   const { lang, as } = state
@@ -157,13 +160,27 @@ export function ExpenseItem({
   return (
     <>
       <article
-        className={
+        role={onOpen ? "button" : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        onClick={onOpen}
+        onKeyDown={
+          onOpen
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  onOpen()
+                }
+              }
+            : undefined
+        }
+        className={cn(
           rejected
             ? "rounded-4xl border border-amber-600 bg-amber-50 p-6 ring-2 ring-amber-500/80 dark:bg-amber-500/10"
             : pending
               ? "rounded-4xl bg-card p-6 ring-2 ring-dashed ring-amber-500/80"
-              : "rounded-4xl bg-card p-6"
-        }
+              : "rounded-4xl bg-card p-6",
+          onOpen && "cursor-pointer"
+        )}
       >
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
@@ -172,7 +189,10 @@ export function ExpenseItem({
                 <button
                   type="button"
                   className="size-12 shrink-0 overflow-hidden rounded-2xl bg-mascot-peach"
-                  onClick={() => setPhotoOpen(true)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setPhotoOpen(true)
+                  }}
                   aria-label={expense.title}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -185,7 +205,10 @@ export function ExpenseItem({
                   type="button"
                   className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground"
                   aria-expanded={expanded}
-                  onClick={() => setExpanded((value) => !value)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setExpanded((value) => !value)
+                  }}
                 >
                   {splitLabel(expense, lang)}
                   <ChevronDownIcon
@@ -203,7 +226,10 @@ export function ExpenseItem({
               {hasMenu ? (
                 <MoreExpenseActionsButton
                   aria-label={expense.title}
-                  onClick={() => setMenuOpen(true)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setMenuOpen(true)
+                  }}
                 />
               ) : null}
             </div>
@@ -283,7 +309,10 @@ export function ExpenseItem({
           ) : null}
 
           {proposalActions && onApproveEdit && onRejectEdit ? (
-            <div className="grid grid-cols-2 gap-2">
+            <div
+              className="grid grid-cols-2 gap-2"
+              onClick={(event) => event.stopPropagation()}
+            >
               <Button className={thumbClass} onClick={onApproveEdit}>
                 <CheckIcon data-icon="inline-start" />
                 {t(lang, "approveEdit")}
@@ -296,7 +325,10 @@ export function ExpenseItem({
           ) : null}
           {pending && onApprove && onReject ? (
             returning ? (
-              <div className="flex flex-wrap gap-2">
+              <div
+                className="flex flex-wrap gap-2"
+                onClick={(event) => event.stopPropagation()}
+              >
                 {RETURN_REASONS.map((reason) => (
                   <Button
                     key={reason}
@@ -312,7 +344,10 @@ export function ExpenseItem({
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              <div
+                className="grid grid-cols-2 gap-2"
+                onClick={(event) => event.stopPropagation()}
+              >
                 <Button className={thumbClass} onClick={onApprove}>
                   {t(lang, "approve")}
                 </Button>

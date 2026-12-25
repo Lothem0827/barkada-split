@@ -1,6 +1,7 @@
 "use client"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
+import { DesignIcon } from "@/components/design-system/icons"
 import { SettleBalanceButton } from "@/components/ui/tally-button-compose"
 import { peso, transfers, wrappedStats } from "@/lib/calc"
 import { t } from "@/lib/i18n"
@@ -12,12 +13,16 @@ export function ExpenseSummaryCard({
   lang,
   now,
   onSettle,
+  onActivity,
+  unreadActivity = 0,
 }: {
   trip: Trip
   viewerId: string
   lang: Lang
   now: number
   onSettle: () => void
+  onActivity?: () => void
+  unreadActivity?: number
 }) {
   const stats = wrappedStats(trip, now)
   const legs = transfers(trip)
@@ -30,7 +35,26 @@ export function ExpenseSummaryCard({
   return (
     <div className="w-full rounded-4xl bg-card p-6">
       <div className="flex flex-col gap-4">
-        <p className="text-lg font-medium text-muted-foreground">{t(lang, "totalGastos")}</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-lg font-medium text-muted-foreground">{t(lang, "totalGastos")}</p>
+          {onActivity ? (
+            <span className="relative shrink-0">
+              <button
+                type="button"
+                aria-label={t(lang, "activity")}
+                onClick={onActivity}
+                className="inline-flex size-6 items-center justify-center text-icon-dark-fill outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <DesignIcon name="activity" />
+              </button>
+              {unreadActivity > 0 ? (
+                <span className="absolute -top-1 -right-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-2xs font-bold text-white">
+                  {unreadActivity}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
         <AmountDisplay
           size="lg"
           cents={stats.total}
@@ -62,7 +86,7 @@ export function ExpenseSummaryCard({
           <div className="flex items-center justify-between text-sm">
             <p className="font-medium text-muted-foreground">
               {t(lang, "youOwe")}{" "}
-              <span className="font-black text-muted-foreground">{peso(totalIOwe)}</span>
+              <span className="font-bold text-muted-foreground">{peso(totalIOwe)}</span>
             </p>
             <p className="font-medium text-muted-foreground/60">{t(lang, "othersLabel")}</p>
           </div>

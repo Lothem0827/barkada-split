@@ -172,7 +172,7 @@ export function ActivityLogCard({
       )}
 
       <Drawer open={filterOpen} onOpenChange={setFilterOpen} swipeDirection="down" showSwipeHandle>
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>

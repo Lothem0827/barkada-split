@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 const tallyButtonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center rounded-full font-sans font-semibold whitespace-nowrap transition-[color,background-color,opacity] duration-75 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:fill-current [&_svg_path]:fill-current [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center rounded-full font-sans font-semibold whitespace-nowrap transition-[color,background-color,opacity] duration-75 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([fill=none])]:fill-current [&_svg:not([fill=none])_path:not([fill=none])]:fill-current [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

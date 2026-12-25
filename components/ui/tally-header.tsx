@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
-import { DesignIcon } from "@/components/design-system/icons"
+import { DesignIcon, type DesignIconName } from "@/components/design-system/icons"
 import { IconButton } from "@/components/ui/icon-button"
 import { TripCodeBadge } from "@/components/ui/trip-code-badge"
 import { cn } from "cn"
@@ -37,6 +37,10 @@ type TallyHeaderProps = Omit<ComponentProps<"header">, "children" | "title"> &
     settingsLabel?: string
     closeLabel?: string
     unreadActivity?: number
+    leftIcon?: DesignIconName
+    rightIcon?: DesignIconName
+    hideRight?: boolean
+    rightClassName?: string
   }
 
 function TallyHeader({
@@ -54,6 +58,10 @@ function TallyHeader({
   settingsLabel = "Settings",
   closeLabel = "Close",
   unreadActivity = 0,
+  leftIcon = "home",
+  rightIcon = "settings",
+  hideRight = false,
+  rightClassName,
   className,
   ...props
 }: TallyHeaderProps) {
@@ -111,7 +119,7 @@ function TallyHeader({
       className={cn(tallyHeaderVariants({ variant, className }))}
       {...props}
     >
-      <IconButton icon="home" aria-label={homeLabel} onClick={onHome} />
+      <IconButton icon={leftIcon} aria-label={homeLabel} onClick={onHome} />
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col items-center justify-center",
@@ -138,11 +146,16 @@ function TallyHeader({
             ) : null}
           </span>
         ) : null}
-        <IconButton
-          icon="settings"
-          aria-label={settingsLabel}
-          onClick={onSettings}
-        />
+        {hideRight ? (
+          <span className="size-10 shrink-0" aria-hidden />
+        ) : (
+          <IconButton
+            icon={rightIcon}
+            aria-label={settingsLabel}
+            onClick={onSettings}
+            className={rightClassName}
+          />
+        )}
       </div>
     </header>
   )

@@ -247,7 +247,7 @@ function FriendActionsSheet({
 }) {
   return (
     <Drawer open={!!member} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto">
+      <DrawerContent className="mx-auto h-fit">
         <DrawerHeader>
           <DrawerTitle>{member ? titleCaseName(member.name) : ""}</DrawerTitle>
         </DrawerHeader>

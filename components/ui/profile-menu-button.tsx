@@ -41,7 +41,7 @@ function ProfileMenuButton({
       )}
       {...props}
     >
-      <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-button-primary text-sm leading-5 font-extrabold text-icon-light-fill">
+      <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-button-primary text-sm leading-5 font-bold text-icon-light-fill">
         {initial}
       </span>
       <ExpandProfileMenuIcon className="size-4 shrink-0 text-icon-sub" />

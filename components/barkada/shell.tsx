@@ -18,7 +18,6 @@ import { TallyHeader } from "@/components/ui/tally-header"
 import {
   CopySheet,
   JoinSheet,
-  TripSheet,
 } from "@/components/barkada/sheets"
 import { Button } from "@/components/ui/button"
 import {
@@ -87,7 +86,6 @@ function AppFrame() {
   const { lang, as, tab, onboarded } = state
   const [expenseOpen, setExpenseOpen] = useState(false)
   const [draft, setDraft] = useState<ExpenseDraft | null>(null)
-  const [tripOpen, setTripOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteSeat, setInviteSeat] = useState<string | null>(null)
@@ -217,12 +215,9 @@ function AppFrame() {
             code={liveInvite ? trip.joinCode : undefined}
             onCodeClick={liveInvite ? () => openInvite() : undefined}
             onHome={() => router.push("/")}
-            onActivity={() => setActivityOpen(true)}
             onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
             homeLabel={t(lang, "home")}
-            activityLabel={t(lang, "activity")}
             settingsLabel={t(lang, "settingsBtn")}
-            unreadActivity={unreadActivity}
           />
         )}
 
@@ -237,7 +232,7 @@ function AppFrame() {
         >
           <TabsContent value="home">
             <HomeView
-              onNewTrip={() => setTripOpen(true)}
+              onNewTrip={() => router.push("/create")}
               onJoin={() => setJoinOpen(true)}
             />
           </TabsContent>
@@ -280,6 +275,8 @@ function AppFrame() {
                 onInvite={() => openInvite()}
                 onOpenWrapped={() => viewWrapped(trip.id)}
                 onSettle={() => store.setTab("hatian")}
+                onActivity={() => setActivityOpen(true)}
+                unreadActivity={unreadActivity}
               />
             ) : null}
           </TabsContent>
@@ -332,7 +329,6 @@ function AppFrame() {
           if (!open) setDraft(null)
         }}
       />
-      {tripOpen ? <TripSheet key="trip" open onOpenChange={setTripOpen} /> : null}
       {joinOpen ? <JoinSheet key="join" open onOpenChange={setJoinOpen} /> : null}
       {liveInvite ? (
         <InviteBarkadaSheet

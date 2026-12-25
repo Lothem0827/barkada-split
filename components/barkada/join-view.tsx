@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  ArrowLeftIcon,
   CheckIcon,
   CrownIcon,
   LockIcon,
@@ -12,11 +11,17 @@ import {
   UserRoundIcon,
 } from "lucide-react"
 
+import { appHeaderClassName } from "@/components/barkada/app-header"
+import { PreferenceField } from "@/components/barkada/preference-field"
+import { DesignIcon } from "@/components/design-system/icons"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { FieldError } from "@/components/ui/field"
+import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
+import { SelectChip } from "@/components/ui/select-chip"
+import { TallyBadge } from "@/components/ui/tally-badge"
+import { TallyButton } from "@/components/ui/tally-button"
+import { TripCodeBadge } from "@/components/ui/trip-code-badge"
 import { gcashLast4, seatStatus } from "@/lib/claim"
 import { isValidGcash, sanitizeGcash } from "@/lib/gcash"
 import { t } from "@/lib/i18n"
@@ -24,8 +29,12 @@ import { normalizeJoinCode } from "@/lib/join-code"
 import { fetchTripPreview, type TripPreview } from "@/lib/supabase"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
 import { AVATARS, activeMembers, memberName, type Member, type Trip } from "@/lib/types"
+import { cn } from "cn"
 
 const QUICK_AVATARS = AVATARS.slice(0, 8)
+
+const fieldInputClass =
+  "h-auto min-h-0 rounded-none border-0 bg-transparent p-0 text-base font-bold text-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0"
 
 function asTrip(preview: TripPreview): Trip {
   return {
@@ -182,49 +191,53 @@ export function JoinView({
   const seatName = adding ? name.trim() : member?.name || ""
 
   return (
-    <div className={`flex w-full flex-col bg-background ${embedded ? "min-h-0 flex-1" : "min-h-dvh"}`}>
+    <div className={`flex w-full flex-col bg-surface ${embedded ? "min-h-0 flex-1" : "min-h-dvh"}`}>
       {embedded ? null : (
-        <header className="flex items-center gap-2 border-b px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3">
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-11"
+        <header className={cn(appHeaderClassName, "bg-transparent")}>
+          <IconButton
+            icon="back"
             aria-label={t(lang, "back")}
             onClick={() => router.push(onboarded ? "/" : "/onboarding")}
-          >
-            <ArrowLeftIcon />
-          </Button>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t(lang, "joinCodeLabel")}</p>
-            <p className="font-mono text-sm select-all">{joinCode}</p>
+          />
+          <div className="min-w-0 flex-1 text-center">
+            <p className="text-xs font-semibold text-text-subtitle">{t(lang, "joinCodeLabel")}</p>
+            <TripCodeBadge
+              variant="dark"
+              text={joinCode}
+              icon={<DesignIcon name="link" size={16} />}
+              className="justify-center"
+            />
           </div>
+          <span className="size-10 shrink-0" aria-hidden />
         </header>
       )}
 
       <main className={`flex flex-1 flex-col gap-5 overflow-y-auto ${embedded ? "px-0 py-1" : "px-2 py-5"} ${selected ? "pb-40" : ""}`}>
         {inAppBrowser ? (
-          <Alert className="border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-50">
+          <Alert className="border-transparent bg-alert-warning text-alert-warning-foreground">
             <TriangleAlertIcon />
-            <AlertDescription>{t(lang, "messengerBanner")}</AlertDescription>
+            <AlertDescription className="text-alert-warning-foreground">{t(lang, "messengerBanner")}</AlertDescription>
           </Alert>
         ) : null}
-        {loading ? <p className="text-sm text-muted-foreground">{t(lang, "joinLoading")}</p> : null}
+        {loading ? <p className="px-2 text-sm text-muted-foreground">{t(lang, "joinLoading")}</p> : null}
 
-        {!loading && !trip && !error ? <p className="text-sm text-muted-foreground">{t(lang, "joinMissing")}</p> : null}
+        {!loading && !trip && !error ? (
+          <p className="px-2 text-sm text-muted-foreground">{t(lang, "joinMissing")}</p>
+        ) : null}
 
         {trip ? (
           <>
-            <div>
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <div className="px-2">
+              <p className="text-xs font-semibold text-text-subtitle">
                 {t(lang, "treas")}: {memberName(trip, trip.treasurer)}
                 {trip.open ? " · " + t(lang, "openModeOn") : ""}
               </p>
-              <h1 className="font-heading text-3xl font-extrabold tracking-tight wrap-break-word">{trip.name}</h1>
+              <h1 className="font-heading text-3xl font-bold text-text-heading wrap-break-word">{trip.name}</h1>
             </div>
 
             {featured && !showAll ? (
               <div className="flex flex-col gap-3">
-                <p className="text-base wrap-break-word">
+                <p className="px-2 text-base wrap-break-word">
                   {t(lang, "heySeat").replace("{name}", featured.name).replace("{trip}", trip.name)}
                 </p>
                 <SeatCard
@@ -236,14 +249,14 @@ export function JoinView({
                   claimedLabel={t(lang, "taken")}
                   treasLabel={t(lang, "treas")}
                 />
-                <Button size="touch" variant="ghost" className="w-full" onClick={() => setShowAll(true)}>
+                <TallyButton type="button" variant="ghost" className="w-full" onClick={() => setShowAll(true)}>
                   {t(lang, "notMe").replace("{name}", featured.name)}
-                </Button>
+                </TallyButton>
               </div>
             ) : (
               <>
-                <div>
-                  <h2 className="font-heading text-lg font-semibold">{t(lang, "sinoKa")}</h2>
+                <div className="px-2">
+                  <h2 className="font-heading text-lg font-semibold text-text-heading">{t(lang, "sinoKa")}</h2>
                   <p className="text-sm text-muted-foreground">{t(lang, "obClaimHint")}</p>
                 </div>
 
@@ -270,8 +283,10 @@ export function JoinView({
                         setError("")
                         setGcash(profile.gcash)
                       }}
-                      className={`flex min-h-[56px] flex-col items-start justify-center gap-1 rounded-xl px-3 py-3 text-left ${
-                        selected === "new" ? "bg-primary/10" : "bg-card"
+                      className={`flex min-h-14 flex-col items-start justify-center gap-1 rounded-3xl border px-3 py-3 text-left ${
+                        selected === "new"
+                          ? "border-alert-success-border bg-alert-success text-alert-success-foreground"
+                          : "border-transparent bg-card"
                       }`}
                     >
                       <PlusIcon className="size-4" />
@@ -283,104 +298,102 @@ export function JoinView({
             )}
 
             {recoverMember ? (
-              <div className="flex flex-col gap-3 rounded-xl bg-card p-4">
-                <p className="text-sm text-muted-foreground">
+              <div className="flex flex-col gap-2">
+                <p className="px-2 text-sm text-muted-foreground">
                   {t(lang, "takenHint").replace("{name}", memberName(trip, trip.treasurer))}
                 </p>
-                <Field>
-                  <FieldLabel htmlFor="join-pin">
-                    {t(lang, gcashLast4(recoverMember.gcash) ? "pinAskGcash" : "pinAsk")}
-                  </FieldLabel>
+                <PreferenceField
+                  label={t(lang, gcashLast4(recoverMember.gcash) ? "pinAskGcash" : "pinAsk")}
+                >
                   <Input
                     id="join-pin"
                     type="text"
                     inputMode="numeric"
                     enterKeyHint="done"
-                    className="font-mono"
+                    className={cn(fieldInputClass, "font-mono")}
                     maxLength={4}
                     value={pin}
                     placeholder={t(lang, "claimPinPh")}
                     onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
                   />
-                </Field>
-                <Button
-                  size="cta"
-                  className="min-h-[52px]"
+                </PreferenceField>
+                <TallyButton
+                  type="button"
+                  size="lg"
+                  className="w-full"
                   disabled={busy || pin.length !== 4}
                   onClick={() => void claim(recoverMember.id, pin)}
                 >
                   {t(lang, "claimAs").replace("{name}", recoverMember.name)}
-                </Button>
+                </TallyButton>
               </div>
             ) : null}
           </>
         ) : null}
 
-        {error ? <FieldError>{error}</FieldError> : null}
+        {error ? <FieldError className="px-2 text-alert-error-foreground">{error}</FieldError> : null}
       </main>
       {trip && selected && !recoverId ? (
-        <footer className={`border-t bg-background/95 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur ${embedded ? "px-0" : "px-2"}`}>
-          <p className="mb-3 text-sm wrap-break-word">
+        <footer
+          className={`flex flex-col gap-2 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] ${embedded ? "px-0" : "px-2"}`}
+        >
+          <p className="px-2 text-sm wrap-break-word">
             {t(lang, "obWelcomeSeat").replace("{name}", seatName || "…")}
           </p>
-          <FieldGroup>
-            {adding ? (
-              <Field>
-                <FieldLabel htmlFor="join-name">{t(lang, "obNick")}</FieldLabel>
-                <Input
-                  id="join-name"
-                  enterKeyHint="next"
-                  value={name}
-                  maxLength={24}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </Field>
-            ) : null}
-            <Field>
-              <FieldLabel>{t(lang, "obAvatar")}</FieldLabel>
-              <div className="no-scrollbar -mx-1 min-w-0 overflow-x-auto overscroll-x-contain snap-x py-1">
-                <div className="flex w-max gap-2">
-                  {QUICK_AVATARS.map((item) => (
-                    <Button
-                      key={item}
-                      type="button"
-                      variant={avatar === item ? "default" : "outline"}
-                      className="size-11 shrink-0 snap-start text-lg"
-                      aria-pressed={avatar === item}
-                      onClick={() => setAvatar(item)}
-                    >
-                      {item}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="join-gcash">{t(lang, "claimGcash")}</FieldLabel>
+          {adding ? (
+            <PreferenceField label={t(lang, "obNick")}>
               <Input
-                id="join-gcash"
-                type="tel"
-                inputMode="tel"
-                enterKeyHint="done"
-                className="h-11 font-mono text-base"
-                maxLength={16}
-                value={gcash}
-                placeholder="09XX XXX XXXX"
-                onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
+                id="join-name"
+                enterKeyHint="next"
+                value={name}
+                maxLength={24}
+                onChange={(event) => setName(event.target.value)}
+                className={fieldInputClass}
               />
-              <p className="text-sm text-muted-foreground">{t(lang, "claimGcashHint")}</p>
-            </Field>
-          </FieldGroup>
-          <Button
-            size="cta"
-            className="mt-3 min-h-[52px] w-full"
+            </PreferenceField>
+          ) : null}
+          <PreferenceField label={t(lang, "obAvatar")} className="overflow-visible">
+            <div className="no-scrollbar -mx-1 min-w-0 overflow-x-auto overscroll-x-contain snap-x py-1">
+              <div className="flex w-max gap-2">
+                {QUICK_AVATARS.map((item) => (
+                  <SelectChip
+                    key={item}
+                    text={item}
+                    selected={avatar === item}
+                    onClick={() => setAvatar(item)}
+                    className="snap-start"
+                  />
+                ))}
+              </div>
+            </div>
+          </PreferenceField>
+          <PreferenceField
+            label={t(lang, "claimGcash")}
+            footer={<p className="text-sm text-muted-foreground">{t(lang, "claimGcashHint")}</p>}
+          >
+            <Input
+              id="join-gcash"
+              type="tel"
+              inputMode="tel"
+              enterKeyHint="done"
+              className={cn(fieldInputClass, "font-mono")}
+              maxLength={16}
+              value={gcash}
+              placeholder="09XX XXX XXXX"
+              onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
+            />
+          </PreferenceField>
+          <TallyButton
+            type="button"
+            size="lg"
+            className="mt-1 w-full"
             disabled={busy || (adding && !name.trim())}
             onClick={() => void claim(selected)}
           >
             {embedded || !onboarded
-              ? "🚀 " + t(lang, "obPasok")
+              ? t(lang, "obPasok")
               : t(lang, "claimAs").replace("{name}", seatName || "…")}
-          </Button>
+          </TallyButton>
         </footer>
       ) : null}
     </div>
@@ -409,9 +422,13 @@ function SeatCard({
     <button
       type="button"
       onClick={onSelect}
-      className={`flex min-h-[56px] flex-col items-start justify-between gap-1 rounded-xl px-3 py-3 text-left ${
+      className={`flex min-h-14 flex-col items-start justify-between gap-1 rounded-3xl border px-3 py-3 text-left ${
         locked ? "opacity-60" : ""
-      } ${selected ? "bg-primary/10" : "bg-card"}`}
+      } ${
+        selected
+          ? "border-alert-success-border bg-alert-success text-alert-success-foreground"
+          : "border-transparent bg-card"
+      }`}
     >
       <span className="flex items-center gap-1 text-sm font-semibold">
         {locked ? (
@@ -426,9 +443,9 @@ function SeatCard({
         {member.name}
       </span>
       {locked ? (
-        <Badge variant="secondary">{"\u{1F512} "}{claimedLabel}</Badge>
+        <TallyBadge variant="neutral">{claimedLabel}</TallyBadge>
       ) : treasurer ? (
-        <Badge>{treasLabel}</Badge>
+        <TallyBadge variant="success">{treasLabel}</TallyBadge>
       ) : null}
     </button>
   )

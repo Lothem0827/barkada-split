@@ -35,6 +35,7 @@ All money is integer centavos. Format only at display with `peso()`.
 
 - `/` lakad list
 - `/onboarding` first-launch wizard
+- `/create` trip name, then add members
 - `/join/[code]` visual seat claim
 - `/lakad/[id]` live trip tabs
 - `/auth/callback` Google PKCE return

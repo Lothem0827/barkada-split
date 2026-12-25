@@ -27,7 +27,7 @@ export default function NotFound() {
     <div className="min-h-dvh bg-background">
       <div className="flex min-h-dvh w-full flex-col justify-center gap-6 bg-background px-6">
         <div className="flex flex-col gap-2">
-          <p className="font-heading text-3xl font-extrabold tracking-tight wrap-break-word">
+          <p className="font-heading text-3xl font-bold tracking-tight wrap-break-word">
             <CompassIcon className="mb-1 inline size-7 align-[-4px]" /> This trip isn&apos;t on the map
             (404)
           </p>

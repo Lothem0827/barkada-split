@@ -1,13 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PlusIcon, XIcon } from "lucide-react"
 
-import {
-  BarkadaMemberInput,
-  type BarkadaMemberInputHandle,
-} from "@/components/barkada/barkada-member-input"
 import { CopyAction } from "@/components/barkada/copy-action"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,7 +14,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -27,156 +23,11 @@ import { estCalc, peso } from "@/lib/calc"
 import { sanitizeGcash } from "@/lib/gcash"
 import { toast } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
-import { markJustCreated, parseJoinCodeFromInput } from "@/lib/join-code"
-import { recentBarkadaNames, splitNameDraft } from "@/lib/member-names"
+import { parseJoinCodeFromInput } from "@/lib/join-code"
+import { splitNameDraft } from "@/lib/member-names"
 import { estMessage } from "@/lib/reminders"
 import { useBarkada } from "@/lib/store"
 import { activeMembers, type EstDraft } from "@/lib/types"
-
-export function TripSheet({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const router = useRouter()
-  const { state, createTrip } = useBarkada()
-  const { lang, profile, lakads } = state
-  const [name, setName] = useState("")
-  const [you, setYou] = useState(profile.name)
-  const [friends, setFriends] = useState<string[]>([])
-  const [gcash, setGcash] = useState(profile.gcash)
-  const [error, setError] = useState("")
-  const [isCreating, setIsCreating] = useState(false)
-  const creatingRef = useRef(false)
-  const rosterRef = useRef<BarkadaMemberInputHandle>(null)
-  const youName = you.trim() || profile.name.trim()
-  const suggestions = useMemo(
-    () => recentBarkadaNames(lakads, youName, friends),
-    [lakads, youName, friends]
-  )
-
-  return (
-    <Drawer
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setName("")
-          setFriends([])
-          setError("")
-          setIsCreating(false)
-          creatingRef.current = false
-        } else {
-          setYou(profile.name)
-          setGcash(profile.gcash)
-        }
-        onOpenChange(next)
-      }}
-      swipeDirection="down"
-      showSwipeHandle
-    >
-      <DrawerContent className="mx-auto">
-        <DrawerHeader>
-          <DrawerTitle>{t(lang, "newTrip")}</DrawerTitle>
-        </DrawerHeader>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="f-name">{t(lang, "tripName")}</FieldLabel>
-              <Input
-                id="f-name"
-                enterKeyHint="next"
-                maxLength={60}
-                value={name}
-                placeholder="La Union Sunset Run"
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            {!profile.name.trim() ? (
-              <Field>
-                <FieldLabel htmlFor="f-you">{t(lang, "yourName")}</FieldLabel>
-                <Input
-                  id="f-you"
-                  enterKeyHint="next"
-                  maxLength={24}
-                  value={you}
-                  placeholder="Carl"
-                  onChange={(event) => {
-                    setYou(event.target.value)
-                    if (error) setError("")
-                  }}
-                />
-              </Field>
-            ) : null}
-            <Field>
-              <FieldLabel htmlFor="f-others">{t(lang, "obRoster")}</FieldLabel>
-              <BarkadaMemberInput
-                key={open ? "open" : "closed"}
-                ref={rosterRef}
-                inputId="f-others"
-                lang={lang}
-                names={friends}
-                onChange={(next) => {
-                  setFriends(next)
-                  if (error) setError("")
-                }}
-                self={{
-                  name: youName,
-                  avatar: profile.avatar,
-                  label: t(lang, "obYouTreas"),
-                }}
-                suggestions={suggestions}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="f-gc">{t(lang, "gnum")}</FieldLabel>
-              <Input
-                id="f-gc"
-                type="tel"
-                inputMode="tel"
-                enterKeyHint="done"
-                className="font-mono"
-                maxLength={16}
-                value={gcash}
-                placeholder="09XX XXX XXXX"
-                onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
-              />
-            </Field>
-            {error ? <FieldError>{error}</FieldError> : null}
-          </FieldGroup>
-        </div>
-        <DrawerFooter>
-          <Button
-            size="cta"
-            disabled={isCreating}
-            onClick={() => {
-              if (creatingRef.current) return
-              creatingRef.current = true
-              setIsCreating(true)
-              const extra = rosterRef.current?.commitDraft() ?? friends
-              const result = createTrip(name, youName, extra, gcash)
-              if (!result.ok) {
-                creatingRef.current = false
-                setIsCreating(false)
-                setError(result.message)
-                return
-              }
-              toast.add({ title: result.message, timeout: 1800 })
-              onOpenChange(false)
-              if (result.tripId) {
-                markJustCreated(result.tripId)
-                router.push("/lakad/" + result.tripId)
-              }
-            }}
-          >
-            {t(lang, "createTrip")}
-          </Button>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
-  )
-}
 
 export function MemberSheet({
   open,
@@ -567,7 +418,7 @@ export function EstimatorSheet({
                   </span>
                   <span className="font-mono">{peso(calc.buf)}</span>
                 </div>
-                <div className="flex justify-between gap-2 font-heading text-xl font-extrabold">
+                <div className="flex justify-between gap-2 font-heading text-xl font-bold">
                   <span>{t(lang, "estPer")}</span>
                   <span className="font-mono">{peso(calc.per)}</span>
                 </div>

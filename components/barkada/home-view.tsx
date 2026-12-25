@@ -66,18 +66,6 @@ export function HomeView({
     ? Math.round((settled.length / lakads.length) * 100)
     : 0
 
-  const unpaidCount = useMemo(() => {
-    let count = 0
-    for (const trip of lakads) {
-      const seat = homeSeat(trip, ids)
-      if (!seat) continue
-      count += transfers(trip).filter(
-        (row) => row.from === seat.id || row.to === seat.id
-      ).length
-    }
-    return count
-  }, [lakads, authUid, profile.name, as])
-
   const oweSummary = useMemo(() => {
     const names: string[] = []
     let tripCount = 0
@@ -232,10 +220,9 @@ export function HomeView({
         <BalanceSummaryPanel
           cents={totals.overallNet}
           settledPercent={settledPercent}
-          unpaidLabel={t(lang, "homeUnpaidItems").replace(
-            "{n}",
-            String(unpaidCount)
-          )}
+          unpaidLabel={t(lang, "homeSettledCount")
+            .replace("{settled}", String(settled.length))
+            .replace("{total}", String(lakads.length))}
           label={t(lang, "homeOverall")}
           scopeLabel={t(lang, "homeAcrossTrips")}
           onSettle={settleFirstOwe}

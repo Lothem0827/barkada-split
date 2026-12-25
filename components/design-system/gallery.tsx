@@ -11,6 +11,7 @@ import { DetailsAccordionPanel } from "@/components/design-system/details-accord
 import { DropdownSelectPanel } from "@/components/design-system/dropdown-select"
 import { ExpenseItemsCardPanel } from "@/components/design-system/expense-items-card"
 import { ExpenseSummaryRowPanel } from "@/components/design-system/expense-summary-row"
+import { ExpenseTicketPanel } from "@/components/design-system/expense-ticket"
 import { HeaderPanel } from "@/components/design-system/header"
 import { ItemListCardPanel } from "@/components/design-system/item-list-card"
 import { MemberCountBadgePanel } from "@/components/design-system/member-count-badge"
@@ -38,6 +39,7 @@ const NAV = [
   { href: "#payment-direction-indicator", label: "Payment direction indicator" },
   { href: "#admission-expense-card", label: "Admission expense card" },
   { href: "#expense-summary-row", label: "Expense summary row" },
+  { href: "#expense-ticket", label: "Expense ticket" },
   { href: "#expense-items-card", label: "Expense items card" },
   { href: "#item-list-card", label: "Item list card" },
   { href: "#select-chip", label: "Select chip" },
@@ -102,6 +104,7 @@ export function DesignSystemGallery() {
           <PaymentDirectionIndicatorPanel />
           <AdmissionExpenseCardPanel />
           <ExpenseSummaryRowPanel />
+          <ExpenseTicketPanel />
           <ExpenseItemsCardPanel />
           <ItemListCardPanel />
           <SelectChipPanel />

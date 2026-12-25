@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { ReceiptIcon } from "lucide-react"
 
 import { ArmButton } from "@/components/barkada/arm-button"
@@ -22,13 +23,10 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
-import {
-  ExpenseSummaryRow,
-  type ExpenseSummaryChip,
-} from "@/components/ui/expense-summary-row"
+import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
-import { payersOf, peso, pesoParts, sharesOf, totalOf, treatedIds } from "@/lib/calc"
+import { payersOf, totalOf } from "@/lib/calc"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -38,7 +36,6 @@ import {
   isTreasurer,
   memberName,
   type Expense,
-  type Lang,
   type Trip,
 } from "@/lib/types"
 
@@ -58,43 +55,6 @@ function payerLabel(trip: Trip, expense: Expense) {
 
 type ExpenseFilter = "all" | "pending" | "approved"
 
-function shareChips(
-  trip: Trip,
-  expense: Expense,
-  lang: Lang
-): ExpenseSummaryChip[] {
-  const shares = sharesOf(trip, expense)
-  const chips: ExpenseSummaryChip[] = []
-  for (const id of treatedIds(expense)) {
-    const treat = expense.splitVersion === 2 ? expense.treats?.find((row) => row.id === id) : undefined
-    chips.push({
-      id: `treat-${id}`,
-      label: treat?.amount
-        ? t(lang, "partialTreat").replace("{name}", memberName(trip, id)).replace("{amt}", peso(treat.amount))
-        : `${t(lang, "freeFor")} ${memberName(trip, id)}`,
-      variant: "success",
-    })
-  }
-  for (const member of trip.members) {
-    if (expense.participants?.length && !expense.participants.includes(member.id)) {
-      chips.push({
-        id: `out-${member.id}`,
-        label: `${member.name} · ${t(lang, "notIn")}`,
-      })
-    }
-  }
-  for (const member of trip.members) {
-    const cents = shares[member.id] || 0
-    if (cents <= 0) continue
-    const parts = pesoParts(cents)
-    chips.push({
-      id: member.id,
-      label: `${member.name} • ${parts.sign}${parts.whole}${parts.cents}`,
-    })
-  }
-  return chips
-}
-
 export function GastosView({
   onEdit,
   onApprove,
@@ -106,6 +66,8 @@ export function GastosView({
   onInvite,
   onOpenWrapped: _onOpenWrapped,
   onSettle,
+  onActivity,
+  unreadActivity = 0,
   hiddenExpenseId,
 }: {
   onEdit: (id: string) => void
@@ -118,13 +80,15 @@ export function GastosView({
   onInvite: () => void
   onOpenWrapped: () => void
   onSettle: () => void
+  onActivity?: () => void
+  unreadActivity?: number
   hiddenExpenseId?: string | null
 }) {
+  const router = useRouter()
   const { state, trip, now } = useBarkada()
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
   const [menuId, setMenuId] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
   if (!trip) return null
   const active = trip
   const { lang, as } = state
@@ -196,6 +160,7 @@ export function GastosView({
         proposal && treasurer ? () => onApproveEdit(expense.id) : undefined,
       onRejectEdit:
         proposal && treasurer ? () => onRejectEdit(expense.id) : undefined,
+      onOpen: () => router.push("/lakad/" + active.id + "/expense/" + expense.id),
       onEdit: proposal
         ? undefined
         : canEditExpense(state, active, expense)
@@ -227,6 +192,8 @@ export function GastosView({
           lang={lang}
           now={now}
           onSettle={onSettle}
+          onActivity={onActivity}
+          unreadActivity={unreadActivity}
         />
         {showInvite ? (
           <PendingMembersBanner
@@ -246,7 +213,13 @@ export function GastosView({
         {filtered.length ? (
           <div className="flex flex-col gap-2">
             {actionRows.map((expense) => (
-              <ExpenseItem key={expense.id} {...itemProps(expense)} />
+              <ExpenseItem
+                key={expense.id}
+                {...itemProps(expense)}
+                onOpen={() =>
+                  router.push("/lakad/" + active.id + "/expense/" + expense.id)
+                }
+              />
             ))}
             {cardRows.length ? (
               <ExpenseItemsCard>
@@ -260,16 +233,9 @@ export function GastosView({
                       detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
                       cents={totalOf(expense)}
                       src={expense.photoUrl ?? undefined}
-                      open={openId === expense.id}
-                      items={expense.items.map((item, index) => ({
-                        id: `${expense.id}-${index}`,
-                        name: item.name,
-                        cents: item.price,
-                      }))}
-                      chips={shareChips(active, expense, lang)}
-                      onDetailClick={() =>
-                        setOpenId((id) =>
-                          id === expense.id ? null : expense.id
+                      onOpen={() =>
+                        router.push(
+                          "/lakad/" + active.id + "/expense/" + expense.id
                         )
                       }
                       onMore={hasMenu ? () => setMenuId(expense.id) : undefined}
@@ -297,7 +263,7 @@ export function GastosView({
         swipeDirection="down"
         showSwipeHandle
       >
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>

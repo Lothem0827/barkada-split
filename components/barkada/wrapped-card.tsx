@@ -104,7 +104,7 @@ export function WrappedCard({
     <article className="receipt relative shrink-0 overflow-hidden bg-paper px-4 pt-6 pb-5 font-mono text-paper-ink shadow-sm">
       <div className="text-center">
         <div className="text-[10px] tracking-[0.12em] opacity-70">★ {t(lang, "presents")} ★</div>
-        <div className="font-heading mt-1 text-4xl leading-none font-extrabold tracking-tight">
+        <div className="font-heading mt-1 text-4xl leading-none font-bold tracking-tight">
           LAKAD
           <br />
           WRAPPED
@@ -196,7 +196,7 @@ export function WrappedCard({
         aria-hidden="true"
       />
       <div className="text-center text-[10px] tracking-wide">{t(lang, "thanks")}</div>
-      <div className="font-heading mt-1.5 text-center text-sm font-extrabold opacity-45">
+      <div className="font-heading mt-1.5 text-center text-sm font-bold opacity-45">
         {t(lang, "watermark")}
       </div>
     </article>

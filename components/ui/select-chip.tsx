@@ -8,12 +8,12 @@ import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { cn } from "cn"
 
 const selectChipVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-sans text-base leading-6 font-semibold whitespace-nowrap transition-[color,background-color,border-color] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:fill-current [&_svg_path]:fill-current",
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-sans font-semibold whitespace-nowrap transition-[color,background-color,border-color] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:fill-current [&_svg_path]:fill-current",
   {
     variants: {
       variant: {
         default: "",
-        name: "py-1 pr-3 pl-1.5",
+        name: "py-1 pr-3 pl-1.5 text-sm leading-5",
       },
       size: {
         lg: "",
@@ -25,8 +25,8 @@ const selectChipVariants = cva(
       },
     },
     compoundVariants: [
-      { variant: "default", size: "lg", class: "px-6 py-3" },
-      { variant: "default", size: "md", class: "px-6 py-2" },
+      { variant: "default", size: "lg", class: "px-5 py-2.5 text-sm leading-5" },
+      { variant: "default", size: "md", class: "px-4.5 py-2 text-xs leading-4" },
     ],
     defaultVariants: {
       variant: "default",

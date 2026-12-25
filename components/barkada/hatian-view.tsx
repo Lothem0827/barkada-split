@@ -357,7 +357,7 @@ export function HatianView({
       />
 
       <Drawer open={settleFilterOpen} onOpenChange={setSettleFilterOpen} swipeDirection="down" showSwipeHandle>
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>
@@ -386,7 +386,7 @@ export function HatianView({
       </Drawer>
 
       <Drawer open={historyFilterOpen} onOpenChange={setHistoryFilterOpen} swipeDirection="down" showSwipeHandle>
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>

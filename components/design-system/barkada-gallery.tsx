@@ -37,7 +37,6 @@ import {
   EstimatorSheet,
   JoinSheet,
   MemberSheet,
-  TripSheet,
 } from "@/components/barkada/sheets"
 import { SulkMeter } from "@/components/barkada/sulk-meter"
 import { MascotAvatar, TaliStrip } from "@/components/barkada/tali-strip"
@@ -49,7 +48,6 @@ import { useBarkada } from "@/lib/store"
 import { newExpenseDraft } from "@/lib/types"
 
 type SheetKey =
-  | "trip"
   | "member"
   | "join"
   | "copy"
@@ -267,7 +265,7 @@ export function BarkadaGallery() {
         </p>
 
         <PreviewFrame title="HomeView" className="max-h-96 overflow-y-auto">
-          <HomeView onNewTrip={() => openSheet("trip")} onJoin={() => openSheet("join")} />
+          <HomeView onNewTrip={() => undefined} onJoin={() => openSheet("join")} />
         </PreviewFrame>
 
         <PreviewFrame title="GastosView" className="max-h-96 overflow-y-auto">
@@ -312,7 +310,6 @@ export function BarkadaGallery() {
         <StateRow label="Open">
           {(
             [
-              ["trip", "TripSheet"],
               ["member", "MemberSheet"],
               ["join", "JoinSheet"],
               ["copy", "CopySheet"],
@@ -333,6 +330,10 @@ export function BarkadaGallery() {
           <Link className="text-brand-muted underline" href="/profile">
             /profile
           </Link>
+          {" · "}
+          <Link className="text-brand-muted underline" href="/create">
+            /create
+          </Link>
           {trip ? (
             <>
               {" · "}
@@ -346,7 +347,6 @@ export function BarkadaGallery() {
           ) : null}
         </p>
 
-        <TripSheet open={sheet === "trip"} onOpenChange={(open) => !open && setSheet(null)} />
         <MemberSheet
           open={sheet === "member"}
           memberId={null}

@@ -12,7 +12,6 @@ export function PayerChip({
   tone,
   label,
   leading,
-  emphasis,
   disabled,
   onClick,
   className,
@@ -22,7 +21,6 @@ export function PayerChip({
   tone?: string
   label?: string
   leading?: ReactNode
-  emphasis?: boolean
   disabled?: boolean
   onClick?: () => void
   className?: string
@@ -30,9 +28,8 @@ export function PayerChip({
   const classes = cn(
     "inline-flex shrink-0 items-center gap-1.5 rounded-full py-1.5 pr-3 pl-1.5 text-base font-semibold transition-[color,background-color,border-color] outline-none select-none",
     selected
-      ? "border border-expense-selected-border bg-expense-selected"
-      : "border border-transparent bg-muted",
-    emphasis && selected ? "text-expense-selected-foreground" : "text-foreground",
+      ? "border border-expense-selected-border bg-expense-selected text-expense-selected-foreground"
+      : "border border-transparent bg-muted text-foreground",
     onClick &&
       "focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
     className

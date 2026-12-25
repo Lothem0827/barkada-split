@@ -19,7 +19,7 @@ export function BalanceSummaryGallery() {
             <BalanceSummaryPanel
               cents={19_167}
               settledPercent={20}
-              unpaidLabel="3 unpaid items"
+              unpaidLabel="2 of 5 settled"
             />
           </Sample>
         </PreviewFrame>
@@ -30,7 +30,7 @@ export function BalanceSummaryGallery() {
             <BalanceSummaryPanel
               cents={-19_167}
               settledPercent={20}
-              unpaidLabel="3 unpaid items"
+              unpaidLabel="2 of 5 settled"
             />
           </Sample>
         </PreviewFrame>

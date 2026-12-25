@@ -54,7 +54,7 @@ export function HomeBalanceCard({
             <ChevronDownIcon className="size-3.5 text-muted-foreground" />
           </div>
         </div>
-        <p className={`flex items-baseline gap-1 font-heading font-extrabold tabular-nums ${amountClass}`}>
+        <p className={`flex items-baseline gap-1 font-heading font-bold tabular-nums ${amountClass}`}>
           <span className="text-amount leading-none">
             {overallNet > 0 ? "+" : ""}
             {parts.sign}

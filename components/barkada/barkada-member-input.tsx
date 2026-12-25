@@ -3,9 +3,10 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
 import { LightbulbIcon, XIcon } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
+import { SelectChip } from "@/components/ui/select-chip"
+import { TallyAvatar } from "@/components/ui/tally-avatar"
+import { TallyButton } from "@/components/ui/tally-button"
 import { toast } from "@/components/ui/toast"
 import { t, takenNicknameMessage } from "@/lib/i18n"
 import {
@@ -14,7 +15,7 @@ import {
   hasNameSeparator,
   splitNameDraft,
 } from "@/lib/member-names"
-import { initial, nameKey, type Lang } from "@/lib/types"
+import { nameKey, type Lang } from "@/lib/types"
 import { cn } from "cn"
 
 export type BarkadaMemberInputHandle = {
@@ -114,41 +115,34 @@ export function BarkadaMemberInput({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <div
           className={cn(
-            "flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-transparent p-1.5 transition-colors",
-            "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
-            "dark:bg-input/30"
+            "flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-xl bg-muted p-1.5 transition-colors",
+            "focus-within:ring-3 focus-within:ring-ring/50"
           )}
           onClick={() => inputRef.current?.focus()}
         >
           {self.name.trim() ? (
-            <Badge
+            <span
               className={cn(
-                "h-9 overflow-visible rounded-full px-2.5 text-sm",
+                "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-alert-success-border bg-alert-success px-2.5 py-1 text-sm font-semibold text-alert-success-foreground wrap-break-word",
                 flash?.key === nameKey(self.name) && "chip-flash"
               )}
             >
               <span aria-hidden="true">{self.avatar || "😎"}</span>
               {self.name.trim()} · {self.label}
-            </Badge>
+            </span>
           ) : null}
           {names.map((friend) => (
-            <Badge
+            <span
               key={friend}
-              variant="secondary"
               className={cn(
-                "chip-enter h-9 gap-0.5 overflow-visible rounded-full py-0 pr-0.5 pl-2 text-sm",
+                "chip-enter inline-flex h-9 items-center gap-0.5 rounded-full bg-surface-neutral py-0 pr-0.5 pl-1.5 text-sm font-semibold text-text-heading",
                 flash?.key === nameKey(friend) && "chip-flash"
               )}
             >
-              <span
-                className="grid size-5 place-items-center rounded-full bg-foreground/10 text-[10px] font-bold"
-                aria-hidden="true"
-              >
-                {initial(friend)}
-              </span>
+              <TallyAvatar name={friend} size="sm" stroke />
               {friend}
               <button
                 type="button"
@@ -163,12 +157,12 @@ export function BarkadaMemberInput({
               >
                 <XIcon className="size-3.5" />
               </button>
-            </Badge>
+            </span>
           ))}
           <input
             ref={inputRef}
             id={inputId}
-            className="h-9 min-w-[4.5rem] flex-1 bg-transparent px-1.5 text-base outline-none placeholder:text-muted-foreground"
+            className="h-9 min-w-18 flex-1 bg-transparent px-1.5 text-base outline-none placeholder:text-muted-foreground"
             enterKeyHint="done"
             autoCapitalize="words"
             autoCorrect="off"
@@ -220,18 +214,18 @@ export function BarkadaMemberInput({
             }}
           />
         </div>
-        <Button
+        <TallyButton
           type="button"
-          size="touch"
-          className="shrink-0 active:scale-[0.97]"
-          variant="outline"
+          variant="neutral"
+          size="sm"
+          className="h-11 shrink-0"
           onClick={() => {
             ingest(draft, true)
             inputRef.current?.focus()
           }}
         >
           {t(lang, "obAddChip")}
-        </Button>
+        </TallyButton>
       </div>
       <FieldDescription id={`${inputId}-tip`} className="inline-flex items-start gap-1.5">
         <LightbulbIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -243,19 +237,16 @@ export function BarkadaMemberInput({
       {visibleSuggestions.length ? (
         <div className="flex flex-wrap gap-2" role="group" aria-label={t(lang, "recentBarkada")}>
           {visibleSuggestions.map((name) => (
-            <Button
+            <SelectChip
               key={name}
-              type="button"
-              variant="outline"
-              className="h-11 rounded-full px-3.5 active:scale-[0.97]"
+              variant="name"
+              text={name}
               onClick={() => {
                 const result = commitNames(self.name, names, [name])
                 applyCommit(result)
                 inputRef.current?.focus()
               }}
-            >
-              + {name}
-            </Button>
+            />
           ))}
         </div>
       ) : null}

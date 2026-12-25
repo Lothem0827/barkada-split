@@ -59,6 +59,7 @@ function ExpenseSummaryRow({
   chips = [],
   onDetailClick,
   onMore,
+  onOpen,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
@@ -71,6 +72,7 @@ function ExpenseSummaryRow({
   chips?: ExpenseSummaryChip[]
   onDetailClick?: () => void
   onMore?: () => void
+  onOpen?: () => void
 }) {
   const touchActive = useRef(false)
   const suppressClick = useRef(false)
@@ -176,9 +178,23 @@ function ExpenseSummaryRow({
       }}
       className={cn(
         "flex w-full flex-col items-start gap-3 rounded-[28px] bg-background p-4 select-none [-webkit-touch-callout:none]",
+        onOpen && "cursor-pointer",
         className
       )}
       {...props}
+      role={onOpen ? "button" : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      onClick={onOpen}
+      onKeyDown={
+        onOpen
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault()
+                onOpen()
+              }
+            }
+          : undefined
+      }
     >
       <div className="flex w-full items-center justify-between">
         <div className="flex items-center gap-3">
@@ -187,11 +203,17 @@ function ExpenseSummaryRow({
             <p className="text-sm leading-5 font-semibold text-text-heading">
               {titleCaseText(title)}
             </p>
-            <DetailsAccordion
-              text={detail}
-              open={open}
-              onClick={onDetailClick}
-            />
+            {onOpen ? (
+              <p className="w-max shrink-0 text-center text-xs leading-5 font-medium text-icon-sub">
+                {detail}
+              </p>
+            ) : (
+              <DetailsAccordion
+                text={detail}
+                open={open}
+                onClick={onDetailClick}
+              />
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1 pr-2">

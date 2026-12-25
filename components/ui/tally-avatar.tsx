@@ -6,7 +6,7 @@ import { initial } from "@/lib/types"
 import { cn } from "cn"
 
 const tallyAvatarVariants = cva(
-  "inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-sans font-extrabold text-brand-foreground select-none",
+  "inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-sans font-bold text-brand-foreground select-none",
   {
     variants: {
       size: {

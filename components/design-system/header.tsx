@@ -57,6 +57,24 @@ export function HeaderPanel() {
           </Sample>
         </PreviewFrame>
       </StateRow>
+      <StateRow label="expense" className="w-full">
+        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
+          <Sample name="TallyHeader" className="w-full">
+            <TallyHeader
+              variant="subtitle"
+              title="Expense"
+              subtitle="Subtext"
+              leftIcon="back"
+              rightIcon="delete"
+              rightClassName="text-icon-error"
+              homeLabel="Back"
+              settingsLabel="Delete"
+              onHome={() => setLast("back")}
+              onSettings={() => setLast("delete")}
+            />
+          </Sample>
+        </PreviewFrame>
+      </StateRow>
       <StateRow label="sheet" className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="TallyHeader" className="w-full">

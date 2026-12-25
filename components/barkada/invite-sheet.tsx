@@ -187,8 +187,8 @@ export function InviteBarkadaSheet({
           </Button>
           <Button
             size="dock"
-            variant="secondary"
-            className="w-full bg-card"
+            variant="outline"
+            className="w-full"
             onClick={() => void copyMessage()}
             disabled={!url}
           >
