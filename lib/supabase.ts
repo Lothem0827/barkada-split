@@ -45,8 +45,8 @@ export function getSupabase() {
 export async function ensureAnonymousSession() {
   const supabase = getSupabase()
   if (!supabase) return ""
-  const existing = await supabase.auth.getUser()
-  if (existing.data.user?.id) return existing.data.user.id
+  const existing = await supabase.auth.getSession()
+  if (existing.data.session?.user?.id) return existing.data.session.user.id
   const { data, error } = await supabase.auth.signInAnonymously()
   if (error || !data.user) {
     console.warn("ensureAnonymousSession", error?.message || "no user")

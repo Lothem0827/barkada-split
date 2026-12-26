@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { ActivityLogCard } from "@/components/barkada/activity-log"
+import { ExpenseDetailView } from "@/components/barkada/expense-detail-view"
 import { BarkadaView, markActivitySeen, useLastSeenActivity } from "@/components/barkada/barkada-view"
 import { BottomNav } from "@/components/barkada/bottom-nav"
 import { OnboardingView } from "@/components/barkada/onboarding-view"
@@ -32,6 +33,11 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { latestActivityTs, unreadActivityCount } from "@/lib/activity"
+import {
+  expenseSummaryPath,
+  parseExpenseSummaryPath,
+  tripPath,
+} from "@/lib/expense-route"
 import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { copyText } from "@/lib/snapshot"
@@ -60,9 +66,19 @@ export function HomePage() {
   return <AppFrame />
 }
 
-export function TripPage({ tripId }: { tripId: string }) {
+export function TripPage({
+  tripId,
+  expenseId,
+}: {
+  tripId: string
+  expenseId?: string
+}) {
   const router = useRouter()
   const { state, openTrip } = useBarkada()
+  const [localExpenseId, setLocalExpenseId] = useState<string | null | undefined>(undefined)
+  const openedFromListRef = useRef(false)
+  const overlayExpenseId = localExpenseId === undefined ? (expenseId ?? null) : localExpenseId
+
   useEffect(() => {
     if (!state.onboarded) {
       router.replace("/onboarding")
@@ -75,11 +91,56 @@ export function TripPage({ tripId }: { tripId: string }) {
     }
     if (state.activeId !== tripId || state.tab === "home") openTrip(tripId)
   }, [tripId, state.onboarded, state.lakads, state.activeId, openTrip, router])
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const parsed = parseExpenseSummaryPath(window.location.pathname)
+      const nextId = parsed && parsed.tripId === tripId ? parsed.expenseId : null
+      setLocalExpenseId(nextId)
+      if (!nextId) openedFromListRef.current = false
+    }
+    window.addEventListener("popstate", syncFromLocation)
+    return () => window.removeEventListener("popstate", syncFromLocation)
+  }, [tripId])
+
+  function openExpense(id: string) {
+    openedFromListRef.current = true
+    setLocalExpenseId(id)
+    window.history.pushState({}, "", expenseSummaryPath(tripId, id))
+  }
+
+  function closeExpense() {
+    setLocalExpenseId(null)
+    if (openedFromListRef.current) {
+      openedFromListRef.current = false
+      window.history.back()
+      return
+    }
+    if (window.location.pathname !== tripPath(tripId)) {
+      window.history.replaceState({}, "", tripPath(tripId))
+    }
+  }
+
   if (!state.onboarded) return null
-  return <AppFrame />
+  return (
+    <>
+      <div inert={overlayExpenseId ? true : undefined}>
+        <AppFrame onOpenExpense={openExpense} />
+      </div>
+      {overlayExpenseId ? (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-surface">
+          <ExpenseDetailView
+            tripId={tripId}
+            expenseId={overlayExpenseId}
+            onBack={closeExpense}
+          />
+        </div>
+      ) : null}
+    </>
+  )
 }
 
-function AppFrame() {
+function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
   const router = useRouter()
   const store = useBarkada()
   const { state, trip } = store
@@ -274,6 +335,7 @@ function AppFrame() {
                 }}
                 onInvite={() => openInvite()}
                 onOpenWrapped={() => viewWrapped(trip.id)}
+                onOpenExpense={(id) => onOpenExpense?.(id)}
                 onSettle={() => store.setTab("hatian")}
                 onActivity={() => setActivityOpen(true)}
                 unreadActivity={unreadActivity}
