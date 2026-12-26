@@ -16,6 +16,7 @@ import { ExpenseTicketPanel } from "@/components/design-system/expense-ticket"
 import { HeaderPanel } from "@/components/design-system/header"
 import { ItemListCardPanel } from "@/components/design-system/item-list-card"
 import { MemberCountBadgePanel } from "@/components/design-system/member-count-badge"
+import { OdometerAmountPanel } from "@/components/design-system/odometer-amount"
 import { DESIGN_ICONS, DesignIcon } from "@/components/design-system/icons"
 import { PaymentDirectionIndicatorPanel } from "@/components/design-system/payment-direction-indicator"
 import { PendingMembersBannerPanel } from "@/components/design-system/pending-members-banner"
@@ -37,6 +38,7 @@ const NAV = [
   { href: "#badge", label: "Badge" },
   { href: "#avatar", label: "Avatar" },
   { href: "#amount-display", label: "Amount display" },
+  { href: "#odometer-amount", label: "Odometer amount" },
   { href: "#payment-direction-indicator", label: "Payment direction indicator" },
   { href: "#admission-expense-card", label: "Admission expense card" },
   { href: "#expense-summary-row", label: "Expense summary row" },
@@ -103,6 +105,7 @@ export function DesignSystemGallery() {
           <BadgesPanel />
           <AvatarsPanel />
           <AmountDisplayPanel />
+          <OdometerAmountPanel />
           <PaymentDirectionIndicatorPanel />
           <AdmissionExpenseCardPanel />
           <ExpenseSummaryRowPanel />

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ReceiptIcon } from "lucide-react"
 
 import { ArmButton } from "@/components/barkada/arm-button"
@@ -92,6 +92,26 @@ export function GastosView({
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const knownIds = useRef<Set<string> | null>(null)
+  const [freshId, setFreshId] = useState<string | null>(null)
+  const expenses = trip?.expenses
+
+  useEffect(() => {
+    if (!expenses) return
+    const ids = new Set(expenses.map((expense) => expense.id))
+    const seen = knownIds.current
+    knownIds.current = ids
+    if (!seen) return
+    const added = expenses.find((expense) => !seen.has(expense.id))
+    if (!added) return
+    const start = window.setTimeout(() => setFreshId(added.id), 0)
+    const clear = window.setTimeout(() => setFreshId(null), 700)
+    return () => {
+      window.clearTimeout(start)
+      window.clearTimeout(clear)
+    }
+  }, [expenses])
+
   if (!trip) return null
   const active = trip
   const { lang, as } = state
@@ -247,6 +267,7 @@ export function GastosView({
               <ExpenseItem
                 key={expense.id}
                 {...itemProps(expense)}
+                justAdded={expense.id === freshId}
                 onOpen={() => onOpenExpense(expense.id)}
               />
             ))}
@@ -258,6 +279,7 @@ export function GastosView({
                   return (
                     <ExpenseSummaryRow
                       key={expense.id}
+                      className={expense.id === freshId ? "expense-stack-in" : undefined}
                       title={expense.title}
                       detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
                       cents={totalOf(expense)}

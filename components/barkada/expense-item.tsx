@@ -133,6 +133,7 @@ export function ExpenseItem({
   onEdit,
   onDelete,
   onOpen,
+  justAdded = false,
 }: {
   trip: Trip
   expense: Expense
@@ -144,6 +145,7 @@ export function ExpenseItem({
   onEdit?: () => void
   onDelete?: () => void
   onOpen?: () => void
+  justAdded?: boolean
 }) {
   const { state } = useBarkada()
   const { lang, as } = state
@@ -184,7 +186,8 @@ export function ExpenseItem({
             : pending
               ? "rounded-4xl bg-card p-6 ring-2 ring-dashed ring-amber-500/80"
               : "rounded-4xl bg-card p-6",
-          onOpen && "cursor-pointer"
+          onOpen && "cursor-pointer",
+          justAdded && "expense-stack-in"
         )}
       >
         <div className="flex flex-col gap-4">
