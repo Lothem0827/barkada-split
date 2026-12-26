@@ -9,6 +9,7 @@ import { ExpenseItem } from "@/components/barkada/expense-item"
 import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
 import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
 import { ViewAsBar } from "@/components/barkada/profile-sheet"
+import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -134,6 +135,15 @@ export function GastosView({
       : filter === "approved"
         ? approved
         : allItems
+  const filterCounts: Record<ExpenseFilter, number> = {
+    all: allItems.length,
+    pending: pending.length + proposals.length + rejected.length,
+    approved: approved.length,
+  }
+  const filterEmpty: Record<Exclude<ExpenseFilter, "all">, CopyKey> = {
+    pending: "filterEmptyPending",
+    approved: "filterEmptyApproved",
+  }
   const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
   const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
   const actionRows = filtered.filter(
@@ -221,6 +231,15 @@ export function GastosView({
           label={`${t(lang, "gastos")} (${filtered.length})`}
           action={<TripFilterButton onClick={() => setFilterOpen(true)} />}
         />
+        {filter !== "all" ? (
+          <div className="flex flex-wrap items-center gap-2 px-2">
+            <ActiveFilterChip
+              label={t(lang, filter === "pending" ? "pending" : "filterApproved")}
+              clearLabel={t(lang, "filterClear")}
+              onClear={() => setFilter("all")}
+            />
+          </div>
+        ) : null}
 
         {filtered.length ? (
           <div className="flex flex-col gap-2">
@@ -251,6 +270,13 @@ export function GastosView({
               </ExpenseItemsCard>
             ) : null}
           </div>
+        ) : filter !== "all" ? (
+          <FilteredEmpty
+            icon={<ReceiptIcon />}
+            message={t(lang, filterEmpty[filter])}
+            showAllLabel={t(lang, "filterShowAll")}
+            onShowAll={() => setFilter("all")}
+          />
         ) : (
           <Empty className="border">
             <EmptyHeader>
@@ -290,7 +316,7 @@ export function GastosView({
                   setFilterOpen(false)
                 }}
               >
-                {t(lang, key)}
+                {`${t(lang, key)} (${filterCounts[value]})`}
               </Button>
             ))}
           </div>

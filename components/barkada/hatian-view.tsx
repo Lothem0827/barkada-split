@@ -19,6 +19,7 @@ import {
 } from "@/components/barkada/settlement-card"
 import { MascotAvatar } from "@/components/barkada/tali-strip"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
+import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -125,6 +126,7 @@ export function HatianView({
     if (!focusKey) return
     setNudgeKey(null)
     setCooldownKey(null)
+    setSettleFilter("all")
     setHatianScope((scope) => {
       if (scope === "all") return scope
       const [from, to] = focusKey.split(">")
@@ -166,12 +168,37 @@ export function HatianView({
     if (settleFilter === "overdue") return overdue && !pending
     return true
   })
+  const settleCounts: Record<SettleFilter, number> = {
+    all: scopeList.length,
+    needsConfirm: scopeList.filter((row) =>
+      sent.some((payment) => payment.from === row.from && payment.to === row.to)
+    ).length,
+    overdue: scopeList.filter((row) => {
+      const pending = sent.some(
+        (payment) => payment.from === row.from && payment.to === row.to
+      )
+      return !pending && sulkMeta(lang, daysOwed(trip, row.from, now)).level >= 3
+    }).length,
+  }
+  const settleEmpty: Record<Exclude<SettleFilter, "all">, CopyKey> = {
+    needsConfirm: "filterEmptyNeedsConfirm",
+    overdue: "filterEmptyOverdue",
+  }
 
   const history = done.filter((payment) => {
     if (historyFilter === "onTime") return !payment.daysLate
     if (historyFilter === "delayed") return !!payment.daysLate
     return true
   })
+  const historyCounts: Record<HistoryFilter, number> = {
+    all: done.length,
+    onTime: done.filter((payment) => !payment.daysLate).length,
+    delayed: done.filter((payment) => !!payment.daysLate).length,
+  }
+  const historyEmpty: Record<Exclude<HistoryFilter, "all">, CopyKey> = {
+    onTime: "filterEmptyOnTime",
+    delayed: "filterEmptyDelayed",
+  }
 
   const nudgeRow = nudgeKey
     ? list.find((row) => keyOf(row) === nudgeKey) ?? null
@@ -211,6 +238,15 @@ export function HatianView({
           title={t(lang, "settle")}
           onFilter={() => setSettleFilterOpen(true)}
         />
+        {settleFilter !== "all" ? (
+          <div className="flex w-full flex-wrap items-center gap-2 px-2">
+            <ActiveFilterChip
+              label={t(lang, settleFilter === "needsConfirm" ? "filterNeedsConfirm" : "filterOverdue")}
+              clearLabel={t(lang, "filterClear")}
+              onClear={() => setSettleFilter("all")}
+            />
+          </div>
+        ) : null}
 
         {visible.length ? (
           <div className="flex w-full flex-col gap-2">
@@ -331,6 +367,13 @@ export function HatianView({
               )
             })}
           </div>
+        ) : settleFilter !== "all" && scopeList.length > 0 ? (
+          <FilteredEmpty
+            message={t(lang, settleEmpty[settleFilter])}
+            showAllLabel={t(lang, "filterShowAll")}
+            onShowAll={() => setSettleFilter("all")}
+            className="w-full"
+          />
         ) : list.length && hatianScope === "mine" ? (
           <Empty className="w-full border">
             <EmptyHeader>
@@ -368,25 +411,43 @@ export function HatianView({
             title={t(lang, "payments")}
             onFilter={() => setHistoryFilterOpen(true)}
           />
-          <div className="flex w-full flex-col gap-2">
-            {history.map((payment) => {
-              const fromName = memberName(trip, payment.from)
-              const toName = memberName(trip, payment.to)
-              const meta = payment.daysLate
-                ? t(lang, "daysBeforePaying").replace("{n}", String(payment.daysLate))
-                : t(lang, "paidOnTime")
-              return (
-                <PaymentHistoryCard
-                  key={payment.id}
-                  fromName={fromName}
-                  toName={toName}
-                  meta={`${fmtDate(payment.ts)} · ${meta}`}
-                  amountCents={payment.amount}
-                  onClick={() => setSelectedPaymentId(payment.id)}
-                />
-              )
-            })}
-          </div>
+          {historyFilter !== "all" ? (
+            <div className="flex w-full flex-wrap items-center gap-2 px-2">
+              <ActiveFilterChip
+                label={t(lang, historyFilter === "onTime" ? "filterOnTime" : "filterDelayed")}
+                clearLabel={t(lang, "filterClear")}
+                onClear={() => setHistoryFilter("all")}
+              />
+            </div>
+          ) : null}
+          {history.length ? (
+            <div className="flex w-full flex-col gap-2">
+              {history.map((payment) => {
+                const fromName = memberName(trip, payment.from)
+                const toName = memberName(trip, payment.to)
+                const meta = payment.daysLate
+                  ? t(lang, "daysBeforePaying").replace("{n}", String(payment.daysLate))
+                  : t(lang, "paidOnTime")
+                return (
+                  <PaymentHistoryCard
+                    key={payment.id}
+                    fromName={fromName}
+                    toName={toName}
+                    meta={`${fmtDate(payment.ts)} · ${meta}`}
+                    amountCents={payment.amount}
+                    onClick={() => setSelectedPaymentId(payment.id)}
+                  />
+                )
+              })}
+            </div>
+          ) : (
+            <FilteredEmpty
+              message={t(lang, historyEmpty[historyFilter as Exclude<HistoryFilter, "all">])}
+              showAllLabel={t(lang, "filterShowAll")}
+              onShowAll={() => setHistoryFilter("all")}
+              className="w-full"
+            />
+          )}
         </section>
       ) : null}
 
@@ -420,7 +481,7 @@ export function HatianView({
                   setSettleFilterOpen(false)
                 }}
               >
-                {t(lang, key)}
+                {`${t(lang, key)} (${settleCounts[value]})`}
               </Button>
             ))}
           </div>
@@ -449,7 +510,7 @@ export function HatianView({
                   setHistoryFilterOpen(false)
                 }}
               >
-                {t(lang, key)}
+                {`${t(lang, key)} (${historyCounts[value]})`}
               </Button>
             ))}
           </div>
