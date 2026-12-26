@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { ReceiptIcon } from "lucide-react"
 
 import { ArmButton } from "@/components/barkada/arm-button"
@@ -66,6 +65,7 @@ export function GastosView({
   onDelete,
   onInvite,
   onOpenWrapped: _onOpenWrapped,
+  onOpenExpense,
   onSettle,
   onActivity,
   unreadActivity = 0,
@@ -80,12 +80,12 @@ export function GastosView({
   onDelete: (id: string) => void
   onInvite: () => void
   onOpenWrapped: () => void
+  onOpenExpense: (id: string) => void
   onSettle: () => void
   onActivity?: () => void
   unreadActivity?: number
   hiddenExpenseId?: string | null
 }) {
-  const router = useRouter()
   const { state, trip, now } = useBarkada()
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
@@ -161,7 +161,7 @@ export function GastosView({
         proposal && treasurer ? () => onApproveEdit(expense.id) : undefined,
       onRejectEdit:
         proposal && treasurer ? () => onRejectEdit(expense.id) : undefined,
-      onOpen: () => router.push("/lakad/" + active.id + "/expense/" + expense.id),
+      onOpen: () => onOpenExpense(expense.id),
       onEdit: proposal
         ? undefined
         : canEditExpense(state, active, expense)
@@ -217,9 +217,7 @@ export function GastosView({
               <ExpenseItem
                 key={expense.id}
                 {...itemProps(expense)}
-                onOpen={() =>
-                  router.push("/lakad/" + active.id + "/expense/" + expense.id)
-                }
+                onOpen={() => onOpenExpense(expense.id)}
               />
             ))}
             {cardRows.length ? (
@@ -234,11 +232,7 @@ export function GastosView({
                       detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
                       cents={totalOf(expense)}
                       src={expenseThumbUrl(expense)}
-                      onOpen={() =>
-                        router.push(
-                          "/lakad/" + active.id + "/expense/" + expense.id
-                        )
-                      }
+                      onOpen={() => onOpenExpense(expense.id)}
                       onMore={hasMenu ? () => setMenuId(expense.id) : undefined}
                     />
                   )
