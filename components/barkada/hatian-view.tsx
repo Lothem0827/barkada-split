@@ -25,6 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Drawer,
   DrawerContent,
+  DrawerDescription,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
@@ -50,12 +51,15 @@ import {
 import { reminder } from "@/lib/reminders"
 import { useBarkada } from "@/lib/store"
 import {
+  DAY,
   PERSONAS,
   hasCooldownNudge,
   isTreasurer,
   memberName,
+  nudgeCooldownRemainingMs,
   pairSeenZonedCount,
   type Lang,
+  type Nudge,
   type Persona,
   type Transfer,
   type Trip,
@@ -87,11 +91,13 @@ export function HatianView({
 }) {
   const store = useBarkada()
   const { state, trip, now, markPaid, confirmPayment, undoPayment, sendNudge } = store
+  const offset = state.offset || 0
   const treasurer = trip ? isTreasurer(state, trip) : false
   const [hatianScope, setHatianScope] = useState<HatianScope>(treasurer ? "all" : "mine")
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [expandedMathId, setExpandedMathId] = useState<string | null>(null)
   const [nudgeKey, setNudgeKey] = useState<string | null>(null)
+  const [cooldownKey, setCooldownKey] = useState<string | null>(null)
   const [cardPersona, setCardPersona] = useState<Record<string, Persona>>({})
   const [settleFilter, setSettleFilter] = useState<SettleFilter>("all")
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all")
@@ -118,6 +124,7 @@ export function HatianView({
   useEffect(() => {
     if (!focusKey) return
     setNudgeKey(null)
+    setCooldownKey(null)
     setHatianScope((scope) => {
       if (scope === "all") return scope
       const [from, to] = focusKey.split(">")
@@ -168,6 +175,9 @@ export function HatianView({
 
   const nudgeRow = nudgeKey
     ? list.find((row) => keyOf(row) === nudgeKey) ?? null
+    : null
+  const cooldownRow = cooldownKey
+    ? list.find((row) => keyOf(row) === cooldownKey) ?? null
     : null
 
   return (
@@ -225,13 +235,6 @@ export function HatianView({
               const showWaiting = !!pending && role === "debtor"
               const showNudge =
                 canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
-              const nudgeLocked = hasCooldownNudge(
-                trip.nudges,
-                row.from,
-                row.to,
-                trip.treasurer,
-                now
-              )
               const showSulk = meta.level >= 3 && !pending
               const portrait: SettlementPortrait = showConfirm
                 ? "celebration"
@@ -271,7 +274,6 @@ export function HatianView({
                   cta={cta}
                   expanded={expanded}
                   showNudge={showNudge}
-                  nudgeLocked={nudgeLocked}
                   payBusy={payBusy}
                   waitingText={
                     showWaiting
@@ -288,7 +290,22 @@ export function HatianView({
                   onToggleExpand={() =>
                     setExpandedMathId((current) => (current === mathId ? null : mathId))
                   }
-                  onNudge={() => setNudgeKey(key)}
+                  onNudge={() => {
+                    const remaining = nudgeCooldownRemainingMs(
+                      trip.nudges,
+                      row.from,
+                      row.to,
+                      trip.treasurer,
+                      now
+                    )
+                    if (remaining > 0) {
+                      setNudgeKey(null)
+                      setCooldownKey(key)
+                      return
+                    }
+                    setCooldownKey(null)
+                    setNudgeKey(key)
+                  }}
                   onConfirm={
                     pending
                       ? () => runPay(() => confirmPayment(pending.id))
@@ -439,6 +456,27 @@ export function HatianView({
         </DrawerContent>
       </Drawer>
 
+      <NudgeCooldownSheet
+        key={cooldownKey ?? "cooldown-closed"}
+        open={!!cooldownRow}
+        lang={lang}
+        nudges={trip.nudges}
+        debtorId={cooldownRow?.from ?? ""}
+        creditorId={cooldownRow?.to ?? ""}
+        treasurerId={trip.treasurer}
+        offset={offset}
+        now={now}
+        onOpenChange={(open) => {
+          if (!open) setCooldownKey(null)
+        }}
+        onNudgeNow={() => {
+          if (!cooldownRow) return
+          const key = keyOf(cooldownRow)
+          setCooldownKey(null)
+          setNudgeKey(key)
+        }}
+      />
+
       <Drawer
         open={!!nudgeRow}
         onOpenChange={(open) => {
@@ -520,6 +558,91 @@ export function HatianView({
         </DrawerContent>
       </Drawer>
     </div>
+  )
+}
+
+function formatNudgeCooldown(ms: number) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const minutes = Math.floor((totalSec % 3600) / 60)
+  const seconds = totalSec % 60
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+}
+
+function NudgeCooldownSheet({
+  open,
+  lang,
+  nudges,
+  debtorId,
+  creditorId,
+  treasurerId,
+  offset,
+  now,
+  onOpenChange,
+  onNudgeNow,
+}: {
+  open: boolean
+  lang: Lang
+  nudges: Nudge[] | undefined
+  debtorId: string
+  creditorId: string
+  treasurerId: string
+  offset: number
+  now: number
+  onOpenChange: (open: boolean) => void
+  onNudgeNow: () => void
+}) {
+  const [liveRemaining, setLiveRemaining] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const id = window.setInterval(() => {
+      setLiveRemaining(
+        nudgeCooldownRemainingMs(
+          nudges,
+          debtorId,
+          creditorId,
+          treasurerId,
+          Date.now() + offset * DAY
+        )
+      )
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [open, nudges, debtorId, creditorId, treasurerId, offset])
+
+  const remaining = open
+    ? (liveRemaining ??
+      nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now))
+    : 0
+  const ready = remaining <= 0
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
+      <DrawerContent className="mx-auto h-fit">
+        <DrawerHeader>
+          <DrawerTitle>{t(lang, "nudgeCooldownTitle")}</DrawerTitle>
+          <DrawerDescription>{t(lang, "nudgeCooldownBody")}</DrawerDescription>
+        </DrawerHeader>
+        <div className="flex flex-col gap-4 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+          <p
+            className="text-center font-heading text-4xl font-bold tabular-nums text-foreground"
+            aria-live="polite"
+          >
+            {formatNudgeCooldown(remaining)}
+          </p>
+          {ready ? (
+            <Button type="button" size="cta" onClick={onNudgeNow}>
+              {t(lang, "nudgeNow")}
+            </Button>
+          ) : (
+            <Button type="button" size="cta" variant="outline" onClick={() => onOpenChange(false)}>
+              {t(lang, "nudgeLater")}
+            </Button>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
   )
 }
 
