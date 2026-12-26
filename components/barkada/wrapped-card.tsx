@@ -184,7 +184,11 @@ export function WrappedCard({
             size="xs"
             variant="outline"
             className="mx-auto mt-2 flex border-paper-line bg-transparent text-paper-ink hover:bg-paper-ink/5"
-            onClick={() => setSeed(cycleWrappedRoast(trip.id))}
+            data-story-stop=""
+            onClick={(event) => {
+              event.stopPropagation()
+              setSeed(cycleWrappedRoast(trip.id))
+            }}
           >
             {t(lang, "taliRegenerate")}
           </Button>

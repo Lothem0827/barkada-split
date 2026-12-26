@@ -137,8 +137,19 @@
   --text-3xs--line-height: 1;
   --text-2xs: 0.625rem;
   --text-2xs--line-height: 1;
+  --text-story-hero: 3.5rem;
+  --text-story-hero--line-height: 0.95;
+  --text-story-amount: 3.25rem;
+  --text-story-amount--line-height: 1;
   --radius-header: 0.875rem;
   --radius-avatar: 1rem;
+  --radius-story: 2.5rem;
+  --container-story: 24.375rem;
+  --aspect-story: 9 / 16;
+  --aspect-post: 4 / 5;
+  --color-wrapped-forest: var(--wrapped-forest);
+  --color-wrapped-ribbon: var(--wrapped-ribbon);
+  --duration-story: 5s;
 }
 
 :root {
@@ -235,6 +246,8 @@
   --paper: oklch(0.985 0.012 90);
   --paper-ink: oklch(0.22 0.02 70);
   --paper-line: oklch(0.82 0.02 85);
+  --wrapped-forest: #06351c;
+  --wrapped-ribbon: #b8f06a;
   --activity-unlock: oklch(0.97 0.02 290);
   --activity-unlock-foreground: oklch(0.5 0.2 290);
   --activity-lock: oklch(0.97 0.02 250);
@@ -340,6 +353,8 @@
   --paper: oklch(0.94 0.02 90);
   --paper-ink: oklch(0.22 0.02 70);
   --paper-line: oklch(0.78 0.03 85);
+  --wrapped-forest: #042414;
+  --wrapped-ribbon: #b8f06a;
   --activity-unlock: oklch(0.3 0.06 290);
   --activity-unlock-foreground: oklch(0.78 0.12 290);
   --activity-lock: oklch(0.3 0.05 250);
@@ -401,6 +416,56 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+@utility pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+@utility pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@utility wrapped-stripes-intro {
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent 0 0.7rem,
+    color-mix(in oklch, var(--stamp-frame) 88%, white) 0.7rem 1.15rem,
+    color-mix(in oklch, var(--button-primary) 70%, var(--stamp-frame)) 1.15rem 1.55rem,
+    transparent 1.55rem 2.4rem
+  );
+}
+
+@utility wrapped-stripes-paper {
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent 0 0.7rem,
+    color-mix(in oklch, var(--stamp-frame) 92%, white) 0.7rem 1.15rem,
+    color-mix(in oklch, var(--button-primary) 78%, white) 1.15rem 1.55rem,
+    transparent 1.55rem 2.4rem
+  );
+}
+
+@utility wrapped-verdict-wash {
+  background-image: linear-gradient(
+    165deg,
+    var(--alert-warning) 0%,
+    var(--alert-success) 58%,
+    var(--stamp-frame) 100%
+  );
+}
+
+@utility wrapped-story-progress {
+  transform-origin: left center;
+  animation: wrapped-story-progress var(--duration-story) linear forwards;
+}
+
+@utility wrapped-story-progress-paused {
+  animation-play-state: paused;
+}
+
+@utility wrapped-award-ribbon {
+  background-image: linear-gradient(to bottom, var(--stamp-frame), var(--wrapped-ribbon), var(--button-primary));
 }
 
 @utility ticket-dash {
@@ -473,6 +538,14 @@
         color-mix(in oklch, var(--destructive) 70%, transparent);
     }
   }
+  @keyframes wrapped-story-progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
   .chip-enter {
     animation: chip-enter 160ms cubic-bezier(0.23, 1, 0.32, 1);
   }
@@ -481,6 +554,10 @@
     animation: chip-flash 180ms ease-out 2;
   }
   @media (prefers-reduced-motion: reduce) {
+    .wrapped-story-progress {
+      animation: none;
+      transform: scaleX(1);
+    }
     .chip-enter {
       animation: none;
     }
