@@ -76,6 +76,7 @@ import {
   logActivity,
   memberName,
   memberOf,
+  resolveViewerSeat,
   photoDraftFields,
   isAvatar,
   sanitizeProfile,
@@ -215,9 +216,8 @@ function dropTrip(state: AppState, tripId: string, extra?: Partial<AppState>): A
 }
 
 function ensureViewer(state: AppState, trip: Trip) {
-  if (trip.members.some((member) => member.id === state.as)) return state
-  const mine = trip.members.find((member) => member.claimedByUid && member.claimedByUid === state.authUid)
-  return { ...state, as: mine?.id || trip.treasurer }
+  const as = resolveViewerSeat(state, trip)
+  return as === state.as ? state : { ...state, as }
 }
 
 function upsertTrip(state: AppState, trip: Trip, as: string, extras?: Partial<AppState>): AppState {
@@ -334,7 +334,13 @@ export const useBarkadaStore = create<BarkadaStore>()(
         state: emptyState(),
         setHydrated: (value) => set({ hydrated: value }),
         setAuthUid: (uidValue) =>
-          set((store) => ({ state: store.state.authUid === uidValue ? store.state : { ...store.state, authUid: uidValue } })),
+          set((store) => {
+            if (store.state.authUid === uidValue) return store
+            let state = { ...store.state, authUid: uidValue }
+            const active = state.lakads.find((item) => item.id === state.activeId)
+            if (active) state = ensureViewer(state, active)
+            return { state }
+          }),
         applyRemoteTrip: (trip, clearDirty) =>
           set((store) => {
             if (store.state.hiddenTripIds.includes(trip.id) && !store.state.lakads.some((item) => item.id === trip.id)) {
@@ -347,16 +353,16 @@ export const useBarkadaStore = create<BarkadaStore>()(
               ? store.state.lakads.map((item) => (item.id === trip.id ? next : item))
               : [next, ...store.state.lakads]
             const keepDirty = dirty && (!clearDirty || !shouldClearDirty(current, trip))
-            return {
-              state: {
-                ...store.state,
-                lakads,
-                lastSyncedAt: Date.now(),
-                dirtyIds: keepDirty
-                  ? store.state.dirtyIds
-                  : store.state.dirtyIds.filter((id) => id !== trip.id),
-              },
+            let state: AppState = {
+              ...store.state,
+              lakads,
+              lastSyncedAt: Date.now(),
+              dirtyIds: keepDirty
+                ? store.state.dirtyIds
+                : store.state.dirtyIds.filter((id) => id !== trip.id),
             }
+            if (state.activeId === trip.id) state = ensureViewer(state, next)
+            return { state }
           }),
         setTab: (tab) => {
           set((store) => ({ state: { ...store.state, tab, screenshotMode: false } }))
@@ -520,15 +526,16 @@ export const useBarkadaStore = create<BarkadaStore>()(
           }
           const profile = profileFromClaimedSeats(lakads, state.authUid, state.profile)
           const hasName = !!profile.name.trim()
-          set({
-            state: {
-              ...state,
-              lakads,
-              profile,
-              onboarded: hasName ? true : state.onboarded,
-              lastSyncedAt: Date.now(),
-            },
-          })
+          let next: AppState = {
+            ...state,
+            lakads,
+            profile,
+            onboarded: hasName ? true : state.onboarded,
+            lastSyncedAt: Date.now(),
+          }
+          const active = next.lakads.find((item) => item.id === next.activeId)
+          if (active) next = ensureViewer(next, active)
+          set({ state: next })
           return { ok: true, message: t(state.lang, "imported") }
         },
         finishOnboarding: () => {
@@ -1442,9 +1449,12 @@ export const useBarkadaStore = create<BarkadaStore>()(
       partialize: (store) => ({ state: { ...store.state, screenshotMode: false } }),
       merge: (persisted, current) => {
         const raw = persisted as { state?: unknown } | undefined
+        let state = hydrateState(raw?.state ?? persisted, false)
+        const active = state.lakads.find((item) => item.id === state.activeId)
+        if (active) state = ensureViewer(state, active)
         return {
           ...current,
-          state: hydrateState(raw?.state ?? persisted, false),
+          state,
         }
       },
       onRehydrateStorage: () => (store) => {
