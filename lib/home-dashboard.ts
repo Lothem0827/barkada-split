@@ -12,6 +12,8 @@ export type AttentionItem = {
   fromId?: string
   amount?: number
   count?: number
+  expenseTitle?: string
+  editOnly?: boolean
 }
 
 export function homeSeat(trip: Trip, ids: HomeIds): Member | null {
@@ -90,14 +92,27 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
         amount: payment.amount,
       })
     }
-    const count =
+    const pendingNew =
       seat.id === trip.treasurer
-        ? pendingQueueCount(trip, seat.id)
-        : trip.expenses.filter(
-            (expense) => expense.status === "approved" && expense.pendingEdit && expense.addedBy === seat.id
-          ).length
+        ? trip.expenses.filter((expense) => expense.status === "pending").length
+        : 0
+    const proposals = trip.expenses.filter((expense) => {
+      if (expense.status !== "approved" || !expense.pendingEdit) return false
+      return seat.id === trip.treasurer || expense.addedBy === seat.id
+    })
+    const count = seat.id === trip.treasurer ? pendingQueueCount(trip, seat.id) : proposals.length
     if (count > 0) {
-      items.push({ kind: "review", tripId: trip.id, tripName: trip.name, tab: "gastos", count })
+      const onlyProposal = pendingNew === 0 && proposals.length === 1 ? proposals[0] : undefined
+      items.push({
+        kind: "review",
+        tripId: trip.id,
+        tripName: trip.name,
+        tab: "gastos",
+        count,
+        fromId: onlyProposal?.pendingEdit?.editedBy,
+        expenseTitle: onlyProposal?.title,
+        editOnly: pendingNew === 0 && proposals.length > 0,
+      })
     }
   }
   return items

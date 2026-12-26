@@ -42,6 +42,7 @@ import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@/components/ui/toggle"
 import { draftToExpense, parsePeso, parsePercent, payersOf, peso, plain, sharesOf, totalOf } from "@/lib/calc"
 import { avatarToneAt } from "@/lib/avatar-tones"
+import { expenseEditAppliesDirectly } from "@/lib/expense-edit"
 import { compressImage } from "@/lib/image-utils"
 import { toast } from "@/components/ui/toast"
 import { t, type CopyKey } from "@/lib/i18n"
@@ -148,8 +149,29 @@ export function ExpenseSheet({
   const liveDraft = draft
   const roster = activeMembers(liveTrip)
   const treasurer = state.as === liveTrip.treasurer
-  const willPend = !(liveTrip.open || treasurer)
   const existing = draft.id ? trip.expenses.find((expense) => expense.id === draft.id) : undefined
+  const willPend = !(liveTrip.open || treasurer)
+  const proposingEdit = !!(
+    existing &&
+    existing.status === "approved" &&
+    !expenseEditAppliesDirectly(liveTrip, state.as, existing)
+  )
+  const saveLabel = draft.id
+    ? proposingEdit
+      ? t(lang, "proposeEdit")
+      : t(lang, "save")
+    : willPend
+      ? t(lang, "submitApproval")
+      : t(lang, "saveApprove")
+  const pendingHint = proposingEdit
+    ? existing?.addedBy === liveTrip.treasurer
+      ? t(lang, "editNeedsApprovalTreas").replace("{name}", memberName(liveTrip, liveTrip.treasurer))
+      : t(lang, "editNeedsApproval")
+          .replace("{creator}", memberName(liveTrip, existing?.addedBy || ""))
+          .replace("{treasurer}", memberName(liveTrip, liveTrip.treasurer))
+    : willPend
+      ? t(lang, "pendingTreas").replace("{name}", trip.members.find((m) => m.id === trip.treasurer)?.name ?? "")
+      : ""
   const parsed = preview ?? draftToExpense(liveTrip, liveDraft, existing)
   const receiptCents = liveDraft.receipt.trim() ? parsePeso(liveDraft.receipt) : NaN
   const remainder = Number.isFinite(receiptCents) ? receiptCents - parsed.e.amount : 0
@@ -302,11 +324,7 @@ export function ExpenseSheet({
       <DrawerContent className="mx-auto rounded-t-4xl border-0 bg-expense-sheet [--drawer-bleed-background:var(--expense-sheet)]">
         <DrawerHeader className="text-center">
           <DrawerTitle>{draft.id ? t(lang, "edit") : t(lang, "add")}</DrawerTitle>
-          {willPend ? (
-            <DrawerDescription>
-              {t(lang, "pendingTreas").replace("{name}", trip.members.find((m) => m.id === trip.treasurer)?.name ?? "")}
-            </DrawerDescription>
-          ) : null}
+          {pendingHint ? <DrawerDescription>{pendingHint}</DrawerDescription> : null}
         </DrawerHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3">
           {roster.length === 0 ? (
@@ -1077,7 +1095,7 @@ export function ExpenseSheet({
               className="w-auto flex-none shadow-expense-cta"
             >
               <CircleDollarSignIcon data-icon="inline-start" />
-              {draft.id ? t(lang, "save") : willPend ? t(lang, "submitApproval") : t(lang, "saveApprove")}
+              {saveLabel}
             </Button>
           </DrawerFooter>
         ) : null}

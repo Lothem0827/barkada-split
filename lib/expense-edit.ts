@@ -51,6 +51,15 @@ export function applyPendingEdit(expense: Expense): Expense {
   }
 }
 
+export function expenseEditAppliesDirectly(
+  trip: Pick<Trip, "open" | "treasurer">,
+  as: string,
+  existing: Pick<Expense, "addedBy">
+) {
+  if (as === trip.treasurer) return true
+  return trip.open && as === existing.addedBy
+}
+
 export type ExpenseEditKind = "direct" | "proposal" | "resubmit"
 
 export type ExpenseEditResult =
@@ -75,7 +84,7 @@ export function applyExpenseEditToTrip(
   const editor = memberName(trip, as)
   const oldAmount = totalOf(existing)
   const newAmount = totalOf(next)
-  const liveDirect = trip.open || as === trip.treasurer
+  const liveDirect = expenseEditAppliesDirectly(trip, as, existing)
   const kind: ExpenseEditKind = liveDirect
     ? "direct"
     : existing.status === "approved"

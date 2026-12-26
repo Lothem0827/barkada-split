@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/empty"
 import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
 import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
+import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
@@ -109,6 +110,15 @@ export function GastosView({
     .filter((expense) => expense.status === "approved" && expense.pendingEdit)
     .slice()
     .sort(newest)
+  const reviewEdits = proposals.filter((expense) => canReviewExpenseEdit(state, active, expense))
+  const reviewBanner =
+    reviewEdits.length === 1 && reviewEdits[0]?.pendingEdit
+      ? t(lang, "gastosEditReview")
+          .replace("{name}", memberName(active, reviewEdits[0].pendingEdit.editedBy))
+          .replace("{title}", reviewEdits[0].title)
+      : reviewEdits.length > 1
+        ? t(lang, "gastosEditReviewMany").replace("{n}", String(reviewEdits.length))
+        : ""
   const rejected = visible
     .filter((expense) => expense.status === "rejected")
     .slice()
@@ -205,6 +215,9 @@ export function GastosView({
             count={waiting.length}
             onInvite={onInvite}
           />
+        ) : null}
+        {reviewBanner ? (
+          <QuickActionBanner title={reviewBanner} subtitle={t(lang, "pending")} />
         ) : null}
         {state.showTestTools ? <ViewAsBar className="px-2" /> : null}
       </div>

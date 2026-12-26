@@ -2030,4 +2030,119 @@ console.log("ok  expense summary routes")
   console.log("ok  group expense edits need creator or treasurer approval")
 }
 
+{
+  function evenDraft(title: string, amount: number, payer: string): DraftExpense {
+    return { title, amount, sc: false, payer, method: "even", ex: [], items: [] }
+  }
+  const trip: Trip = {
+    id: "t-open-edit",
+    joinCode: "OPEN-26",
+    name: "Open Edit",
+    treasurer: "jam",
+    gcash: "",
+    open: true,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "" },
+      { id: "mel", name: "Mel", gcash: "" },
+      { id: "jam", name: "Jam", gcash: "" },
+      { id: "pals", name: "Pals", gcash: "" },
+    ],
+    expenses: [
+      {
+        ...liveExpense("e-carl", "carl", 1),
+        title: "Van",
+        amount: 350000,
+        payer: "carl",
+      },
+    ],
+    payments: [],
+  }
+
+  const proposed = applyExpenseEditToTrip(trip, "mel", "e-carl", evenDraft("Van XL", 360000, "carl"), 10)
+  assert.equal(proposed.ok, true)
+  if (!proposed.ok) throw new Error("mel edit on open trip should propose")
+  assert.equal(proposed.kind, "proposal")
+  assert.equal(proposed.expense.amount, 350000)
+  assert.equal(proposed.expense.title, "Van")
+  assert.equal(proposed.expense.pendingEdit?.amount, 360000)
+  assert.equal(proposed.expense.pendingEdit?.editedBy, "mel")
+  assert.equal(proposed.expense.pendingEdit?.title, "Van XL")
+  assert.match(proposed.trip.activityLog?.[0]?.message || "", /Mel proposed an edit/)
+
+  assert.equal(canReviewExpenseEdit({ as: "carl" }, proposed.trip, proposed.expense), true)
+  assert.equal(canReviewExpenseEdit({ as: "jam" }, proposed.trip, proposed.expense), true)
+  assert.equal(canReviewExpenseEdit({ as: "mel" }, proposed.trip, proposed.expense), false)
+  assert.equal(canReviewExpenseEdit({ as: "pals" }, proposed.trip, proposed.expense), false)
+
+  const palsApprove = approveExpenseEditOnTrip(proposed.trip, "pals", "e-carl", 12)
+  assert.equal(palsApprove.ok, false)
+  const palsReject = rejectExpenseEditOnTrip(proposed.trip, "pals", "e-carl", 12)
+  assert.equal(palsReject.ok, false)
+  const melReject = rejectExpenseEditOnTrip(proposed.trip, "mel", "e-carl", 12)
+  assert.equal(melReject.ok, false)
+
+  const carlApprove = approveExpenseEditOnTrip(proposed.trip, "carl", "e-carl", 13)
+  assert.equal(carlApprove.ok, true)
+  if (!carlApprove.ok) throw new Error("carl should approve open-trip edit")
+  assert.equal(carlApprove.expense.amount, 360000)
+  assert.equal(carlApprove.expense.title, "Van XL")
+  assert.equal(carlApprove.expense.pendingEdit ?? null, null)
+
+  const carlReject = rejectExpenseEditOnTrip(proposed.trip, "carl", "e-carl", 14)
+  assert.equal(carlReject.ok, true)
+  if (!carlReject.ok) throw new Error("carl should reject open-trip edit")
+  assert.equal(carlReject.expense.amount, 350000)
+  assert.equal(carlReject.expense.title, "Van")
+  assert.equal(carlReject.expense.pendingEdit ?? null, null)
+
+  const jamApprove = approveExpenseEditOnTrip(proposed.trip, "jam", "e-carl", 15)
+  assert.equal(jamApprove.ok, true)
+  if (!jamApprove.ok) throw new Error("treasurer should approve open-trip edit")
+  assert.equal(jamApprove.expense.amount, 360000)
+
+  const jamReject = rejectExpenseEditOnTrip(proposed.trip, "jam", "e-carl", 16)
+  assert.equal(jamReject.ok, true)
+  if (!jamReject.ok) throw new Error("treasurer should reject open-trip edit")
+  assert.equal(jamReject.expense.amount, 350000)
+
+  const jamDirect = applyExpenseEditToTrip(trip, "jam", "e-carl", evenDraft("Van Direct", 370000, "carl"), 17)
+  assert.equal(jamDirect.ok, true)
+  if (!jamDirect.ok) throw new Error("treasurer edit on open trip should apply")
+  assert.equal(jamDirect.kind, "direct")
+  assert.equal(jamDirect.expense.amount, 370000)
+  assert.equal(jamDirect.expense.pendingEdit ?? null, null)
+
+  const carlOwn = applyExpenseEditToTrip(trip, "carl", "e-carl", evenDraft("Van Carl", 355000, "carl"), 18)
+  assert.equal(carlOwn.ok, true)
+  if (!carlOwn.ok) throw new Error("creator edit on open trip should apply")
+  assert.equal(carlOwn.kind, "direct")
+  assert.equal(carlOwn.expense.amount, 355000)
+  assert.equal(carlOwn.expense.title, "Van Carl")
+  assert.equal(carlOwn.expense.pendingEdit ?? null, null)
+
+  const palsEdit = applyExpenseEditToTrip(trip, "pals", "e-carl", evenDraft("Van Pals", 380000, "carl"), 19)
+  assert.equal(palsEdit.ok, true)
+  if (!palsEdit.ok) throw new Error("third-party edit on open trip should propose")
+  assert.equal(palsEdit.kind, "proposal")
+  assert.equal(palsEdit.expense.amount, 350000)
+  assert.equal(palsEdit.expense.pendingEdit?.editedBy, "pals")
+
+  const carlHome = homeAttention([proposed.trip], { authUid: "", profileName: "Carl", as: "carl" })
+  assert.equal(
+    carlHome.some(
+      (item) => item.kind === "review" && item.count === 1 && item.fromId === "mel" && item.expenseTitle === "Van"
+    ),
+    true
+  )
+  const palsHome = homeAttention([proposed.trip], { authUid: "", profileName: "Pals", as: "pals" })
+  assert.equal(palsHome.some((item) => item.kind === "review"), false)
+  const jamHome = homeAttention([proposed.trip], { authUid: "", profileName: "Jam", as: "jam" })
+  assert.equal(
+    jamHome.some((item) => item.kind === "review" && item.count === 1 && item.fromId === "mel"),
+    true
+  )
+  console.log("ok  open-trip edits of someone else's bill stay pending until creator or treasurer approves")
+}
+
 console.log("\nAll checks passed.")
