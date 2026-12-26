@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, seatStatus } from "../lib/claim.ts"
 import { isValidGcash, sanitizeGcash } from "../lib/gcash.ts"
-import { balances, canMemberLeaveTrip, distribute, explainMemberBalance, getTripDeleteStatus, lvl, memberCanRemove, parsePeso, peso, sharesOf, totalOf, transfers, wrappedStats } from "../lib/calc.ts"
+import { balances, canMemberLeaveTrip, distribute, explainMemberBalance, getTripDeleteStatus, lvl, memberCanRemove, parsePeso, peso, sharesOf, totalOf, transfers, wrappedStats, type DraftExpense } from "../lib/calc.ts"
+import {
+  applyExpenseEditToTrip,
+  approveExpenseEditOnTrip,
+  rejectExpenseEditOnTrip,
+} from "../lib/expense-edit.ts"
 import { hydrateState } from "../lib/hydrate.ts"
 import { expenseIdFromSlug, expenseSummaryPath, parseExpenseSummaryPath, tripPath } from "../lib/expense-route.ts"
 import { inviteUrl, isJoinCode, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
@@ -34,12 +39,13 @@ import {
   getHeroCommentary,
   getMascotAvatar,
   getWrappedVerdict,
+  pendingQueueCount,
   personaMood,
   signTaliNudge,
   TALI_NUDGE_SIGNATURE,
   wrappedRoastSeed,
 } from "../lib/companion-ai.ts"
-import { homeSeat, homeTotals, isActiveTrip, isSettledTrip } from "../lib/home-dashboard.ts"
+import { homeAttention, homeSeat, homeTotals, isActiveTrip, isSettledTrip } from "../lib/home-dashboard.ts"
 import { seed } from "../lib/seed.ts"
 import {
   activityAgo,
@@ -68,6 +74,8 @@ import {
   unackedCrownPass,
   findTakenMember,
   findTakenName,
+  canEditExpense,
+  canReviewExpenseEdit,
   gcashOf,
   memberName,
   nameKey,
@@ -1880,5 +1888,133 @@ assert.equal(expenseIdFromSlug(undefined), null)
 assert.equal(expenseIdFromSlug(["expense", "e2"]), "e2")
 assert.equal(expenseIdFromSlug(["settings"]), null)
 console.log("ok  expense summary routes")
+
+{
+  function evenDraft(title: string, amount: number, payer: string): DraftExpense {
+    return { title, amount, sc: false, payer, method: "even", ex: [], items: [] }
+  }
+  const trip: Trip = {
+    id: "t-group-edit",
+    joinCode: "EDIT-26",
+    name: "Group Edit",
+    treasurer: "jam",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "" },
+      { id: "mel", name: "Mel", gcash: "" },
+      { id: "jam", name: "Jam", gcash: "" },
+      { id: "pals", name: "Pals", gcash: "" },
+    ],
+    expenses: [
+      {
+        ...liveExpense("e-carl", "carl", 1),
+        title: "Van",
+        amount: 350000,
+        payer: "carl",
+      },
+      {
+        ...liveExpense("e-pend", "carl", 2),
+        title: "Snacks",
+        amount: 80000,
+        status: "pending",
+      },
+    ],
+    payments: [],
+  }
+
+  assert.equal(canEditExpense({ as: "mel" }, trip, trip.expenses[0]!), true)
+  assert.equal(canEditExpense({ as: "pals" }, trip, trip.expenses[0]!), true)
+  assert.equal(canEditExpense({ as: "mel" }, trip, trip.expenses[1]!), false)
+  assert.equal(canEditExpense({ as: "carl" }, trip, trip.expenses[1]!), true)
+  assert.equal(canEditExpense({ as: "jam" }, trip, trip.expenses[1]!), true)
+
+  const proposed = applyExpenseEditToTrip(trip, "mel", "e-carl", evenDraft("Van XL", 360000, "carl"), 10)
+  assert.equal(proposed.ok, true)
+  if (!proposed.ok) throw new Error("mel edit should propose")
+  assert.equal(proposed.kind, "proposal")
+  assert.equal(proposed.expense.amount, 350000)
+  assert.equal(proposed.expense.pendingEdit?.amount, 360000)
+  assert.equal(proposed.expense.pendingEdit?.editedBy, "mel")
+  assert.equal(proposed.expense.pendingEdit?.title, "Van XL")
+  assert.match(proposed.trip.activityLog?.[0]?.message || "", /Mel proposed an edit/)
+  assert.equal(canEditExpense({ as: "pals" }, proposed.trip, proposed.expense), false)
+  const conflict = applyExpenseEditToTrip(proposed.trip, "pals", "e-carl", evenDraft("Nope", 1, "carl"), 11)
+  assert.equal(conflict.ok, false)
+  if (conflict.ok) throw new Error("conflict expected")
+  assert.equal(conflict.reason, "conflict")
+
+  assert.equal(canReviewExpenseEdit({ as: "carl" }, proposed.trip, proposed.expense), true)
+  assert.equal(canReviewExpenseEdit({ as: "jam" }, proposed.trip, proposed.expense), true)
+  assert.equal(canReviewExpenseEdit({ as: "mel" }, proposed.trip, proposed.expense), false)
+  assert.equal(canReviewExpenseEdit({ as: "pals" }, proposed.trip, proposed.expense), false)
+
+  const palsApprove = approveExpenseEditOnTrip(proposed.trip, "pals", "e-carl", 12)
+  assert.equal(palsApprove.ok, false)
+  const melReject = rejectExpenseEditOnTrip(proposed.trip, "mel", "e-carl", 12)
+  assert.equal(melReject.ok, false)
+
+  const carlApprove = approveExpenseEditOnTrip(proposed.trip, "carl", "e-carl", 13)
+  assert.equal(carlApprove.ok, true)
+  if (!carlApprove.ok) throw new Error("carl should approve")
+  assert.equal(carlApprove.expense.amount, 360000)
+  assert.equal(carlApprove.expense.title, "Van XL")
+  assert.equal(carlApprove.expense.pendingEdit ?? null, null)
+  assert.match(carlApprove.trip.activityLog?.[0]?.message || "", /Carl approved Mel's edit/)
+
+  const carlReject = rejectExpenseEditOnTrip(proposed.trip, "carl", "e-carl", 14)
+  assert.equal(carlReject.ok, true)
+  if (!carlReject.ok) throw new Error("carl should reject")
+  assert.equal(carlReject.expense.amount, 350000)
+  assert.equal(carlReject.expense.title, "Van")
+  assert.equal(carlReject.expense.pendingEdit ?? null, null)
+  assert.match(carlReject.trip.activityLog?.[0]?.message || "", /Carl rejected Mel's edit/)
+
+  const jamApprove = approveExpenseEditOnTrip(proposed.trip, "jam", "e-carl", 15)
+  assert.equal(jamApprove.ok, true)
+  if (!jamApprove.ok) throw new Error("treasurer should approve")
+  assert.equal(jamApprove.expense.amount, 360000)
+  assert.match(jamApprove.trip.activityLog?.[0]?.message || "", /Jam \(treasurer\) approved Mel's edit/)
+
+  const jamReject = rejectExpenseEditOnTrip(proposed.trip, "jam", "e-carl", 16)
+  assert.equal(jamReject.ok, true)
+  if (!jamReject.ok) throw new Error("treasurer should reject")
+  assert.equal(jamReject.expense.amount, 350000)
+  assert.match(jamReject.trip.activityLog?.[0]?.message || "", /Jam \(treasurer\) rejected Mel's edit/)
+
+  const jamDirect = applyExpenseEditToTrip(trip, "jam", "e-carl", evenDraft("Van Direct", 370000, "carl"), 17)
+  assert.equal(jamDirect.ok, true)
+  if (!jamDirect.ok) throw new Error("treasurer edit should apply")
+  assert.equal(jamDirect.kind, "direct")
+  assert.equal(jamDirect.expense.amount, 370000)
+  assert.equal(jamDirect.expense.pendingEdit ?? null, null)
+  assert.match(jamDirect.trip.activityLog?.[0]?.message || "", /Jam edited/)
+
+  const carlOwn = applyExpenseEditToTrip(trip, "carl", "e-carl", evenDraft("Van Carl", 355000, "carl"), 18)
+  assert.equal(carlOwn.ok, true)
+  if (!carlOwn.ok) throw new Error("creator edit should propose")
+  assert.equal(carlOwn.kind, "proposal")
+  assert.equal(carlOwn.expense.pendingEdit?.editedBy, "carl")
+
+  const pendingMel = applyExpenseEditToTrip(trip, "mel", "e-pend", evenDraft("Snacks", 90000, "carl"), 19)
+  assert.equal(pendingMel.ok, false)
+
+  assert.equal(pendingQueueCount(proposed.trip, "carl"), 2)
+  assert.equal(pendingQueueCount(proposed.trip, "jam"), 2)
+  assert.equal(pendingQueueCount(proposed.trip, "mel"), 1)
+  const carlHome = homeAttention([proposed.trip], { authUid: "", profileName: "Carl", as: "carl" })
+  assert.equal(carlHome.some((item) => item.kind === "review" && item.count === 1), true)
+  const palsHome = homeAttention([proposed.trip], { authUid: "", profileName: "Pals", as: "pals" })
+  assert.equal(palsHome.some((item) => item.kind === "review"), false)
+  const jamHome = homeAttention([proposed.trip], { authUid: "", profileName: "Jam", as: "jam" })
+  assert.equal(jamHome.some((item) => item.kind === "review" && item.count === 2), true)
+
+  assert.equal(
+    t("en", "editWaitingBoth").replace("{creator}", "Carl").replace("{treasurer}", "Jam"),
+    "Edit waiting on Carl or Jam"
+  )
+  console.log("ok  group expense edits need creator or treasurer approval")
+}
 
 console.log("\nAll checks passed.")

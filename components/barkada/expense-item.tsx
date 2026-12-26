@@ -271,7 +271,11 @@ export function ExpenseItem({
                 <PencilIcon className="size-3.5 shrink-0" />
                 {proposalActions
                   ? t(lang, "editProposed").replace("{name}", memberName(trip, expense.pendingEdit.editedBy))
-                  : t(lang, "editWaiting").replace("{name}", memberName(trip, trip.treasurer))}
+                  : expense.addedBy === trip.treasurer
+                    ? t(lang, "editWaiting").replace("{name}", memberName(trip, trip.treasurer))
+                    : t(lang, "editWaitingBoth")
+                        .replace("{creator}", memberName(trip, expense.addedBy))
+                        .replace("{treasurer}", memberName(trip, trip.treasurer))}
               </Badge>
               <ul className="flex flex-col gap-1 text-sm">
                 {proposalLines(trip, expense, lang).map((line, index) => (

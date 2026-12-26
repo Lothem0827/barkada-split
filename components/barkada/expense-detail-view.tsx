@@ -19,12 +19,13 @@ import { ExpenseTicket } from "@/components/ui/expense-ticket"
 import { TallyButton } from "@/components/ui/tally-button"
 import { TallyHeader } from "@/components/ui/tally-header"
 import { toast } from "@/components/ui/toast"
-import { payersOf, sharesOf, totalOf } from "@/lib/calc"
+import { payersOf, peso, sharesOf, totalOf } from "@/lib/calc"
 import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import {
   canEditExpense,
+  canReviewExpenseEdit,
   editExpenseDraft,
   isTreasurer,
   memberName,
@@ -74,7 +75,7 @@ export function ExpenseDetailView({
 }) {
   const router = useRouter()
   const store = useBarkada()
-  const { state, trip, deleteExpense, openTrip } = store
+  const { state, trip, deleteExpense, openTrip, approveEdit, rejectEdit } = store
   const { lang, as, onboarded } = state
   const [draft, setDraft] = useState<ExpenseDraft | null>(null)
   const [expenseOpen, setExpenseOpen] = useState(false)
@@ -119,11 +120,13 @@ export function ExpenseDetailView({
   if (!expense) return null
 
   const treasurer = isTreasurer(state, trip)
-  const canEdit = !(expense.status === "approved" && expense.pendingEdit) && canEditExpense(state, trip, expense)
+  const canEdit = canEditExpense(state, trip, expense)
+  const canReview = canReviewExpenseEdit(state, trip, expense)
   const canDelete = canDeleteExpense(as, treasurer, expense)
   const payers = payersOf(expense)
   const shares = sharesOf(trip, expense)
   const cents = totalOf(expense)
+  const pendingEdit = expense.status === "approved" ? expense.pendingEdit : null
 
   function openEdit() {
     if (!trip || !expense) return
@@ -144,6 +147,18 @@ export function ExpenseDetailView({
     router.replace("/lakad/" + tripId)
   }
 
+  function runApproveEdit() {
+    if (!expense) return
+    const result = approveEdit(expense.id)
+    toast.add({ title: result.message, timeout: 1800 })
+  }
+
+  function runRejectEdit() {
+    if (!expense) return
+    const result = rejectEdit(expense.id)
+    toast.add({ title: result.message, timeout: 1800 })
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
       <TallyHeader
@@ -160,7 +175,7 @@ export function ExpenseDetailView({
         rightClassName="text-icon-error"
       />
 
-      <main className="flex flex-1 flex-col px-4 pt-4 pb-28">
+      <main className={`flex flex-1 flex-col px-4 pt-4 ${canReview ? "pb-44" : "pb-28"}`}>
         <ExpenseTicket
           title={expense.title}
           cents={cents}
@@ -188,6 +203,22 @@ export function ExpenseDetailView({
           methodLabel={t(lang, "splitMethod")}
           totalLabel={t(lang, "totalExpense")}
         />
+        {pendingEdit ? (
+          <div className="mt-4 flex flex-col gap-2 rounded-xl border border-amber-500/70 bg-amber-500/10 p-3">
+            <p className="text-sm font-semibold text-foreground">
+              {canReview
+                ? t(lang, "editProposed").replace("{name}", memberName(trip, pendingEdit.editedBy))
+                : expense.addedBy === trip.treasurer
+                  ? t(lang, "editWaiting").replace("{name}", memberName(trip, trip.treasurer))
+                  : t(lang, "editWaitingBoth")
+                      .replace("{creator}", memberName(trip, expense.addedBy))
+                      .replace("{treasurer}", memberName(trip, trip.treasurer))}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {expense.title} · {peso(cents)} → {pendingEdit.title} · {peso(totalOf(pendingEdit))}
+            </p>
+          </div>
+        ) : null}
         {photosOf(expense).length ? (
           <div className="mt-4 flex flex-col gap-2">
             <p className="text-sm font-semibold text-muted-foreground">{t(lang, "viewPhotos")}</p>
@@ -215,6 +246,15 @@ export function ExpenseDetailView({
             <DesignIcon name="editExpense" data-icon="inline-start" />
             {t(lang, "edit")}
           </TallyButton>
+        </div>
+      ) : canReview ? (
+        <div className="fixed inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-[max(8px,env(safe-area-inset-bottom))]">
+          <Button size="cta" className="w-full" onClick={runApproveEdit}>
+            {t(lang, "approveEdit")}
+          </Button>
+          <Button size="cta" variant="outline" className="h-auto min-h-12 w-full whitespace-normal py-3" onClick={runRejectEdit}>
+            {t(lang, "rejectEdit")}
+          </Button>
         </div>
       ) : null}
 

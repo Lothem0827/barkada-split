@@ -53,8 +53,10 @@ export function cycleWrappedRoast(tripId: string) {
 
 export function pendingQueueCount(trip: Trip, viewerId: string) {
   const pending = trip.expenses.filter((expense) => expense.status === "pending").length
-  if (viewerId !== trip.treasurer) return pending
-  const proposals = trip.expenses.filter((expense) => expense.status === "approved" && expense.pendingEdit).length
+  const proposals = trip.expenses.filter((expense) => {
+    if (expense.status !== "approved" || !expense.pendingEdit) return false
+    return viewerId === trip.treasurer || expense.addedBy === viewerId
+  }).length
   return pending + proposals
 }
 

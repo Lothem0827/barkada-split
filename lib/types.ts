@@ -644,11 +644,24 @@ export function gcashOf(trip: Trip, id: string) {
   return memberOf(trip, id).gcash || ""
 }
 
-export function isTreasurer(state: AppState, trip: Trip) {
+export function isTreasurer(state: Pick<AppState, "as">, trip: Trip) {
   return state.as === trip.treasurer
 }
 
-export function canEditExpense(state: AppState, trip: Trip, expense: Expense) {
+export function isActiveMember(trip: Trip, memberId: string) {
+  return activeMembers(trip).some((member) => member.id === memberId)
+}
+
+export function canEditExpense(state: Pick<AppState, "as">, trip: Trip, expense: Expense) {
+  if (!isActiveMember(trip, state.as) && !isTreasurer(state, trip)) return false
+  if (expense.status === "approved" && expense.pendingEdit) return false
+  if (isTreasurer(state, trip)) return true
+  if (expense.status === "approved") return isActiveMember(trip, state.as)
+  return expense.addedBy === state.as
+}
+
+export function canReviewExpenseEdit(state: Pick<AppState, "as">, trip: Trip, expense: Expense) {
+  if (expense.status !== "approved" || !expense.pendingEdit) return false
   return isTreasurer(state, trip) || expense.addedBy === state.as
 }
 
