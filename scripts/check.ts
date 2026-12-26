@@ -51,6 +51,7 @@ import {
 } from "../lib/activity.ts"
 import { flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
 import { expenseThumbUrl, getTripCoverPhoto, memoryPhotosOf } from "../lib/image-utils.ts"
+import { wrappedShareOfTrip, wrappedStorySlides } from "../lib/wrapped-story.ts"
 import { exportTrip, importTrip, sanitizeTrip } from "../lib/snapshot.ts"
 import {
   ACTIVITY_LOG_CAP,
@@ -152,6 +153,18 @@ checkTrip(empty, "empty trip")
 const noPay: Trip = { ...state.lakads[0], payments: [] }
 checkTrip(noPay, "no payments")
 console.log("ok  wrappedStats on 0 expenses / 0 payments")
+
+{
+  const emptySlides = wrappedStorySlides(empty, Date.now())
+  assert.deepEqual(emptySlides, ["intro", "bigNumber", "memories", "verdict", "receipt"])
+  const demoSlides = wrappedStorySlides(state.lakads[0]!, Date.now())
+  assert.equal(demoSlides[0], "intro")
+  assert.equal(demoSlides.at(-1), "receipt")
+  assert.ok(demoSlides.includes("financier"))
+  assert.ok(demoSlides.includes("tampo"))
+  assert.equal(wrappedShareOfTrip(50, 200), 25)
+  console.log("ok  wrapped story slides skip empty awards")
+}
 
 function rnd(n: number) {
   return Math.floor(Math.random() * n)

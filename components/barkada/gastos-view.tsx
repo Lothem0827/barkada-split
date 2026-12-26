@@ -25,6 +25,7 @@ import {
 import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
 import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
+import { WrappedCta } from "@/components/barkada/wrapped-cta"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
 import { payersOf, totalOf } from "@/lib/calc"
 import { expenseThumbUrl } from "@/lib/image-utils"
@@ -65,7 +66,7 @@ export function GastosView({
   onRejectEdit,
   onDelete,
   onInvite,
-  onOpenWrapped: _onOpenWrapped,
+  onOpenWrapped,
   onSettle,
   onActivity,
   unreadActivity = 0,
@@ -196,6 +197,9 @@ export function GastosView({
           onActivity={onActivity}
           unreadActivity={unreadActivity}
         />
+        <div className="flex justify-end">
+          <WrappedCta trip={active} variant="hero" lang={lang} onOpen={onOpenWrapped} />
+        </div>
         {showInvite ? (
           <PendingMembersBanner
             lang={lang}
