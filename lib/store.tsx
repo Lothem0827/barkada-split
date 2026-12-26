@@ -9,7 +9,6 @@ import {
   expenseAddedActivity,
   expenseApprovedActivity,
   expenseDeletedActivity,
-  expenseEditedActivity,
   expenseRejectedActivity,
   logSeatClaimed,
   memberRemovedActivity,
@@ -21,7 +20,14 @@ import {
   roundToActivity,
   seenZonedActivity,
 } from "@/lib/activity"
-import { canMemberLeaveTrip, daysOwed, draftErrorMessage, draftToExpense, getTripDeleteStatus, memberCanRemove, splitFieldsOf, totalOf } from "@/lib/calc"
+import { canMemberLeaveTrip, daysOwed, draftErrorMessage, draftToExpense, getTripDeleteStatus, memberCanRemove } from "@/lib/calc"
+import {
+  applyExpenseEditToTrip,
+  applyPendingEdit,
+  approveExpenseEditOnTrip,
+  rejectExpenseEditOnTrip,
+  withExpenseAudit,
+} from "@/lib/expense-edit"
 import { isValidGcash, sanitizeGcash } from "@/lib/gcash"
 import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, resetMemberLock, seatStatus } from "@/lib/claim"
 import { hydrateState } from "@/lib/hydrate"
@@ -59,7 +65,7 @@ import {
   STORAGE_KEY,
   activeMembers,
   activeTrip,
-  canEditExpense,
+  canReviewExpenseEdit,
   claimMember,
   collectUniqueNicknames,
   LANGS,
@@ -159,33 +165,16 @@ function applyPhoto<T extends Expense>(row: T, draft: ExpenseDraft): T {
 }
 
 function withAudit(expense: Expense, ts: number, by: string, auditNote: string, historyNote?: string) {
-  const note = (historyNote || auditNote).slice(0, 140)
-  return {
-    auditNote: auditNote.slice(0, 140),
-    edits: [...(expense.edits || []), { ts, by, note }].slice(-50),
-  }
+  return withExpenseAudit(expense, ts, by, auditNote, historyNote)
 }
 
-function applyPendingEdit(expense: Expense): Expense {
-  const proposal = expense.pendingEdit
-  if (!proposal) return { ...expense, pendingEdit: null }
-  return {
-    ...expense,
-    title: proposal.title,
-    amount: proposal.amount,
-    sc: proposal.sc,
-    payer: proposal.payer,
-    method: proposal.method,
-    ex: proposal.ex.slice(),
-    items: proposal.items.map((item) => ({
-      name: item.name,
-      price: item.price,
-      eaters: item.eaters.slice(),
-    })),
-    pendingEdit: null,
-    rejectionReason: undefined,
-    ...splitFieldsOf(proposal),
+function editReviewMessage(trip: Trip, expense: Expense, lang: Lang) {
+  const creator = memberName(trip, expense.addedBy)
+  const treasurer = memberName(trip, trip.treasurer)
+  if (expense.addedBy === trip.treasurer) {
+    return t(lang, "editSubmitted").replace("{name}", treasurer)
   }
+  return t(lang, "editSubmittedBoth").replace("{creator}", creator).replace("{treasurer}", treasurer)
 }
 
 function nowTs(state: AppState) {
@@ -812,84 +801,36 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const active = activeTrip(state)
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           const existing = active.expenses.find((expense) => expense.id === id)
-          if (!existing || !canEditExpense(state, active, existing)) {
-            return { ok: false, message: t(state.lang, "onlyT") }
+          if (!existing) return { ok: false, message: t(state.lang, "cannotEdit") }
+          if (existing.status === "approved" && existing.pendingEdit) {
+            return { ok: false, message: t(state.lang, "editBusy") }
           }
           const parsed = draftToExpense(active, draft, existing)
           if (parsed.errs.length) return { ok: false, message: draftErrorMessage(parsed.errs, state.lang) }
-          const direct = active.open || isTreasurer(state, active)
           const ts = nowTs(state)
-          const editor = memberName(active, state.as)
           const typed = (draft.note || "").trim()
-          const oldAmount = totalOf(existing)
-          const newAmount = totalOf(parsed.e)
+          const preview = applyExpenseEditToTrip(active, state.as, id, parsed.e, ts, typed)
+          if (!preview.ok) {
+            return {
+              ok: false,
+              message: t(state.lang, preview.reason === "conflict" ? "editBusy" : "cannotEdit"),
+            }
+          }
           set({
             state: withTrip(state, active.id, (item) => {
-              const next = {
-              ...item,
-              expenses: item.expenses.map((expense) => {
-                if (expense.id !== id || !canEditExpense(state, item, expense)) return expense
-                const liveDirect = item.open || state.as === item.treasurer
-                if (liveDirect) {
-                  const auditNote = `Edited by ${editor}`
-                  return applyPhoto(
-                    {
-                      ...expense,
-                      ...parsed.e,
-                      ...splitFieldsOf(parsed.e),
-                      status: "approved" as const,
-                      pendingEdit: null,
-                      rejectionReason: undefined,
-                      ts,
-                      ...withAudit(expense, ts, state.as, auditNote, typed),
-                    },
-                    draft
-                  )
-                }
-                if (expense.status === "approved") {
-                  const auditNote = `Edit proposed by ${editor}`
-                  return applyPhoto(
-                    {
-                      ...expense,
-                      pendingEdit: {
-                        ...parsed.e,
-                        ...splitFieldsOf(parsed.e),
-                        editedBy: state.as,
-                        ts,
-                      },
-                      ...withAudit(expense, ts, state.as, auditNote, typed),
-                    },
-                    draft
-                  )
-                }
-                const auditNote = `Resubmitted by ${editor}`
-                return applyPhoto(
-                  {
-                    ...expense,
-                    ...parsed.e,
-                    ...splitFieldsOf(parsed.e),
-                    status: "pending" as const,
-                    pendingEdit: null,
-                    rejectionReason: undefined,
-                    ts,
-                    ...withAudit(expense, ts, state.as, auditNote, typed),
-                  },
-                  draft
-                )
-              }),
+              const applied = applyExpenseEditToTrip(item, state.as, id, parsed.e, ts, typed)
+              if (!applied.ok) return item
+              return {
+                ...applied.trip,
+                expenses: applied.trip.expenses.map((expense) =>
+                  expense.id === id ? applyPhoto(expense, draft) : expense
+                ),
               }
-              return logActivity(
-                next,
-                expenseEditedActivity(existing, editor, state.as, oldAmount, newAmount, ts)
-              )
             }),
           })
-          if (direct) return { ok: true, message: t(state.lang, "updatedOk") }
-          if (existing.status === "approved") {
-            return {
-              ok: true,
-              message: t(state.lang, "editSubmitted").replace("{name}", memberName(active, active.treasurer)),
-            }
+          if (preview.kind === "direct") return { ok: true, message: t(state.lang, "updatedOk") }
+          if (preview.kind === "proposal") {
+            return { ok: true, message: editReviewMessage(active, existing, state.lang) }
           }
           return { ok: true, message: t(state.lang, "resubmitted") }
         },
@@ -992,63 +933,34 @@ export const useBarkadaStore = create<BarkadaStore>()(
         approveEdit: (id) => {
           const { state } = get()
           const active = activeTrip(state)
-          if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
-          const existing = active.expenses.find((expense) => expense.id === id)
-          if (!existing?.pendingEdit) return { ok: false, message: t(state.lang, "onlyT") }
+          const existing = active?.expenses.find((expense) => expense.id === id)
+          if (!active || !existing?.pendingEdit) return { ok: false, message: t(state.lang, "onlyReviewEdit") }
+          if (!canReviewExpenseEdit(state, active, existing)) {
+            return { ok: false, message: t(state.lang, "onlyReviewEdit") }
+          }
           const ts = nowTs(state)
-          const auditNote = `Edit by ${memberName(active, existing.pendingEdit.editedBy)} approved by ${memberName(active, state.as)}`
-          const oldAmount = totalOf(existing)
-          const newAmount = totalOf(existing.pendingEdit)
           set({
-            state: withTrip(state, active.id, (trip) =>
-              logActivity(
-                {
-                  ...trip,
-                  expenses: trip.expenses.map((expense) => {
-                    if (expense.id !== id || !expense.pendingEdit) return expense
-                    return {
-                      ...applyPendingEdit(expense),
-                      status: "approved" as const,
-                      ...withAudit(expense, ts, state.as, auditNote),
-                    }
-                  }),
-                },
-                expenseEditedActivity(existing, memberName(trip, state.as), state.as, oldAmount, newAmount, ts)
-              )
-            ),
+            state: withTrip(state, active.id, (trip) => {
+              const applied = approveExpenseEditOnTrip(trip, state.as, id, ts)
+              return applied.ok ? applied.trip : trip
+            }),
           })
           return { ok: true, message: t(state.lang, "editApprovedToast") }
         },
         rejectEdit: (id) => {
           const { state } = get()
           const active = activeTrip(state)
-          if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
-          const existing = active.expenses.find((expense) => expense.id === id)
-          if (!existing?.pendingEdit) return { ok: false, message: t(state.lang, "onlyT") }
+          const existing = active?.expenses.find((expense) => expense.id === id)
+          if (!active || !existing?.pendingEdit) return { ok: false, message: t(state.lang, "onlyReviewEdit") }
+          if (!canReviewExpenseEdit(state, active, existing)) {
+            return { ok: false, message: t(state.lang, "onlyReviewEdit") }
+          }
           const ts = nowTs(state)
           set({
-            state: withTrip(state, active.id, (trip) =>
-              logActivity(
-                {
-                  ...trip,
-                  expenses: trip.expenses.map((expense) => {
-                    if (expense.id !== id || !expense.pendingEdit) return expense
-                    return {
-                      ...expense,
-                      pendingEdit: null,
-                      ...withAudit(expense, ts, state.as, "Edit rejected — kept original approved bill"),
-                    }
-                  }),
-                },
-                expenseRejectedActivity(
-                  existing,
-                  memberName(trip, state.as),
-                  state.as,
-                  "kept original approved bill",
-                  ts
-                )
-              )
-            ),
+            state: withTrip(state, active.id, (trip) => {
+              const applied = rejectExpenseEditOnTrip(trip, state.as, id, ts)
+              return applied.ok ? applied.trip : trip
+            }),
           })
           return { ok: true, message: t(state.lang, "editKeptToast") }
         },

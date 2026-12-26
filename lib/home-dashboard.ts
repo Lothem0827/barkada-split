@@ -90,8 +90,12 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
         amount: payment.amount,
       })
     }
-    if (seat.id !== trip.treasurer) continue
-    const count = pendingQueueCount(trip, seat.id)
+    const count =
+      seat.id === trip.treasurer
+        ? pendingQueueCount(trip, seat.id)
+        : trip.expenses.filter(
+            (expense) => expense.status === "approved" && expense.pendingEdit && expense.addedBy === seat.id
+          ).length
     if (count > 0) {
       items.push({ kind: "review", tripId: trip.id, tripName: trip.name, tab: "gastos", count })
     }

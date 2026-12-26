@@ -139,6 +139,84 @@ export function expenseEditedActivity(
   }
 }
 
+export function expenseEditProposedActivity(
+  expense: Pick<Expense, "id" | "title">,
+  actorName: string,
+  actorId: string,
+  oldAmount: number,
+  newAmount: number,
+  ts: number
+): ActivityLogItem {
+  return {
+    id: "al-epr-" + expense.id + "-" + ts,
+    category: "gastos",
+    icon: "✏️",
+    actorId,
+    actorName,
+    message:
+      actorName +
+      " proposed an edit to '" +
+      expense.title +
+      "' (" +
+      peso(oldAmount) +
+      " → " +
+      peso(newAmount) +
+      ")",
+    amount: newAmount,
+    ts,
+  }
+}
+
+export function expenseEditApprovedActivity(
+  expense: Pick<Expense, "id" | "title" | "amount" | "sc" | "pendingEdit">,
+  proposerName: string,
+  actorName: string,
+  actorId: string,
+  treasurer: boolean,
+  ts: number
+): ActivityLogItem {
+  const role = treasurer ? " (treasurer)" : ""
+  const amount = expense.pendingEdit ? totalOf(expense.pendingEdit) : totalOf(expense)
+  return {
+    id: "al-eok-edit-" + expense.id + "-" + ts,
+    category: "gastos",
+    icon: "✓",
+    actorId,
+    actorName,
+    message: actorName + role + " approved " + proposerName + "'s edit to '" + expense.title + "'",
+    amount,
+    ts,
+  }
+}
+
+export function expenseEditRejectedActivity(
+  expense: Pick<Expense, "id" | "title" | "amount" | "sc">,
+  proposerName: string,
+  actorName: string,
+  actorId: string,
+  treasurer: boolean,
+  ts: number
+): ActivityLogItem {
+  const role = treasurer ? " (treasurer)" : ""
+  return {
+    id: "al-eno-edit-" + expense.id + "-" + ts,
+    category: "gastos",
+    icon: "↩️",
+    actorId,
+    actorName,
+    message:
+      actorName +
+      role +
+      " rejected " +
+      proposerName +
+      "'s edit to '" +
+      expense.title +
+      "' — kept original",
+    amount: totalOf(expense),
+    ts,
+  }
+}
+
 export function expenseDeletedActivity(
   expense: Expense,
   actorName: string,

@@ -8,6 +8,7 @@ import { BalanceReminderBanner } from "@/components/barkada/balance-reminder-ban
 import { ExpenseItem } from "@/components/barkada/expense-item"
 import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
 import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
+import { ViewAsBar } from "@/components/barkada/profile-sheet"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -34,6 +35,7 @@ import { useBarkada } from "@/lib/store"
 import {
   activeMembers,
   canEditExpense,
+  canReviewExpenseEdit,
   isTreasurer,
   memberName,
   type Expense,
@@ -103,14 +105,10 @@ export function GastosView({
     .filter((expense) => expense.status === "pending")
     .slice()
     .sort(newest)
-  const proposals = treasurer
-    ? visible
-        .filter(
-          (expense) => expense.status === "approved" && expense.pendingEdit
-        )
-        .slice()
-        .sort(newest)
-    : []
+  const proposals = visible
+    .filter((expense) => expense.status === "approved" && expense.pendingEdit)
+    .slice()
+    .sort(newest)
   const rejected = visible
     .filter((expense) => expense.status === "rejected")
     .slice()
@@ -145,11 +143,12 @@ export function GastosView({
   function itemProps(expense: Expense) {
     const mine = expense.addedBy === as
     const proposal = expense.status === "approved" && !!expense.pendingEdit
+    const canReview = proposal && canReviewExpenseEdit(state, active, expense)
     const recoverable = expense.status === "rejected" && (mine || treasurer)
     return {
       trip: active,
       expense,
-      proposalActions: proposal && treasurer,
+      proposalActions: canReview,
       onApprove:
         expense.status === "pending" && treasurer
           ? () => onApprove(expense.id)
@@ -159,9 +158,9 @@ export function GastosView({
           ? (reason: string) => onReject(expense.id, reason)
           : undefined,
       onApproveEdit:
-        proposal && treasurer ? () => onApproveEdit(expense.id) : undefined,
+        canReview ? () => onApproveEdit(expense.id) : undefined,
       onRejectEdit:
-        proposal && treasurer ? () => onRejectEdit(expense.id) : undefined,
+        canReview ? () => onRejectEdit(expense.id) : undefined,
       onOpen: () => onOpenExpense(expense.id),
       onEdit: proposal
         ? undefined
@@ -207,6 +206,7 @@ export function GastosView({
             onInvite={onInvite}
           />
         ) : null}
+        {state.showTestTools ? <ViewAsBar className="px-2" /> : null}
       </div>
 
       <section className="mt-6 flex flex-col gap-2">
