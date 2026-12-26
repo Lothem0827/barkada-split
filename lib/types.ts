@@ -374,6 +374,22 @@ export function nudgeMatchesPair(nudge: Nudge, debtorId: string, creditorId: str
   return nudge.to === debtorId && (nudge.from === creditorId || nudge.from === treasurerId)
 }
 
+export function nudgeCooldownRemainingMs(
+  nudges: Nudge[] | undefined,
+  debtorId: string,
+  creditorId: string,
+  treasurerId: string,
+  now: number
+) {
+  let remaining = 0
+  for (const nudge of nudges || []) {
+    if (nudge.read || !nudgeMatchesPair(nudge, debtorId, creditorId, treasurerId)) continue
+    const left = NUDGE_COOLDOWN_MS - (now - nudge.ts)
+    if (left > remaining) remaining = left
+  }
+  return remaining > 0 ? remaining : 0
+}
+
 export function hasCooldownNudge(
   nudges: Nudge[] | undefined,
   debtorId: string,
@@ -381,12 +397,7 @@ export function hasCooldownNudge(
   treasurerId: string,
   now: number
 ) {
-  return (nudges || []).some(
-    (nudge) =>
-      !nudge.read &&
-      nudgeMatchesPair(nudge, debtorId, creditorId, treasurerId) &&
-      now - nudge.ts < NUDGE_COOLDOWN_MS
-  )
+  return nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now) > 0
 }
 
 export function resolvePairNudges(

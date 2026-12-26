@@ -32,7 +32,6 @@ export function SettlementCard({
   cta,
   expanded,
   showNudge,
-  nudgeLocked,
   payBusy,
   waitingText,
   undoLabel,
@@ -57,7 +56,6 @@ export function SettlementCard({
   cta: SettlementCta
   expanded?: boolean
   showNudge?: boolean
-  nudgeLocked?: boolean
   payBusy?: boolean
   waitingText?: string
   undoLabel?: string
@@ -85,9 +83,8 @@ export function SettlementCard({
         {showNudge ? (
           <button
             type="button"
-            disabled={nudgeLocked}
             onClick={onNudge}
-            className="flex size-12 flex-col items-center justify-center gap-0.5 overflow-clip rounded-2xl bg-card p-1 disabled:opacity-50"
+            className="flex size-12 flex-col items-center justify-center gap-0.5 overflow-clip rounded-2xl bg-card p-1"
             aria-label={t(lang, "nudge")}
           >
             <BellIcon className="size-4 text-muted-foreground" />

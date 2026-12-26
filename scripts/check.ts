@@ -68,6 +68,7 @@ import {
   AVATARS,
   EXPENSE_PHOTO_CAP,
   DAY,
+  NUDGE_COOLDOWN_MS,
   PERSONAS,
   ackEmergencyLog,
   appendEmergencyLog,
@@ -84,6 +85,8 @@ import {
   gcashOf,
   memberName,
   nameKey,
+  hasCooldownNudge,
+  nudgeCooldownRemainingMs,
   resolvePairNudges,
   sanitizeProfile,
   syncProfileToClaimedMembers,
@@ -983,6 +986,74 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(otherStats.seenZoner?.id, "a")
   assert.equal(otherStats.seenZoner?.value, 2)
   console.log("ok  nudges sanitize/merge/wrapped")
+}
+
+{
+  const sentAt = 1_700_000_000_000
+  const unread: Nudge = {
+    id: "n-cd",
+    from: "a",
+    to: "b",
+    amount: 5000,
+    persona: "default",
+    message: "Please settle",
+    ts: sentAt,
+    read: false,
+    status: "unread",
+  }
+  const pair = (nudges: Nudge[] | undefined, now: number) =>
+    nudgeCooldownRemainingMs(nudges, "b", "a", "a", now)
+  const locked = (nudges: Nudge[] | undefined, now: number) =>
+    hasCooldownNudge(nudges, "b", "a", "a", now)
+
+  assert.equal(pair(undefined, sentAt), 0)
+  assert.equal(locked(undefined, sentAt), false)
+  assert.equal(pair([], sentAt), 0)
+
+  assert.equal(pair([unread], sentAt), NUDGE_COOLDOWN_MS)
+  assert.equal(locked([unread], sentAt), true)
+
+  const mid = sentAt + 3 * 60 * 60 * 1000
+  assert.equal(pair([unread], mid), NUDGE_COOLDOWN_MS - 3 * 60 * 60 * 1000)
+  assert.equal(locked([unread], mid), true)
+
+  const almost = sentAt + NUDGE_COOLDOWN_MS - 1
+  assert.equal(pair([unread], almost), 1)
+  assert.equal(locked([unread], almost), true)
+
+  const expired = sentAt + NUDGE_COOLDOWN_MS
+  assert.equal(pair([unread], expired), 0)
+  assert.equal(locked([unread], expired), false)
+  assert.equal(pair([unread], expired + 5_000), 0)
+  assert.equal(locked([unread], expired + 5_000), false)
+
+  const readNudge: Nudge = { ...unread, read: true, status: "read" }
+  assert.equal(pair([readNudge], sentAt + 1_000), 0)
+  assert.equal(locked([readNudge], sentAt + 1_000), false)
+
+  const otherPair: Nudge = { ...unread, id: "n-other", from: "c", to: "d" }
+  assert.equal(pair([otherPair], sentAt), 0)
+  assert.equal(locked([otherPair], sentAt), false)
+
+  const treasurerNudge: Nudge = { ...unread, id: "n-t", from: "t" }
+  assert.equal(
+    nudgeCooldownRemainingMs([treasurerNudge], "b", "a", "t", sentAt + 1_000),
+    NUDGE_COOLDOWN_MS - 1_000
+  )
+  assert.equal(hasCooldownNudge([treasurerNudge], "b", "a", "t", sentAt + 1_000), true)
+
+  const older: Nudge = { ...unread, id: "n-old", ts: sentAt - 60_000 }
+  const newer: Nudge = { ...unread, id: "n-new", ts: sentAt }
+  assert.equal(pair([older, newer], sentAt + 1_000), NUDGE_COOLDOWN_MS - 1_000)
+
+  const future: Nudge = { ...unread, ts: sentAt + 5_000 }
+  assert.equal(pair([future], sentAt), NUDGE_COOLDOWN_MS + 5_000)
+  assert.equal(locked([future], sentAt), true)
+
+  for (const now of [sentAt, mid, almost, expired, expired + 1]) {
+    assert.equal(locked([unread], now), pair([unread], now) > 0)
+  }
+  console.log("ok  nudge cooldown remaining agrees with hasCooldownNudge")
 }
 
 {
