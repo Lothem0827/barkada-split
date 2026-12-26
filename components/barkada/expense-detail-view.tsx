@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
+import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
 import { ExpenseSheet } from "@/components/barkada/expense-sheet"
 import { DesignIcon } from "@/components/design-system/icons"
 import { Button } from "@/components/ui/button"
@@ -19,6 +20,7 @@ import { TallyButton } from "@/components/ui/tally-button"
 import { TallyHeader } from "@/components/ui/tally-header"
 import { toast } from "@/components/ui/toast"
 import { payersOf, sharesOf, totalOf } from "@/lib/calc"
+import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import {
@@ -26,6 +28,7 @@ import {
   editExpenseDraft,
   isTreasurer,
   memberName,
+  photosOf,
   type Expense,
   type ExpenseDraft,
 } from "@/lib/types"
@@ -74,6 +77,7 @@ export function ExpenseDetailView({
   const [draft, setDraft] = useState<ExpenseDraft | null>(null)
   const [expenseOpen, setExpenseOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [photoIndex, setPhotoIndex] = useState<number | null>(null)
 
   useEffect(() => {
     if (!onboarded) {
@@ -149,7 +153,7 @@ export function ExpenseDetailView({
         <ExpenseTicket
           title={expense.title}
           cents={cents}
-          src={expense.photoUrl ?? undefined}
+          src={expenseThumbUrl(expense)}
           fronted={payers.map((row) => ({
             id: row.id,
             name: memberName(trip, row.id),
@@ -173,6 +177,25 @@ export function ExpenseDetailView({
           methodLabel={t(lang, "splitMethod")}
           totalLabel={t(lang, "totalExpense")}
         />
+        {photosOf(expense).length ? (
+          <div className="mt-4 flex flex-col gap-2">
+            <p className="text-sm font-semibold text-muted-foreground">{t(lang, "viewPhotos")}</p>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {photosOf(expense).map((photo, index) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => setPhotoIndex(index)}
+                  aria-label={t(lang, photo.type === "receipt" ? "receiptPhoto" : "memoryPhoto")}
+                  className="relative size-16 shrink-0 overflow-hidden rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt="" className="size-full object-cover" />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </main>
 
       {canEdit ? (
@@ -182,6 +205,17 @@ export function ExpenseDetailView({
             {t(lang, "edit")}
           </TallyButton>
         </div>
+      ) : null}
+
+      {photoIndex != null && photosOf(expense).length ? (
+        <ExpensePhotoViewer
+          photos={photosOf(expense)}
+          index={photoIndex}
+          title={expense.title}
+          lang={lang}
+          onClose={() => setPhotoIndex(null)}
+          onIndexChange={setPhotoIndex}
+        />
       ) : null}
 
       <ExpenseSheet

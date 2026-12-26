@@ -50,11 +50,12 @@ import {
   wrappedShareText,
 } from "../lib/activity.ts"
 import { flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
-import { getTripCoverPhoto, memoryPhotosOf } from "../lib/image-utils.ts"
+import { expenseThumbUrl, getTripCoverPhoto, memoryPhotosOf } from "../lib/image-utils.ts"
 import { exportTrip, importTrip, sanitizeTrip } from "../lib/snapshot.ts"
 import {
   ACTIVITY_LOG_CAP,
   AVATARS,
+  EXPENSE_PHOTO_CAP,
   DAY,
   PERSONAS,
   ackEmergencyLog,
@@ -72,6 +73,9 @@ import {
   resolvePairNudges,
   sanitizeProfile,
   syncProfileToClaimedMembers,
+  photoDraftFields,
+  photosOf,
+  thumbnailOf,
   type Expense,
   type Nudge,
   type Trip,
@@ -1534,6 +1538,8 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   const clean = sanitizeTrip(photoTrip)
   assert.equal(clean.coverPhotoUrl, "https://example.com/c.jpg")
   assert.equal(clean.expenses[0]?.photoUrl, "data:image/jpeg;base64,abc")
+  assert.equal(clean.expenses[0]?.photos?.[0]?.id, "legacy")
+  assert.equal(clean.expenses[0]?.photoThumbId, "legacy")
   assert.equal(memoryPhotosOf(clean).length, 3)
   assert.equal(getTripCoverPhoto(clean), "https://example.com/c.jpg")
   assert.equal(
@@ -1545,8 +1551,118 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(back.coverPhotoUrl, "https://example.com/c.jpg")
   assert.equal(back.expenses[0]?.photoUrl, undefined)
   assert.equal(back.expenses[1]?.photoUrl, undefined)
+  assert.equal(back.expenses[0]?.photos, undefined)
   assert.equal(sanitizeTrip({ ...empty, coverPhotoUrl: "javascript:alert(1)" }).coverPhotoUrl, undefined)
   console.log("ok  memory photos persist and export strips data URLs")
+}
+
+{
+  const mixed: Trip = {
+    ...empty,
+    expenses: [
+      {
+        id: "e-mix",
+        title: "Dinner",
+        amount: 20000,
+        sc: false,
+        payer: "a",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "a",
+        status: "approved",
+        ts: 3,
+        photos: [
+          { id: "p1", url: "data:image/jpeg;base64,receipt", type: "receipt" },
+          { id: "p2", url: "data:image/jpeg;base64,memory", type: "memory" },
+          { id: "p3", url: "https://example.com/extra.jpg", type: "memory" },
+          { id: "bad", url: "javascript:alert(1)", type: "memory" },
+        ],
+        photoThumbId: "p2",
+      },
+    ],
+  }
+  const clean = sanitizeTrip(mixed)
+  const expense = clean.expenses[0]
+  assert.equal(expense?.photos?.length, 3)
+  assert.equal(expense?.photoThumbId, "p2")
+  assert.equal(expense?.photoUrl, "data:image/jpeg;base64,memory")
+  assert.equal(expense?.photoType, "memory")
+  assert.equal(expenseThumbUrl(expense!), "data:image/jpeg;base64,memory")
+  assert.equal(memoryPhotosOf({ ...clean, coverPhotoUrl: undefined }).length, 2)
+  assert.equal(getTripCoverPhoto({ ...clean, coverPhotoUrl: undefined }), "data:image/jpeg;base64,memory")
+
+  const receiptThumb = sanitizeTrip({
+    ...mixed,
+    expenses: [{ ...mixed.expenses[0], photoThumbId: "p1" }],
+  })
+  assert.equal(receiptThumb.expenses[0]?.photoUrl, "data:image/jpeg;base64,receipt")
+  assert.equal(receiptThumb.expenses[0]?.photoType, "receipt")
+  assert.equal(
+    getTripCoverPhoto({ ...receiptThumb, coverPhotoUrl: undefined }),
+    "data:image/jpeg;base64,memory"
+  )
+
+  const missingThumb = sanitizeTrip({
+    ...mixed,
+    expenses: [{ ...mixed.expenses[0], photoThumbId: "gone" }],
+  })
+  assert.equal(missingThumb.expenses[0]?.photoThumbId, "p1")
+  assert.equal(thumbnailOf(missingThumb.expenses[0]!)?.id, "p1")
+
+  const tooMany = sanitizeTrip({
+    ...mixed,
+    expenses: [
+      {
+        ...mixed.expenses[0],
+        photos: Array.from({ length: EXPENSE_PHOTO_CAP + 2 }, (_, index) => ({
+          id: "p" + index,
+          url: "https://example.com/" + index + ".jpg",
+          type: "memory" as const,
+        })),
+      },
+    ],
+  })
+  assert.equal(tooMany.expenses[0]?.photos?.length, EXPENSE_PHOTO_CAP)
+
+  const exported = importTrip(
+    exportTrip({
+      ...clean,
+      expenses: [
+        {
+          ...expense!,
+          photos: [
+            { id: "keep", url: "https://example.com/keep.jpg", type: "receipt" },
+            { id: "drop", url: "data:image/jpeg;base64,drop", type: "memory" },
+          ],
+          photoThumbId: "drop",
+          photoUrl: "data:image/jpeg;base64,drop",
+          photoType: "memory",
+        },
+      ],
+    })
+  )
+  assert.equal(exported.expenses[0]?.photos?.length, 1)
+  assert.equal(exported.expenses[0]?.photoUrl, "https://example.com/keep.jpg")
+  assert.equal(exported.expenses[0]?.photoThumbId, "keep")
+
+  const legacyDraft = photoDraftFields({
+    photoUrl: "data:image/jpeg;base64,abc",
+    photoType: "receipt",
+  })
+  assert.equal(photosOf(legacyDraft).length, 1)
+  assert.equal(legacyDraft.photoThumbId, "legacy")
+  console.log("ok  multi photos keep receipts, memories, thumbnails, and legacy fields")
+}
+
+{
+  assert.equal(t("en", "takePhoto"), "Take photo")
+  assert.equal(t("en", "uploadPhoto"), "Upload from gallery")
+  assert.equal(t("tl", "takePhoto"), "Kumuha ng photo")
+  assert.equal(t("tl", "uploadPhoto"), "Mula sa gallery")
+  assert.equal(t("ceb", "takePhoto"), "Kumuha ng photo")
+  assert.equal(t("ceb", "uploadPhoto"), "Mula sa gallery")
+  console.log("ok  photo source copy covers camera and gallery")
 }
 
 {

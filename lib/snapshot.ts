@@ -2,6 +2,7 @@ import { isKeepablePhotoUrl } from "@/lib/image-utils"
 import { joinCodeFromId, normalizeJoinCode } from "@/lib/join-code"
 import {
   ACTIVITY_LOG_CAP,
+  EXPENSE_PHOTO_CAP,
   isActivityCategory,
   isEmergencyAction,
   isNudgeStatus,
@@ -12,6 +13,7 @@ import {
   type CustomKind,
   type Expense,
   type ExpenseEditProposal,
+  type ExpensePhoto,
   type Item,
   type Lang,
   type Member,
@@ -42,8 +44,23 @@ function stripHeavyPhotos(trip: Trip): Trip {
   const next: Trip = {
     ...trip,
     expenses: trip.expenses.map((expense) => {
+      const photos = (expense.photos || []).filter((photo) => keep(photo.url))
+      const thumb = photos.find((photo) => photo.id === expense.photoThumbId) || photos[0]
+      if (thumb) {
+        return {
+          ...expense,
+          photos,
+          photoThumbId: thumb.id,
+          photoUrl: thumb.url,
+          photoType: thumb.type,
+        }
+      }
       if (keep(expense.photoUrl)) return expense
-      const { photoUrl: _url, photoType: _type, ...rest } = expense
+      const rest = { ...expense }
+      delete rest.photoUrl
+      delete rest.photoType
+      delete rest.photos
+      delete rest.photoThumbId
       return rest
     }),
   }
@@ -239,6 +256,36 @@ function readProposal(raw: unknown, has: (id: string) => boolean): ExpenseEditPr
   }
 }
 
+function readExpensePhotos(expense: Record<string, unknown>): ExpensePhoto[] {
+  const photos: ExpensePhoto[] = []
+  const seen = new Set<string>()
+  const raw = Array.isArray(expense.photos) ? expense.photos : []
+  raw.forEach((row, index) => {
+    if (photos.length >= EXPENSE_PHOTO_CAP || !row || typeof row !== "object") return
+    const item = row as Record<string, unknown>
+    if (!isKeepablePhotoUrl(item.url)) return
+    const id =
+      typeof item.id === "string" && item.id.trim()
+        ? item.id.trim().slice(0, 40)
+        : "p" + String(index + 1)
+    if (seen.has(id)) return
+    seen.add(id)
+    photos.push({
+      id,
+      url: item.url,
+      type: item.type === "receipt" ? "receipt" : "memory",
+    })
+  })
+  if (!photos.length && isKeepablePhotoUrl(expense.photoUrl)) {
+    photos.push({
+      id: "legacy",
+      url: expense.photoUrl,
+      type: expense.photoType === "receipt" ? "receipt" : "memory",
+    })
+  }
+  return photos
+}
+
 export function sanitizeTrip(raw: unknown): Trip {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) bad("not a trip")
   const o = raw as Record<string, unknown>
@@ -343,9 +390,14 @@ export function sanitizeTrip(raw: unknown): Trip {
         }
       })
     }
-    if (isKeepablePhotoUrl(expense.photoUrl)) {
-      out.photoUrl = expense.photoUrl
-      if (expense.photoType === "receipt" || expense.photoType === "memory") out.photoType = expense.photoType
+    const photos = readExpensePhotos(expense)
+    if (photos.length) {
+      const thumbId = typeof expense.photoThumbId === "string" ? expense.photoThumbId : ""
+      const thumb = photos.find((photo) => photo.id === thumbId) || photos[0]
+      out.photos = photos
+      out.photoThumbId = thumb.id
+      out.photoUrl = thumb.url
+      out.photoType = thumb.type
     }
     Object.assign(out, readSplit(expense, has, true))
     if (out.splitVersion === 2 && out.method === "custom" && !out.customKind) bad("custom split")

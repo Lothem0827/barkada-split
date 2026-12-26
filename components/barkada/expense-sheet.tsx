@@ -1,8 +1,9 @@
 "use client"
 
-import { Fragment, useMemo, useRef, useState } from "react"
-import { CircleDollarSignIcon, ImagePlusIcon, PlusIcon, XIcon } from "lucide-react"
+import { Fragment, useMemo, useRef, useState, type ChangeEvent } from "react"
+import { CameraIcon, CircleDollarSignIcon, ImagePlusIcon, ImagesIcon, PlusIcon, XIcon } from "lucide-react"
 
+import { ExpensePhotoEditor } from "@/components/barkada/expense-photo-editor"
 import {
   ExpenseFormSection,
   ExpenseFormSectionHeader,
@@ -39,7 +40,6 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@/components/ui/toggle"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { draftToExpense, parsePeso, parsePercent, payersOf, peso, plain, sharesOf, totalOf } from "@/lib/calc"
 import { avatarToneAt } from "@/lib/avatar-tones"
 import { compressImage } from "@/lib/image-utils"
@@ -48,10 +48,16 @@ import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import {
   activeMembers,
+  EXPENSE_PHOTO_CAP,
   memberName,
   newItemDraft,
+  photoDraftFields,
+  photosOf,
+  thumbnailOf,
+  uid,
   type CustomKind,
   type ExpenseDraft,
+  type ExpensePhoto,
   type Lang,
   type Trip,
 } from "@/lib/types"
@@ -96,12 +102,14 @@ export function ExpenseSheet({
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoSelectedId, setPhotoSelectedId] = useState("")
   const [payerOpen, setPayerOpen] = useState(false)
   const [splitOpen, setSplitOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [multiPayers, setMultiPayers] = useState(false)
   const savingRef = useRef(false)
-  const photoRef = useRef<HTMLInputElement>(null)
+  const cameraPhotoRef = useRef<HTMLInputElement>(null)
+  const galleryPhotoRef = useRef<HTMLInputElement>(null)
 
   function handleOpenChange(next: boolean) {
     if (!next) {
@@ -111,6 +119,7 @@ export function ExpenseSheet({
       setSplitOpen(false)
       setMoreOpen(false)
       setMultiPayers(false)
+      setPhotoSelectedId("")
       setError("")
     }
     onOpenChange(next)
@@ -226,16 +235,49 @@ export function ExpenseSheet({
     handleOpenChange(false)
   }
 
-  async function pickPhoto(file: File | undefined) {
-    if (!file) return
+  async function pickPhotos(files: File[]) {
+    if (!files.length) return
+    const current = photosOf(liveDraft)
+    const room = EXPENSE_PHOTO_CAP - current.length
+    if (room <= 0) {
+      toast.add({ title: t(lang, "photoLimit").replace("{n}", String(EXPENSE_PHOTO_CAP)), timeout: 1800 })
+      return
+    }
     setPhotoBusy(true)
+    const next = current.slice()
+    let failed = false
     try {
-      patch({ photoUrl: await compressImage(file), photoType: liveDraft.photoType || "memory" })
-    } catch {
-      toast.add({ title: t(lang, "photoFailed"), timeout: 1800 })
+      for (const file of files.slice(0, room)) {
+        try {
+          next.push({ id: uid("p"), url: await compressImage(file), type: "memory" })
+        } catch {
+          failed = true
+        }
+      }
+      if (next.length !== current.length) {
+        patch(photoDraftFields({ photos: next, photoThumbId: liveDraft.photoThumbId || next[0]?.id }))
+      }
+      if (failed) toast.add({ title: t(lang, "photoFailed"), timeout: 1800 })
+      else if (files.length > room) {
+        toast.add({ title: t(lang, "photoLimit").replace("{n}", String(EXPENSE_PHOTO_CAP)), timeout: 1800 })
+      }
     } finally {
       setPhotoBusy(false)
+      setPhotoSelectedId("")
     }
+  }
+
+  function onPhotoInputChange(event: ChangeEvent<HTMLInputElement>) {
+    void pickPhotos([...(event.target.files || [])])
+    event.target.value = ""
+  }
+
+  function patchPhotos(photos: ExpensePhoto[], photoThumbId?: string) {
+    if (!photos.length) {
+      patch({ photos: [], photoThumbId: undefined, photoUrl: "", photoType: "memory" })
+      return
+    }
+    patch(photoDraftFields({ photos, photoThumbId }))
   }
 
   function splitRemainder() {
@@ -933,63 +975,75 @@ export function ExpenseSheet({
               </ExpenseFormSection>
 
               <input
-                ref={photoRef}
+                ref={cameraPhotoRef}
                 type="file"
                 accept="image/*"
                 capture="environment"
                 className="sr-only"
-                onChange={(event) => {
-                  void pickPhoto(event.target.files?.[0])
-                  event.target.value = ""
-                }}
+                onChange={onPhotoInputChange}
               />
-              {draft.photoUrl ? (
-                <ExpenseFormSection className="gap-3">
-                  <div className="flex items-start gap-2">
-                    <img src={draft.photoUrl} alt="" className="size-18 rounded-lg object-cover" />
-                    <div className="flex min-w-0 flex-1 flex-col gap-2">
-                      <ToggleGroup
-                        variant="outline"
-                        spacing={1}
-                        className="flex w-full"
-                        value={[draft.photoType === "receipt" ? "receipt" : "memory"]}
-                        onValueChange={(next) => {
-                          const picked = next[next.length - 1]
-                          if (picked === "memory" || picked === "receipt") patch({ photoType: picked })
-                        }}
-                      >
-                        <ToggleGroupItem value="memory" className="min-h-10 flex-1 px-2 text-xs">
-                          {t(lang, "memoryPhoto")}
-                        </ToggleGroupItem>
-                        <ToggleGroupItem value="receipt" className="min-h-10 flex-1 px-2 text-xs">
-                          {t(lang, "receiptPhoto")}
-                        </ToggleGroupItem>
-                      </ToggleGroup>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => patch({ photoUrl: "", photoType: "memory" })}
-                      >
-                        <XIcon data-icon="inline-start" />
-                        {t(lang, "removePhoto")}
-                      </Button>
-                    </div>
-                  </div>
-                </ExpenseFormSection>
+              <input
+                ref={galleryPhotoRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="sr-only"
+                onChange={onPhotoInputChange}
+              />
+              {photosOf(draft).length ? (
+                <ExpensePhotoEditor
+                  lang={lang}
+                  photos={photosOf(draft)}
+                  thumbId={thumbnailOf(draft)?.id}
+                  selectedId={photoSelectedId}
+                  busy={photoBusy}
+                  onSelect={setPhotoSelectedId}
+                  onChangeType={(id, type) =>
+                    patchPhotos(
+                      photosOf(draft).map((photo) => (photo.id === id ? { ...photo, type } : photo)),
+                      draft.photoThumbId
+                    )
+                  }
+                  onSetThumb={(id) => patchPhotos(photosOf(draft), id)}
+                  onRemove={(id) => {
+                    const next = photosOf(draft).filter((photo) => photo.id !== id)
+                    const thumbId = draft.photoThumbId === id ? next[0]?.id : draft.photoThumbId
+                    patchPhotos(next, thumbId)
+                    setPhotoSelectedId(thumbId || next[0]?.id || "")
+                  }}
+                  onTakePhoto={() => cameraPhotoRef.current?.click()}
+                  onUpload={() => galleryPhotoRef.current?.click()}
+                />
               ) : (
-                <ExpenseFormSection padding="compact">
-                  <button
-                    type="button"
-                    disabled={photoBusy}
-                    onClick={() => photoRef.current?.click()}
-                    className={cn(
-                      "inline-flex items-center justify-center gap-2 text-base font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-                    )}
-                  >
+                <ExpenseFormSection padding="compact" className="gap-3">
+                  <p className="inline-flex items-center justify-center gap-2 text-base font-semibold text-foreground">
                     <ImagePlusIcon className="size-5" aria-hidden />
                     {t(lang, "addPhoto")}
-                  </button>
+                  </p>
+                  <div className="flex w-full flex-col gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="touch"
+                      className="w-full"
+                      disabled={photoBusy}
+                      onClick={() => cameraPhotoRef.current?.click()}
+                    >
+                      <CameraIcon data-icon="inline-start" />
+                      {t(lang, "takePhoto")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="touch"
+                      className="w-full"
+                      disabled={photoBusy}
+                      onClick={() => galleryPhotoRef.current?.click()}
+                    >
+                      <ImagesIcon data-icon="inline-start" />
+                      {t(lang, "uploadPhoto")}
+                    </Button>
+                  </div>
                 </ExpenseFormSection>
               )}
 
@@ -1065,7 +1119,7 @@ function moreSummary(lang: Lang, trip: Trip, draft: ExpenseDraft) {
   }
   if (Object.values(draft.discounts).some((value) => value.trim())) bits.push(t(lang, "discountOn"))
   if (draft.sc) bits.push(t(lang, "sc"))
-  if (draft.photoUrl) bits.push(t(lang, "photoOn"))
+  if (photosOf(draft).length) bits.push(t(lang, "photoOn"))
   return bits.join(" · ")
 }
 

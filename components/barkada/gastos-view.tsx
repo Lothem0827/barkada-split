@@ -27,6 +27,7 @@ import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
 import { payersOf, totalOf } from "@/lib/calc"
+import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -232,7 +233,7 @@ export function GastosView({
                       title={expense.title}
                       detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
                       cents={totalOf(expense)}
-                      src={expense.photoUrl ?? undefined}
+                      src={expenseThumbUrl(expense)}
                       onOpen={() =>
                         router.push(
                           "/lakad/" + active.id + "/expense/" + expense.id

@@ -70,6 +70,7 @@ import {
   logActivity,
   memberName,
   memberOf,
+  photoDraftFields,
   isAvatar,
   sanitizeProfile,
   syncProfileToClaimedMembers,
@@ -147,13 +148,14 @@ function markDirty(state: AppState, tripId: string): AppState {
 }
 
 function applyPhoto<T extends Expense>(row: T, draft: ExpenseDraft): T {
-  if (draft.photoUrl) {
-    return { ...row, photoUrl: draft.photoUrl, photoType: draft.photoType === "receipt" ? "receipt" : "memory" }
-  }
+  const fields = photoDraftFields(draft)
   const next = { ...row }
   delete next.photoUrl
   delete next.photoType
-  return next
+  delete next.photos
+  delete next.photoThumbId
+  if (!fields.photos?.length || !fields.photoUrl) return next
+  return { ...next, ...fields }
 }
 
 function withAudit(expense: Expense, ts: number, by: string, auditNote: string, historyNote?: string) {
