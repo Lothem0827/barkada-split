@@ -12,7 +12,10 @@ import {
 } from "@/lib/types"
 
 export function canCancelSent(as: string, trip: Trip, payment: Payment) {
-  return payment.status === "sent" && (as === payment.from || as === trip.treasurer)
+  return (
+    payment.status === "sent" &&
+    (as === payment.from || as === payment.to || as === trip.treasurer)
+  )
 }
 
 export function canRevertConfirmed(as: string, trip: Trip, payment: Payment) {
