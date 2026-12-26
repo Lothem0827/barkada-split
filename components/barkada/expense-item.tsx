@@ -16,10 +16,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { MoreExpenseActionsButton } from "@/components/ui/icon-button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
+import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
 import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds } from "@/lib/calc"
+import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { memberName, type Expense, type Lang, type Trip } from "@/lib/types"
+import { memberName, photosOf, type Expense, type Lang, type Trip } from "@/lib/types"
 import { cn } from "cn"
 
 const METHOD_KEY: Record<Expense["method"], CopyKey> = {
@@ -149,6 +151,9 @@ export function ExpenseItem({
   const [returning, setReturning] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
+  const [photoIndex, setPhotoIndex] = useState(0)
+  const photos = photosOf(expense)
+  const thumbUrl = expenseThumbUrl(expense)
   const shares = sharesOf(trip, expense)
   const pending = expense.status === "pending"
   const rejected = expense.status === "rejected"
@@ -185,18 +190,23 @@ export function ExpenseItem({
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              {expense.photoUrl ? (
+              {thumbUrl ? (
                 <button
                   type="button"
                   className="size-12 shrink-0 overflow-hidden rounded-2xl bg-mascot-peach"
                   onClick={(event) => {
                     event.stopPropagation()
+                    const thumbIndex = Math.max(
+                      0,
+                      photos.findIndex((photo) => photo.url === thumbUrl)
+                    )
+                    setPhotoIndex(thumbIndex)
                     setPhotoOpen(true)
                   }}
-                  aria-label={expense.title}
+                  aria-label={t(lang, "viewPhotos")}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={expense.photoUrl} alt="" className="size-full object-cover" />
+                  <img src={thumbUrl} alt="" className="size-full object-cover" />
                 </button>
               ) : null}
               <div className="flex min-w-0 flex-col gap-1.5">
@@ -404,21 +414,16 @@ export function ExpenseItem({
           </DrawerContent>
         </Drawer>
       ) : null}
-      {photoOpen && expense.photoUrl ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={expense.title}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-5 text-white"
-          onClick={() => setPhotoOpen(false)}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={expense.photoUrl} alt={expense.title} className="max-h-[75dvh] max-w-full object-contain" />
-          <p className="mt-3 text-center text-base font-semibold">{expense.title}</p>
-          <p className="text-sm opacity-80">
-            {payerLabel(trip, expense)} · {peso(totalOf(expense))}
-          </p>
-        </div>
+      {photoOpen && photos.length ? (
+        <ExpensePhotoViewer
+          photos={photos}
+          index={photoIndex}
+          title={expense.title}
+          subtitle={`${payerLabel(trip, expense)} · ${peso(totalOf(expense))}`}
+          lang={lang}
+          onClose={() => setPhotoOpen(false)}
+          onIndexChange={setPhotoIndex}
+        />
       ) : null}
     </>
   )

@@ -1,5 +1,5 @@
 import { peso, totalOf } from "@/lib/calc"
-import type { Expense, Trip } from "@/lib/types"
+import { photosOf, thumbnailOf, type Expense, type ExpensePhoto, type Trip } from "@/lib/types"
 
 const DATA_MAX = 150_000
 const HTTPS_MAX = 500
@@ -12,7 +12,7 @@ export function isKeepablePhotoUrl(value: unknown): value is string {
 
 export function compressImage(file: File, maxDim = 800, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/")) {
+    if (file.type && !file.type.startsWith("image/")) {
       reject(new Error("not-image"))
       return
     }
@@ -42,6 +42,10 @@ export function compressImage(file: File, maxDim = 800, quality = 0.72): Promise
 
 export type MemoryPhoto = { url: string; caption?: string }
 
+export function memoryPhotosOnExpense(expense: Expense): ExpensePhoto[] {
+  return photosOf(expense).filter((photo) => photo.type !== "receipt")
+}
+
 export function memoryPhotosOf(trip: Trip): MemoryPhoto[] {
   const seen = new Set<string>()
   const out: MemoryPhoto[] = []
@@ -53,21 +57,25 @@ export function memoryPhotosOf(trip: Trip): MemoryPhoto[] {
   push(trip.coverPhotoUrl)
   for (const url of trip.wrappedPhotos || []) push(url)
   trip.expenses
-    .filter((expense): expense is Expense & { photoUrl: string } =>
-      expense.status === "approved" && !!expense.photoUrl && expense.photoType !== "receipt"
-    )
+    .filter((expense) => expense.status === "approved")
     .sort((a, b) => b.ts - a.ts)
-    .forEach((expense) => push(expense.photoUrl, expense.title + " • " + peso(totalOf(expense))))
+    .forEach((expense) => {
+      const caption = expense.title + " • " + peso(totalOf(expense))
+      memoryPhotosOnExpense(expense).forEach((photo) => push(photo.url, caption))
+    })
   return out
 }
 
 export function getTripCoverPhoto(trip: Trip): string | null {
   if (typeof trip.coverPhotoUrl === "string" && trip.coverPhotoUrl) return trip.coverPhotoUrl
-  return (
-    trip.expenses.find(
-      (expense) => expense.status === "approved" && expense.photoUrl && expense.photoType !== "receipt"
-    )?.photoUrl || null
+  const expense = trip.expenses.find(
+    (row) => row.status === "approved" && memoryPhotosOnExpense(row).length > 0
   )
+  return expense ? memoryPhotosOnExpense(expense)[0]?.url || null : null
+}
+
+export function expenseThumbUrl(expense: Expense) {
+  return thumbnailOf(expense)?.url
 }
 
 export function tripCoverUrl(trip: Trip) {

@@ -91,6 +91,16 @@ export type ExpenseEditProposal = {
   ts: number
 } & SplitFields
 
+export type ExpensePhotoType = "memory" | "receipt"
+
+export type ExpensePhoto = {
+  id: string
+  url: string
+  type: ExpensePhotoType
+}
+
+export const EXPENSE_PHOTO_CAP = 6
+
 export type Expense = {
   id: string
   title: string
@@ -109,7 +119,9 @@ export type Expense = {
   at?: number
   edits?: EditNote[]
   photoUrl?: string | null
-  photoType?: "memory" | "receipt"
+  photoType?: ExpensePhotoType
+  photos?: ExpensePhoto[]
+  photoThumbId?: string
 } & SplitFields
 
 export type Payment = {
@@ -241,7 +253,9 @@ export type ExpenseDraft = {
   receipt: string
   note: string
   photoUrl?: string
-  photoType?: "memory" | "receipt"
+  photoType?: ExpensePhotoType
+  photos?: ExpensePhoto[]
+  photoThumbId?: string
   participants: string[]
   customKind: CustomKind
   custom: Record<string, string>
@@ -747,9 +761,56 @@ export function editExpenseDraft(trip: Trip, expense: Expense, viewerId?: string
       : [{ id: source.payer, amount: "" }],
     discounts,
     keepLegacy: legacy,
-    ...(expense.photoUrl
-      ? { photoUrl: expense.photoUrl, photoType: expense.photoType === "receipt" ? "receipt" as const : "memory" as const }
-      : {}),
+    ...photoDraftFields(expense),
+  }
+}
+
+export function photosOf(
+  expense: Pick<Expense, "photos" | "photoUrl" | "photoType"> | Pick<ExpenseDraft, "photos" | "photoUrl" | "photoType">
+): ExpensePhoto[] {
+  if (Array.isArray(expense.photos) && expense.photos.length) {
+    return expense.photos
+      .filter((photo) => photo && typeof photo.url === "string" && photo.url)
+      .slice(0, EXPENSE_PHOTO_CAP)
+      .map((photo) => ({
+        id: photo.id || "legacy",
+        url: photo.url,
+        type: photo.type === "receipt" ? "receipt" : "memory",
+      }))
+  }
+  if (expense.photoUrl) {
+    return [
+      {
+        id: "legacy",
+        url: expense.photoUrl,
+        type: expense.photoType === "receipt" ? "receipt" : "memory",
+      },
+    ]
+  }
+  return []
+}
+
+export function thumbnailOf(
+  expense: Pick<Expense, "photos" | "photoUrl" | "photoType" | "photoThumbId"> | Pick<ExpenseDraft, "photos" | "photoUrl" | "photoType" | "photoThumbId">
+): ExpensePhoto | null {
+  const photos = photosOf(expense)
+  if (!photos.length) return null
+  return photos.find((photo) => photo.id === expense.photoThumbId) ?? photos[0]
+}
+
+export function photoDraftFields(
+  expense:
+    | Pick<Expense, "photos" | "photoUrl" | "photoType" | "photoThumbId">
+    | Pick<ExpenseDraft, "photos" | "photoUrl" | "photoType" | "photoThumbId">
+): Pick<ExpenseDraft, "photos" | "photoThumbId" | "photoUrl" | "photoType"> {
+  const photos = photosOf(expense)
+  const thumb = thumbnailOf({ ...expense, photos })
+  if (!thumb) return {}
+  return {
+    photos,
+    photoThumbId: thumb.id,
+    photoUrl: thumb.url,
+    photoType: thumb.type,
   }
 }
 
