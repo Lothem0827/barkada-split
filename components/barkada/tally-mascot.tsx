@@ -10,7 +10,7 @@ export function TallyMascot({
   return (
     <span
       className={cn(
-        "relative shrink-0 overflow-hidden rounded-2xl bg-mascot-peach",
+        "relative inline-flex shrink-0 overflow-hidden rounded-2xl bg-mascot-peach",
         size === 48 ? "size-12" : "size-10",
         className
       )}

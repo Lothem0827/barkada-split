@@ -10,7 +10,7 @@ import {
   fixtureViewerId,
   hasSeedTrip,
 } from "@/components/design-system/fixtures"
-import { PreviewFrame, Section, StateRow } from "@/components/design-system/section"
+import { InteractiveRow, PreviewFrame, Section, StateRow } from "@/components/design-system/section"
 import { ActivityLogCard } from "@/components/barkada/activity-log"
 import { AmountBumpers } from "@/components/barkada/amount-bumpers"
 import { AppShellSkeleton } from "@/components/barkada/app-shell-skeleton"
@@ -42,6 +42,7 @@ import { SulkMeter } from "@/components/barkada/sulk-meter"
 import { MascotAvatar, TaliStrip } from "@/components/barkada/tali-strip"
 import { WrappedCard } from "@/components/barkada/wrapped-card"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
+import { WrappedStorySlide } from "@/components/barkada/wrapped-story-slides"
 import { Button } from "@/components/ui/button"
 import { Tabs } from "@/components/ui/tabs"
 import { useBarkada } from "@/lib/store"
@@ -210,6 +211,52 @@ export function BarkadaGallery() {
           />
         </StateRow>
 
+        <InteractiveRow className="w-full">
+          <Button size="sm" onClick={() => openSheet("wrapped")}>
+            Open Lakad Wrapped story
+          </Button>
+        </InteractiveRow>
+        <StateRow label="WrappedStorySlide" className="w-full">
+          <div className="h-96 w-56 overflow-hidden rounded-3xl">
+            <WrappedStorySlide
+              id="intro"
+              trip={fixtureTrip}
+              now={fixtureNow}
+              lang={fixtureLang}
+              seed={0}
+              interactive={false}
+              chrome={false}
+              onAddPhotos={() => undefined}
+              onNewRoast={() => undefined}
+            />
+          </div>
+          <div className="h-96 w-56 overflow-hidden rounded-3xl">
+            <WrappedStorySlide
+              id="bigNumber"
+              trip={fixtureTrip}
+              now={fixtureNow}
+              lang={fixtureLang}
+              seed={0}
+              interactive={false}
+              chrome={false}
+              onAddPhotos={() => undefined}
+              onNewRoast={() => undefined}
+            />
+          </div>
+          <div className="h-96 w-56 overflow-hidden rounded-3xl">
+            <WrappedStorySlide
+              id="verdict"
+              trip={fixtureTrip}
+              now={fixtureNow}
+              lang={fixtureLang}
+              seed={0}
+              interactive={false}
+              chrome={false}
+              onAddPhotos={() => undefined}
+              onNewRoast={() => undefined}
+            />
+          </div>
+        </StateRow>
         <StateRow label="WrappedCard" className="w-full">
           <WrappedCard trip={fixtureTrip} now={fixtureNow} lang={fixtureLang} interactive={false} />
         </StateRow>
