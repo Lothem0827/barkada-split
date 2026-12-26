@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { DesignIcon } from "@/components/design-system/icons"
+import { FilteredEmpty } from "@/components/ui/active-filter"
 import { BalanceReminderBanner } from "@/components/ui/balance-reminder-banner"
 import { BalanceSummaryPanel } from "@/components/ui/balance-summary-panel"
 import {
@@ -276,7 +277,12 @@ export function HomeView({
                 className="h-auto w-auto gap-1.5 border-0 bg-transparent px-0 py-0 font-sans text-sm font-semibold text-text-heading shadow-none focus-visible:ring-0 data-[size=sm]:h-auto [&_svg:last-child]:hidden"
               >
                 <DesignIcon name="filter" size={14} className="size-3.5" />
-                <span>{t(lang, "homeSeeAll")}</span>
+                <span>
+                  {t(lang, bucket === "active" ? "homeActive" : "homeSettled").replace(
+                    "{n}",
+                    String(bucket === "active" ? active.length : settled.length)
+                  )}
+                </span>
               </SelectTrigger>
               <SelectContent align="end">
                 <SelectItem value="active">
@@ -345,6 +351,12 @@ export function HomeView({
               )
             })}
           </div>
+        ) : lakads.length ? (
+          <FilteredEmpty
+            message={t(lang, bucket === "active" ? "homeEmptyActive" : "homeEmptySettled")}
+            showAllLabel={t(lang, bucket === "active" ? "homeShowSettled" : "homeShowActive")}
+            onShowAll={() => setBucket(bucket === "active" ? "settled" : "active")}
+          />
         ) : (
           <div className="rounded-4xl bg-card px-6 py-8 text-center text-muted-foreground">
             {t(lang, "emptyHome")}

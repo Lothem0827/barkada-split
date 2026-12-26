@@ -1,6 +1,7 @@
 "use client"
 
 import { AdmissionExpenseCardPanel } from "@/components/design-system/admission-expense-card"
+import { ActiveFilterPanel } from "@/components/design-system/active-filter"
 import { AmountDisplayPanel } from "@/components/design-system/amount-display"
 import { AvatarsPanel } from "@/components/design-system/avatars"
 import { BalanceReminderBannerPanel } from "@/components/design-system/balance-reminder-banner"
@@ -43,6 +44,7 @@ const NAV = [
   { href: "#expense-items-card", label: "Expense items card" },
   { href: "#item-list-card", label: "Item list card" },
   { href: "#select-chip", label: "Select chip" },
+  { href: "#active-filter", label: "Active filter" },
   { href: "#trip-code-badge", label: "Trip code badge" },
   { href: "#trip-card", label: "Trip card" },
   { href: "#details-accordion", label: "Details accordion" },
@@ -108,6 +110,7 @@ export function DesignSystemGallery() {
           <ExpenseItemsCardPanel />
           <ItemListCardPanel />
           <SelectChipPanel />
+          <ActiveFilterPanel />
           <TripCodeBadgePanel />
           <TripCardPanel />
           <DetailsAccordionPanel />

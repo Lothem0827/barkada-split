@@ -23,6 +23,7 @@ import {
 
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
+import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -136,6 +137,18 @@ export function ActivityLogCard({
   const active = FILTERS.find((pill) => pill.id === filter) ?? FILTERS[0]
   const filtered = filter === "all" ? items : items.filter((item) => item.category === filter)
   const EmptyIcon = active.empty === "activityEmptyBayad" ? EyeIcon : active.icon
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        FILTERS.map((pill) => [
+          pill.id,
+          pill.id === "all"
+            ? items.length
+            : items.filter((item) => item.category === pill.id).length,
+        ])
+      ) as Record<(typeof FILTERS)[number]["id"], number>,
+    [items]
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -144,6 +157,15 @@ export function ActivityLogCard({
         title={t(lang, "activityLog")}
         onFilter={() => setFilterOpen(true)}
       />
+      {filter !== "all" ? (
+        <div className="flex flex-wrap items-center gap-2 px-2">
+          <ActiveFilterChip
+            label={t(lang, active.label)}
+            clearLabel={t(lang, "filterClear")}
+            onClear={() => setFilter("all")}
+          />
+        </div>
+      ) : null}
 
       <WrappedCta trip={trip} variant="activity" lang={lang} onOpen={onOpenWrapped} />
 
@@ -169,6 +191,14 @@ export function ActivityLogCard({
             </li>
           ))}
         </ul>
+      ) : filter !== "all" && items.length ? (
+        <FilteredEmpty
+          icon={<EmptyIcon />}
+          message={t(lang, active.empty)}
+          showAllLabel={t(lang, "filterShowAll")}
+          onShowAll={() => setFilter("all")}
+          className="border-0"
+        />
       ) : (
         <p className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
           <EmptyIcon className="size-3.5 shrink-0" />
@@ -192,7 +222,7 @@ export function ActivityLogCard({
                   setFilterOpen(false)
                 }}
               >
-                {t(lang, pill.label)}
+                {`${t(lang, pill.label)} (${counts[pill.id]})`}
               </Button>
             ))}
           </div>
