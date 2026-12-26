@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 import type { Lang } from "@/lib/types"
 
 export type SettlementPortrait = "celebration" | "overdue" | "current"
-export type SettlementCta = "confirm" | "markPaid" | "none"
+export type SettlementCta = "confirm" | "markPaid" | "ivePaid" | "none"
 
 const PORTRAIT_SRC: Record<SettlementPortrait, string> = {
   celebration: "/settle/celebration.png",
@@ -34,10 +34,13 @@ export function SettlementCard({
   showNudge,
   nudgeLocked,
   payBusy,
+  waitingText,
+  undoLabel,
   onToggleExpand,
   onNudge,
   onConfirm,
   onMarkPaid,
+  onUndo,
   children,
   className,
   cardRef,
@@ -56,10 +59,13 @@ export function SettlementCard({
   showNudge?: boolean
   nudgeLocked?: boolean
   payBusy?: boolean
+  waitingText?: string
+  undoLabel?: string
   onToggleExpand?: () => void
   onNudge?: () => void
   onConfirm?: () => void
   onMarkPaid?: () => void
+  onUndo?: () => void
   children?: ReactNode
   className?: string
   cardRef?: (node: HTMLElement | null) => void
@@ -139,6 +145,19 @@ export function SettlementCard({
           </Button>
         ) : null}
 
+        {cta === "ivePaid" && onMarkPaid ? (
+          <Button
+            type="button"
+            size="cta"
+            disabled={payBusy}
+            onClick={onMarkPaid}
+            className="w-full rounded-full"
+          >
+            <BanknoteIcon data-icon="inline-start" />
+            {t(lang, "ivePaid")}
+          </Button>
+        ) : null}
+
         {cta === "markPaid" && onMarkPaid ? (
           <button
             type="button"
@@ -148,6 +167,21 @@ export function SettlementCard({
           >
             <BanknoteIcon className="size-4" />
             {t(lang, "markPaidBehalf")}
+          </button>
+        ) : null}
+
+        {waitingText ? (
+          <p className="w-full text-center text-sm font-medium text-muted-foreground">{waitingText}</p>
+        ) : null}
+
+        {onUndo ? (
+          <button
+            type="button"
+            disabled={payBusy}
+            onClick={onUndo}
+            className="flex w-full items-center justify-center rounded-xl p-3 text-sm font-semibold text-muted-foreground disabled:opacity-50"
+          >
+            {undoLabel ?? t(lang, "cancel")}
           </button>
         ) : null}
       </div>

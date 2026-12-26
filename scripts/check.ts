@@ -26,6 +26,7 @@ import { incomingExpenseNotices } from "../lib/sync-notify.ts"
 import {
   applyUndoPayment,
   canCancelSent,
+  canConfirmPayment,
   canConfirmTransfer,
   canCopyTransfer,
   canMarkTransferSent,
@@ -1113,6 +1114,9 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(canCancelSent("pals", siargao, sentPay), true)
   assert.equal(canCancelSent("carl", siargao, sentPay), true)
   assert.equal(canCancelSent("mel", siargao, sentPay), false)
+  assert.equal(canConfirmPayment("carl", siargao, sentPay), true)
+  assert.equal(canConfirmPayment("pals", siargao, sentPay), false)
+  assert.equal(canConfirmPayment("mel", siargao, sentPay), false)
   assert.equal(canRevertConfirmed("carl", siargao, confirmedPay), true)
   assert.equal(canRevertConfirmed("jam", siargao, confirmedPay), false)
   assert.equal(canRevertConfirmed("jam", siargao, otherConfirmed), true)
@@ -1120,6 +1124,26 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(canRevertConfirmed("mel", siargao, otherConfirmed), false)
   assert.equal(applyUndoPayment(siargao, sentPay, "mel", Date.now()).ok, false)
   assert.equal(applyUndoPayment(siargao, confirmedPay, "jam", Date.now()).ok, false)
+
+  const sentToJam = {
+    id: "p-sent-jam",
+    from: "mel",
+    to: "jam",
+    amount: 15000,
+    status: "sent" as const,
+    ts: Date.now(),
+    daysLate: 2,
+  }
+  const tripWithJamSent = { ...siargao, payments: [...siargao.payments, sentToJam] }
+  assert.equal(canCancelSent("mel", tripWithJamSent, sentToJam), true)
+  assert.equal(canCancelSent("jam", tripWithJamSent, sentToJam), true)
+  assert.equal(canCancelSent("carl", tripWithJamSent, sentToJam), true)
+  assert.equal(canCancelSent("pals", tripWithJamSent, sentToJam), false)
+  assert.equal(canConfirmPayment("jam", tripWithJamSent, sentToJam), true)
+  assert.equal(canConfirmPayment("carl", tripWithJamSent, sentToJam), true)
+  assert.equal(canConfirmPayment("mel", tripWithJamSent, sentToJam), false)
+  assert.equal(canConfirmPayment("pals", tripWithJamSent, sentToJam), false)
+  assert.equal(applyUndoPayment(tripWithJamSent, sentToJam, "pals", Date.now()).ok, false)
 
   const balsBeforeSent = balances(siargao)
   const cancelled = applyUndoPayment(siargao, sentPay, "pals", Date.now())
@@ -1130,6 +1154,17 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.deepEqual(balances(cancelled.trip), balsBeforeSent)
   assert.equal((cancelled.trip.nudges || []).length, (siargao.nudges || []).length)
   checkTrip(cancelled.trip, "cancel sent")
+
+  const balsBeforeJamSent = balances(tripWithJamSent)
+  for (const actor of ["mel", "jam", "carl"] as const) {
+    const undone = applyUndoPayment(tripWithJamSent, sentToJam, actor, Date.now())
+    assert.equal(undone.ok, true)
+    if (!undone.ok) throw new Error("expected cancel by " + actor)
+    assert.equal(undone.kind, "cancel")
+    assert.equal(undone.trip.payments.some((payment) => payment.id === sentToJam.id), false)
+    assert.deepEqual(balances(undone.trip), balsBeforeJamSent)
+    checkTrip(undone.trip, "cancel sent by " + actor)
+  }
 
   const balsBeforeConfirm = balances(siargao)
   const stamp = Date.now()

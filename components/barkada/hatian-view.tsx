@@ -41,6 +41,7 @@ import {
 import { signTaliNudge } from "@/lib/companion-ai"
 import { sulkMeta, t, type CopyKey } from "@/lib/i18n"
 import {
+  canCancelSent,
   canConfirmTransfer,
   canMarkTransferSent,
   canNudgeTransfer,
@@ -85,7 +86,7 @@ export function HatianView({
   onOpenWrapped: () => void
 }) {
   const store = useBarkada()
-  const { state, trip, now, markPaid, confirmPayment, sendNudge } = store
+  const { state, trip, now, markPaid, confirmPayment, undoPayment, sendNudge } = store
   const treasurer = trip ? isTreasurer(state, trip) : false
   const [hatianScope, setHatianScope] = useState<HatianScope>(treasurer ? "all" : "mine")
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
@@ -217,6 +218,11 @@ export function HatianView({
                 !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
               const showMarkPaid =
                 !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
+              const showIvePaid = showMarkPaid && role === "debtor"
+              const showMarkPaidBehalf =
+                showMarkPaid && (role === "creditor" || role === "treasurer_overseeing")
+              const showUndo = !!pending && canCancelSent(as, trip, pending)
+              const showWaiting = !!pending && role === "debtor"
               const showNudge =
                 canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
               const nudgeLocked = hasCooldownNudge(
@@ -234,9 +240,11 @@ export function HatianView({
                   : "current"
               const cta: SettlementCta = showConfirm
                 ? "confirm"
-                : showMarkPaid
-                  ? "markPaid"
-                  : "none"
+                : showIvePaid
+                  ? "ivePaid"
+                  : showMarkPaidBehalf
+                    ? "markPaid"
+                    : "none"
               const subtitle =
                 role === "debtor"
                   ? t(lang, "youPay").replace("{name}", toName)
@@ -265,6 +273,18 @@ export function HatianView({
                   showNudge={showNudge}
                   nudgeLocked={nudgeLocked}
                   payBusy={payBusy}
+                  waitingText={
+                    showWaiting
+                      ? t(lang, "sentWait").replace("{name}", toName)
+                      : undefined
+                  }
+                  undoLabel={
+                    showUndo
+                      ? role === "debtor"
+                        ? t(lang, "cancel")
+                        : t(lang, "notPaidYetUndo")
+                      : undefined
+                  }
                   onToggleExpand={() =>
                     setExpandedMathId((current) => (current === mathId ? null : mathId))
                   }
@@ -276,6 +296,11 @@ export function HatianView({
                   }
                   onMarkPaid={() =>
                     runPay(() => markPaid(row.from, row.to, row.amount))
+                  }
+                  onUndo={
+                    pending && showUndo
+                      ? () => runPay(() => undoPayment(pending.id))
+                      : undefined
                   }
                   cardRef={(node) => {
                     cardRefs.current[key] = node
