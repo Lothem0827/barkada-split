@@ -1,6 +1,14 @@
 import { balances, transfers } from "@/lib/calc"
 import { pendingQueueCount, type MascotMood } from "@/lib/companion-ai"
-import { activeMembers, nameKey, newestUnreadNudge, type Member, type Tab, type Trip } from "@/lib/types"
+import {
+  activeMembers,
+  hatianKeyForNudge,
+  nameKey,
+  newestUnreadNudge,
+  type Member,
+  type Tab,
+  type Trip,
+} from "@/lib/types"
 
 export type HomeIds = { authUid: string; profileName: string; as?: string }
 
@@ -14,6 +22,16 @@ export type AttentionItem = {
   count?: number
   expenseTitle?: string
   editOnly?: boolean
+  /** Nudge id so Home can mark it seen without opening the trip. */
+  nudgeId?: string
+  /** Settle pair key (`from>to`) so Pay lands on the right card. */
+  focusKey?: string
+}
+
+const ATTENTION_RANK: Record<AttentionItem["kind"], number> = {
+  nudge: 0,
+  confirm: 1,
+  review: 2,
 }
 
 export function homeSeat(trip: Trip, ids: HomeIds): Member | null {
@@ -79,6 +97,8 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
         tab: "hatian",
         fromId: nudge.from,
         amount: nudge.amount,
+        nudgeId: nudge.id,
+        focusKey: hatianKeyForNudge(trip, nudge, transfers(trip)),
       })
     }
     for (const payment of trip.payments) {
@@ -115,5 +135,6 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
       })
     }
   }
-  return items
+  // A nudge is a person asking for money, so it leads the queue.
+  return items.sort((a, b) => ATTENTION_RANK[a.kind] - ATTENTION_RANK[b.kind])
 }

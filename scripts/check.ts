@@ -1629,6 +1629,42 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
 }
 
 {
+  const trip = seed().lakads[0]!
+  const nudge = {
+    id: "n-home",
+    from: "carl",
+    to: "mel",
+    amount: 25000,
+    persona: "default" as const,
+    message: "Mel, bayaran mo na si Carl",
+    ts: 1_700_000_500_000,
+    read: false,
+    status: "unread" as const,
+  }
+  const withNudge = {
+    ...trip,
+    nudges: [...(trip.nudges || []), nudge],
+    payments: trip.payments.filter((payment) => payment.status === "confirmed"),
+    expenses: trip.expenses.filter((expense) => expense.status === "approved"),
+  }
+  const mel = homeAttention([withNudge], { authUid: "", profileName: "Mel" })
+  const nudgeItem = mel.find((item) => item.kind === "nudge")
+  assert.ok(nudgeItem)
+  assert.equal(nudgeItem.nudgeId, "n-home")
+  assert.equal(nudgeItem.fromId, "carl")
+  assert.equal(nudgeItem.amount, 25000)
+  assert.equal(nudgeItem.tab, "hatian")
+  assert.ok(nudgeItem.focusKey)
+  const [from, to] = (nudgeItem.focusKey || "").split(">")
+  assert.equal(from, "mel")
+  assert.ok(transfers(withNudge).some((row) => row.from === from && row.to === to))
+  assert.equal(mel[0].kind, "nudge")
+  const carl = homeAttention([withNudge], { authUid: "", profileName: "Carl" })
+  assert.equal(carl.some((item) => item.kind === "nudge"), false)
+  console.log("ok  home nudges lead attention with a settle focus key")
+}
+
+{
   const photoTrip: Trip = {
     ...empty,
     coverPhotoUrl: "https://example.com/c.jpg",
