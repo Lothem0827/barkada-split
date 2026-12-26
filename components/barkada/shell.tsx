@@ -358,7 +358,10 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
               <HatianView
                 onCopy={copy}
                 focusKey={hatianFocus}
-                onFocused={() => setHatianFocus(null)}
+                onFocused={() => {
+                  // Keep the ring long enough to see which card Pay landed on.
+                  window.setTimeout(() => setHatianFocus(null), 2600)
+                }}
                 onOpenWrapped={() => viewWrapped(trip.id)}
               />
             ) : null}

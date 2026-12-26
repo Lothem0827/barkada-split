@@ -358,7 +358,11 @@ export function HatianView({
                   cardRef={(node) => {
                     cardRefs.current[key] = node
                   }}
-                  className={focusKey === key ? "ring-2 ring-ring ring-offset-2" : undefined}
+                  className={
+                    focusKey === key
+                      ? "rounded-4xl ring-2 ring-brand ring-offset-2 ring-offset-surface"
+                      : undefined
+                  }
                 >
                   {expanded ? (
                     <MathBreakdown trip={trip} row={row} lang={lang} viewerId={as} />

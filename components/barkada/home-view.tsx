@@ -21,7 +21,6 @@ import { TallyButton } from "@/components/ui/tally-button"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { TripCard } from "@/components/ui/trip-card"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
-import { MemberCountBadge } from "@/components/ui/member-count-badge"
 import { getHomeMoodLine } from "@/lib/companion-ai"
 import { balances, peso, transfers, wrappedStats } from "@/lib/calc"
 import {
@@ -154,9 +153,7 @@ export function HomeView({
               </p>
               <div className="mt-2 flex items-center gap-2.5">
                 <TallyAvatar name={fromName} toneIndex={toneIndex} size="xs" stroke />
-                <MemberCountBadge
-                  label={t(lang, "homeFriendsCount").replace("{n}", "1")}
-                />
+                <span className="text-xs font-medium text-text-subtitle">{trip.name}</span>
               </div>
             </div>
             <TallyButton
@@ -179,10 +176,7 @@ export function HomeView({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => {
-                if (item.nudgeId) resolveNudge(item.nudgeId, "read", item.tripId)
-                openItem()
-              }}
+              onClick={openItem}
             >
               <BanknoteIcon data-icon="inline-start" />
               {t(lang, "homeNudgePayCta")}

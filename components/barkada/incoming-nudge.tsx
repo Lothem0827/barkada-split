@@ -11,11 +11,11 @@ import { hatianKeyForNudge, memberName, newestUnreadNudge } from "@/lib/types"
 import { cn } from "cn"
 
 const ACCENT = [
-  "border-l0 bg-l0/15",
-  "border-l1 bg-l1/15",
-  "border-l2 bg-l2/15",
-  "border-l3 bg-l3/15",
-  "border-l4 bg-l4/15",
+  "border-l-l0",
+  "border-l-l1",
+  "border-l-l2",
+  "border-l-l3",
+  "border-l-l4",
 ] as const
 
 export function IncomingNudge({
@@ -40,7 +40,7 @@ export function IncomingNudge({
     <section
       aria-label={t(lang, "incomingNudgeTitle").replace("{name}", memberName(trip, as))}
       className={cn(
-        "flex flex-col gap-3 rounded-4xl border-2 border-brand border-l-8 p-4",
+        "flex flex-col gap-3 rounded-4xl border-2 border-brand border-l-8 bg-brand/10 p-4",
         ACCENT[level] ?? ACCENT[0]
       )}
     >
@@ -80,7 +80,6 @@ export function IncomingNudge({
           type="button"
           size="cta"
           onClick={() => {
-            close()
             onPay(hatianKeyForNudge(trip, nudge, transfers(trip)))
           }}
         >
