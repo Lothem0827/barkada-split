@@ -4,19 +4,21 @@ import { useEffect } from "react"
 
 import { toast } from "@/components/ui/toast"
 import { peso, totalOf } from "@/lib/calc"
+import { flushTripWith } from "@/lib/flush-trip"
 import { t } from "@/lib/i18n"
-import { makeJoinCode } from "@/lib/join-code"
-import { flushPayload, isSeedTripId, shouldClearDirty } from "@/lib/merge-trip"
+import { isSeedTripId } from "@/lib/merge-trip"
 import {
   ensureAnonymousSession,
+  fetchMyRemoteLakadsResult,
   fetchRemoteTrip,
   isSupabaseConfigured,
   subscribeLakad,
   upsertRemoteTrip,
   type EmergencyTakeoverPayload,
 } from "@/lib/supabase"
+import { incomingExpenseNotices } from "@/lib/sync-notify"
 import { useBarkadaStore } from "@/lib/store"
-import { appendEmergencyLog, emergencyLogOf, isSeedRoster, memberName, type Trip } from "@/lib/types"
+import { appendEmergencyLog, emergencyLogOf, memberName, resolveViewerSeat, type Trip } from "@/lib/types"
 
 const POLL_MS = 8000
 
@@ -28,10 +30,22 @@ function liveTrip(id: string) {
 }
 
 function notifyRemoteExpenses(prev: Trip | undefined, remote: Trip) {
-  const known = new Set(prev?.expenses.map((expense) => expense.id) ?? [])
-  const { as, lang } = useBarkadaStore.getState().state
-  for (const expense of remote.expenses) {
-    if (known.has(expense.id) || expense.addedBy === as) continue
+  const state = useBarkadaStore.getState().state
+  const as = resolveViewerSeat(state, remote)
+  const { lang } = state
+  for (const notice of incomingExpenseNotices(prev, remote, as)) {
+    if (notice.kind === "pendingEdit") {
+      const edit = notice.expense.pendingEdit
+      if (!edit) continue
+      toast.add({
+        title: t(lang, "pendingEditToast")
+          .replace("{name}", memberName(remote, edit.editedBy))
+          .replace("{title}", notice.expense.title),
+        timeout: 3200,
+      })
+      continue
+    }
+    const expense = notice.expense
     const key = expense.status === "pending" ? "pendingToast" : "approvedToast"
     toast.add({
       title: t(lang, key)
@@ -56,36 +70,22 @@ function applyEmergencyBroadcast(tripId: string, payload: EmergencyTakeoverPaylo
   applyIncoming(appendEmergencyLog({ ...prev, treasurer: payload.treasurer }, payload.entry), false)
 }
 
+function toastSyncFailure(reason: string) {
+  toast.add({
+    title: t(useBarkadaStore.getState().state.lang, "syncFailedSeat").replace("{reason}", reason),
+    timeout: 4200,
+  })
+}
+
 async function flushTrip(id: string) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const trip = liveTrip(id)
-    if (!trip || isSeedRoster([trip])) return
-    const remote = await fetchRemoteTrip(id)
-    const latest = liveTrip(id)
-    const next = flushPayload(latest, remote?.payload ?? null)
-    if (!next) return
-    const cas = remote ? (attempt >= 7 ? false : remote.updatedAtIso || false) : null
-    let result = await upsertRemoteTrip(next, cas)
-    if (!result.ok && result.taken) {
-      const taken = useBarkadaStore.getState().state.lakads.map((item) => item.joinCode).concat(next.joinCode)
-      const renamed = { ...next, joinCode: makeJoinCode(next.name, taken) }
-      result = await upsertRemoteTrip(renamed, cas)
-    }
-    if (result.stale) continue
-    if (result.ok) {
-      const written = result.trip ?? next
-      const local = liveTrip(id)
-      const clear = shouldClearDirty(local, written)
-      useBarkadaStore.getState().applyRemoteTrip(written, clear)
-      if (!clear) continue
-      return
-    }
-    toast.add({
-      title: t(useBarkadaStore.getState().state.lang, "syncFailed").replace("{reason}", result.message),
-      timeout: 4200,
-    })
-    return
-  }
+  await flushTripWith(id, {
+    liveTrip,
+    fetchRemote: fetchRemoteTrip,
+    upsert: upsertRemoteTrip,
+    applyWritten: (trip, clearDirty) => useBarkadaStore.getState().applyRemoteTrip(trip, clearDirty),
+    takenCodes: () => useBarkadaStore.getState().state.lakads.map((item) => item.joinCode),
+    onFailure: toastSyncFailure,
+  })
 }
 
 async function flushOnce() {
@@ -126,10 +126,42 @@ export async function flushDirtyTrips() {
   }
 }
 
+function localNonSeedIds() {
+  return useBarkadaStore
+    .getState()
+    .state.lakads.map((trip) => trip.id)
+    .filter((id) => !isSeedTripId(id))
+}
+
+async function pullKnownTrip(id: string, cancelled: () => boolean) {
+  const remote = await fetchRemoteTrip(id)
+  if (cancelled()) return
+  if (remote.status === "ok") applyIncoming(remote.payload, false)
+}
+
+async function pullHomeTrips(cancelled: () => boolean) {
+  const listed = await fetchMyRemoteLakadsResult()
+  if (cancelled()) return
+  const seen = new Set<string>()
+  if (listed.ok) {
+    for (const trip of listed.trips) {
+      if (isSeedTripId(trip.id)) continue
+      seen.add(trip.id)
+      applyIncoming(trip, false)
+    }
+  }
+  for (const id of localNonSeedIds()) {
+    if (seen.has(id)) continue
+    await pullKnownTrip(id, cancelled)
+    if (cancelled()) return
+  }
+}
+
 export function useSyncEngine() {
   const dirtyKey = useBarkadaStore((store) => store.state.dirtyIds.join(","))
   const activeId = useBarkadaStore((store) => store.state.activeId)
   const authUid = useBarkadaStore((store) => store.state.authUid)
+  const showTestTools = useBarkadaStore((store) => store.state.showTestTools)
 
   useEffect(() => {
     let cancelled = false
@@ -155,11 +187,13 @@ export function useSyncEngine() {
   }, [])
 
   useEffect(() => {
-    if (!activeId || isSeedTripId(activeId) || !isSupabaseConfigured()) return
+    if (!isSupabaseConfigured() || showTestTools) return
+    if (activeId && isSeedTripId(activeId)) return
     let cancelled = false
     let sawRealtime = false
     let pulling = false
     let pullAgain = false
+    const isCancelled = () => cancelled
 
     const pull = async () => {
       if (cancelled) return
@@ -171,34 +205,40 @@ export function useSyncEngine() {
       try {
         do {
           pullAgain = false
-          const remote = await fetchRemoteTrip(activeId)
-          if (cancelled) return
-          if (remote) useBarkadaStore.getState().applyRemoteTrip(remote.payload, false)
+          if (activeId) await pullKnownTrip(activeId, isCancelled)
+          else await pullHomeTrips(isCancelled)
         } while (pullAgain && !cancelled)
       } finally {
         pulling = false
       }
     }
 
-    const unsub = subscribeLakad(
-      activeId,
-      (remote) => {
-        if (cancelled) return
-        sawRealtime = true
-        applyIncoming(remote, false)
-      },
-      (payload) => {
-        if (cancelled) return
-        applyEmergencyBroadcast(activeId, payload)
-      },
-      () => {
-        if (!cancelled) void pull()
-      }
-    )
+    const unsub = activeId
+      ? subscribeLakad(
+          activeId,
+          (remote) => {
+            if (cancelled) return
+            sawRealtime = true
+            applyIncoming(remote, false)
+          },
+          (payload) => {
+            if (cancelled) return
+            applyEmergencyBroadcast(activeId, payload)
+          },
+          () => {
+            if (!cancelled) void pull()
+          }
+        )
+      : () => {}
+
     void (async () => {
-      const remote = await fetchRemoteTrip(activeId)
-      if (cancelled || sawRealtime || !remote) return
-      useBarkadaStore.getState().applyRemoteTrip(remote.payload, false)
+      if (activeId) {
+        const remote = await fetchRemoteTrip(activeId)
+        if (cancelled || sawRealtime || remote.status !== "ok") return
+        applyIncoming(remote.payload, false)
+        return
+      }
+      await pull()
     })()
 
     let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -246,5 +286,5 @@ export function useSyncEngine() {
       window.removeEventListener("pageshow", onWake)
       window.removeEventListener("online", onWake)
     }
-  }, [activeId])
+  }, [activeId, showTestTools])
 }

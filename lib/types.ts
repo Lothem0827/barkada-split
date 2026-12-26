@@ -559,6 +559,24 @@ export function claimedSeatMatch(member: Member, authUid: string, as: string) {
   return !!as && member.id === as
 }
 
+/** Seat for this trip: claimedByUid wins unless test-tools "view as" is on. */
+export function resolveViewerSeat(
+  state: Pick<AppState, "as" | "authUid" | "showTestTools">,
+  trip: Trip
+) {
+  const claimed = state.authUid
+    ? trip.members.find((member) => member.claimedByUid && member.claimedByUid === state.authUid)
+    : undefined
+  const asIsMember = trip.members.some((member) => member.id === state.as)
+  if (state.showTestTools) {
+    if (asIsMember) return state.as
+    return claimed?.id || trip.treasurer
+  }
+  if (claimed) return claimed.id
+  if (asIsMember) return state.as
+  return trip.treasurer
+}
+
 export function syncProfileToClaimedMembers(
   lakads: Trip[],
   profile: Profile,

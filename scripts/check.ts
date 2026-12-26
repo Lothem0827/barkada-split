@@ -20,7 +20,9 @@ import {
   titleCaseText,
 } from "../lib/member-names.ts"
 import { t, takenNicknameMessage } from "../lib/i18n.ts"
-import { classifyLinkGoogleError, oauthErrorFromUrl } from "../lib/supabase.ts"
+import { classifyLinkGoogleError, interpretRemoteTripQuery, oauthErrorFromUrl } from "../lib/supabase.ts"
+import { flushTripWith } from "../lib/flush-trip.ts"
+import { incomingExpenseNotices } from "../lib/sync-notify.ts"
 import {
   applyUndoPayment,
   canCancelSent,
@@ -77,6 +79,7 @@ import {
   findTakenName,
   canEditExpense,
   canReviewExpenseEdit,
+  resolveViewerSeat,
   gcashOf,
   memberName,
   nameKey,
@@ -2143,6 +2146,181 @@ console.log("ok  expense summary routes")
     true
   )
   console.log("ok  open-trip edits of someone else's bill stay pending until creator or treasurer approves")
+}
+
+{
+  const trip: Trip = {
+    id: "t-sync",
+    joinCode: "SYNC-26",
+    name: "Sync",
+    treasurer: "carl",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "", claimedByUid: "uid-carl" },
+      { id: "mel", name: "Mel", gcash: "", claimedByUid: "uid-mel" },
+    ],
+    expenses: [
+      {
+        ...liveExpense("e-van", "carl", 1),
+        title: "Van",
+        amount: 350000,
+      },
+    ],
+    payments: [],
+  }
+
+  assert.deepEqual(interpretRemoteTripQuery(null, { message: "JWT expired" }), {
+    status: "error",
+    message: "JWT expired",
+  })
+  assert.deepEqual(interpretRemoteTripQuery(null, null), { status: "missing" })
+  const okFetch = interpretRemoteTripQuery({ payload: trip, updated_at: "2026-01-01T00:00:00.000Z" }, null)
+  assert.equal(okFetch.status, "ok")
+
+  const failures: string[] = []
+  let upserts = 0
+  await flushTripWith(trip.id, {
+    liveTrip: () => trip,
+    fetchRemote: async () => ({ status: "error", message: "JWT expired" }),
+    upsert: async () => {
+      upserts += 1
+      return { ok: true, message: "", taken: false, stale: false, trip }
+    },
+    applyWritten: () => {},
+    takenCodes: () => [],
+    onFailure: (reason) => failures.push(reason),
+  })
+  assert.equal(upserts, 0, "query error must not INSERT")
+  assert.deepEqual(failures, ["JWT expired"])
+
+  const staleFailures: string[] = []
+  let staleUpserts = 0
+  await flushTripWith(trip.id, {
+    liveTrip: () => trip,
+    fetchRemote: async () => ({ status: "missing" }),
+    upsert: async (_next, cas) => {
+      staleUpserts += 1
+      assert.equal(cas, null)
+      return { ok: false, message: "duplicate key value violates unique constraint", taken: false, stale: true }
+    },
+    applyWritten: () => {},
+    takenCodes: () => [],
+    onFailure: (reason) => staleFailures.push(reason),
+  })
+  assert.equal(staleUpserts, 8)
+  assert.equal(staleFailures.length, 1)
+  assert.match(staleFailures[0] || "", /duplicate key/)
+  console.log("ok  flushTrip surfaces fetch errors and exhausted retries instead of failing silently")
+}
+
+{
+  const members = [
+    { id: "carl", name: "Carl", gcash: "" },
+    { id: "mel", name: "Mel", gcash: "" },
+    { id: "jam", name: "Jam", gcash: "" },
+    { id: "pals", name: "Pals", gcash: "" },
+  ]
+  const baseExpense = {
+    ...liveExpense("e-van", "carl", 1),
+    title: "Van",
+    amount: 350000,
+    payer: "carl",
+  }
+  const prev: Trip = {
+    id: "t-edit-toast",
+    joinCode: "TOST-26",
+    name: "Toast",
+    treasurer: "jam",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members,
+    expenses: [baseExpense],
+    payments: [],
+  }
+  const proposed: Trip = {
+    ...prev,
+    expenses: [
+      {
+        ...baseExpense,
+        pendingEdit: {
+          title: "Van XL",
+          amount: 360000,
+          sc: false,
+          payer: "carl",
+          method: "even",
+          ex: [],
+          items: [],
+          editedBy: "mel",
+          ts: 50,
+        },
+      },
+    ],
+  }
+
+  assert.deepEqual(incomingExpenseNotices(undefined, proposed, "carl"), [])
+  const carlNotices = incomingExpenseNotices(prev, proposed, "carl")
+  assert.equal(carlNotices.length, 1)
+  assert.equal(carlNotices[0]?.kind, "pendingEdit")
+  const jamNotices = incomingExpenseNotices(prev, proposed, "jam")
+  assert.equal(jamNotices.length, 1)
+  assert.equal(jamNotices[0]?.kind, "pendingEdit")
+  assert.deepEqual(incomingExpenseNotices(prev, proposed, "mel"), [])
+  assert.deepEqual(incomingExpenseNotices(prev, proposed, "pals"), [])
+  assert.deepEqual(incomingExpenseNotices(proposed, proposed, "carl"), [])
+  const updated: Trip = {
+    ...proposed,
+    expenses: [
+      {
+        ...proposed.expenses[0]!,
+        pendingEdit: { ...proposed.expenses[0]!.pendingEdit!, ts: 51, title: "Van XXL" },
+      },
+    ],
+  }
+  const carlAgain = incomingExpenseNotices(proposed, updated, "carl")
+  assert.equal(carlAgain.length, 1)
+  assert.equal(carlAgain[0]?.kind, "pendingEdit")
+  console.log("ok  incoming pendingEdit notifies creator and treasurer once per proposal ts")
+}
+
+{
+  const tripA: Trip = {
+    id: "t-a",
+    joinCode: "AAAA-26",
+    name: "Trip A",
+    treasurer: "m1",
+    gcash: "",
+    open: true,
+    roundTo: 0,
+    members: [
+      { id: "m1", name: "Carl", gcash: "", claimedByUid: "uid-carl" },
+      { id: "m2", name: "Mel", gcash: "", claimedByUid: "uid-mel" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const tripB: Trip = {
+    id: "t-b",
+    joinCode: "BBBB-26",
+    name: "Trip B",
+    treasurer: "m1",
+    gcash: "",
+    open: true,
+    roundTo: 0,
+    members: [
+      { id: "m1", name: "Pat", gcash: "", claimedByUid: "uid-pat" },
+      { id: "m2", name: "Carl", gcash: "", claimedByUid: "uid-carl" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  assert.equal(resolveViewerSeat({ as: "m1", authUid: "uid-carl", showTestTools: false }, tripA), "m1")
+  assert.equal(resolveViewerSeat({ as: "m1", authUid: "uid-carl", showTestTools: false }, tripB), "m2")
+  assert.equal(resolveViewerSeat({ as: "m1", authUid: "uid-carl", showTestTools: true }, tripB), "m1")
+  assert.equal(resolveViewerSeat({ as: "ghost", authUid: "", showTestTools: false }, tripB), "m1")
+  console.log("ok  viewer seat follows claimedByUid per trip unless test-tools view-as is on")
 }
 
 console.log("\nAll checks passed.")

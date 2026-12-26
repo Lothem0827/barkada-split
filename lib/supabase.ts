@@ -195,14 +195,26 @@ export async function signOutDevice() {
   return { ok: true as const, reason: "" as const, newUid: data.user.id }
 }
 
-export async function fetchMyRemoteLakads(): Promise<Trip[]> {
+export type RemoteLakadsFetch =
+  | { ok: true; trips: Trip[] }
+  | { ok: false; message: string }
+
+export async function fetchMyRemoteLakadsResult(): Promise<RemoteLakadsFetch> {
   const supabase = getSupabase()
-  if (!supabase) return []
+  if (!supabase) return { ok: false, message: "offline" }
   const { data, error } = await supabase.from("lakads").select("payload")
-  if (error || !data) return []
-  return data
-    .map((row) => row.payload as Trip)
-    .filter((trip) => trip && typeof trip.id === "string" && Array.isArray(trip.members))
+  if (error || !data) return { ok: false, message: error?.message || "query error" }
+  return {
+    ok: true,
+    trips: data
+      .map((row) => row.payload as Trip)
+      .filter((trip) => trip && typeof trip.id === "string" && Array.isArray(trip.members)),
+  }
+}
+
+export async function fetchMyRemoteLakads(): Promise<Trip[]> {
+  const result = await fetchMyRemoteLakadsResult()
+  return result.ok ? result.trips : []
 }
 
 export type TripPreviewResult =
@@ -224,16 +236,30 @@ export async function fetchTripPreview(code: string): Promise<TripPreviewResult>
   return { ok: true, preview: data as TripPreview, reason: "" }
 }
 
-export async function fetchRemoteTrip(id: string) {
-  const supabase = getSupabase()
-  if (!supabase) return null
-  const { data, error } = await supabase.from("lakads").select("payload, updated_at").eq("id", id).maybeSingle()
-  if (error || !data?.payload) return null
+export type RemoteTripFetch =
+  | { status: "ok"; payload: Trip; updatedAt: number; updatedAtIso: string }
+  | { status: "missing" }
+  | { status: "error"; message: string }
+
+export function interpretRemoteTripQuery(
+  data: { payload?: unknown; updated_at?: unknown } | null,
+  error: { message?: string } | null
+): RemoteTripFetch {
+  if (error) return { status: "error", message: error.message || "query error" }
+  if (!data?.payload) return { status: "missing" }
   return {
+    status: "ok",
     payload: data.payload as Trip,
-    updatedAt: Date.parse(data.updated_at) || 0,
+    updatedAt: Date.parse(String(data.updated_at || "")) || 0,
     updatedAtIso: String(data.updated_at || ""),
   }
+}
+
+export async function fetchRemoteTrip(id: string): Promise<RemoteTripFetch> {
+  const supabase = getSupabase()
+  if (!supabase) return { status: "error", message: "offline" }
+  const { data, error } = await supabase.from("lakads").select("payload, updated_at").eq("id", id).maybeSingle()
+  return interpretRemoteTripQuery(data, error)
 }
 
 function conflictKind(message: string, code?: string) {
