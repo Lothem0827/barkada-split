@@ -334,7 +334,6 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
                   })
                 }}
                 onInvite={() => openInvite()}
-                onOpenWrapped={() => viewWrapped(trip.id)}
                 onOpenExpense={(id) => onOpenExpense?.(id)}
                 onSettle={() => store.setTab("hatian")}
                 onActivity={() => setActivityOpen(true)}
@@ -375,7 +374,16 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
           <DrawerContent>
             <DrawerTitle className="sr-only">{t(lang, "activityLog")}</DrawerTitle>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(16px,env(safe-area-inset-bottom))]">
-              <ActivityLogCard trip={trip} now={store.now} lang={lang} onCopy={copy} />
+              <ActivityLogCard
+                trip={trip}
+                now={store.now}
+                lang={lang}
+                onCopy={copy}
+                onOpenWrapped={() => {
+                  setActivityOpen(false)
+                  viewWrapped(trip.id)
+                }}
+              />
             </div>
           </DrawerContent>
         </Drawer>

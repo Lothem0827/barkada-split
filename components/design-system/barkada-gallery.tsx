@@ -263,18 +263,20 @@ export function BarkadaGallery() {
 
         <StateRow label="WrappedCta">
           <WrappedCta trip={fixtureTrip} variant="hero" lang={fixtureLang} onOpen={() => undefined} />
+          <WrappedCta trip={fixtureTrip} variant="activity" lang={fixtureLang} onOpen={() => undefined} />
           <WrappedCta trip={fixtureTrip} variant="celebrate" lang={fixtureLang} onOpen={() => undefined} />
           <WrappedCta trip={fixtureTrip} variant="home" lang={fixtureLang} onOpen={() => undefined} />
         </StateRow>
 
-        <StateRow label="ActivityLogCard" className="w-full">
+        <InteractiveRow className="w-full">
           <ActivityLogCard
             trip={fixtureTrip}
             now={fixtureNow}
             lang={fixtureLang}
             onCopy={() => true}
+            onOpenWrapped={() => openSheet("wrapped")}
           />
-        </StateRow>
+        </InteractiveRow>
 
         <StateRow label="AppShellSkeleton" className="w-full">
           <div className="relative h-40 overflow-hidden rounded-xl border">
@@ -325,7 +327,6 @@ export function BarkadaGallery() {
             onRejectEdit={() => undefined}
             onDelete={() => undefined}
             onInvite={() => openSheet("invite")}
-            onOpenWrapped={() => openSheet("wrapped")}
             onOpenExpense={() => undefined}
             onSettle={() => undefined}
           />
