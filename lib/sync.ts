@@ -210,10 +210,16 @@ export function useSyncEngine() {
     const startPoll = () => {
       if (pollTimer !== null || document.visibilityState !== "visible") return
       pollTimer = setInterval(() => {
+        if (pulling) return
         void pull()
       }, POLL_MS)
     }
+    let wakeTimer: ReturnType<typeof setTimeout> | null = null
     const onWake = () => {
+      if (wakeTimer !== null) return
+      wakeTimer = setTimeout(() => {
+        wakeTimer = null
+      }, 1000)
       void pull()
       startPoll()
     }
@@ -234,6 +240,7 @@ export function useSyncEngine() {
       cancelled = true
       unsub()
       stopPoll()
+      if (wakeTimer !== null) clearTimeout(wakeTimer)
       document.removeEventListener("visibilitychange", onVisibility)
       window.removeEventListener("focus", onWake)
       window.removeEventListener("pageshow", onWake)

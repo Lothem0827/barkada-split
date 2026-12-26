@@ -3,6 +3,7 @@ import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, seatStatus } from
 import { isValidGcash, sanitizeGcash } from "../lib/gcash.ts"
 import { balances, canMemberLeaveTrip, distribute, explainMemberBalance, getTripDeleteStatus, lvl, memberCanRemove, parsePeso, peso, sharesOf, totalOf, transfers, wrappedStats } from "../lib/calc.ts"
 import { hydrateState } from "../lib/hydrate.ts"
+import { expenseIdFromSlug, expenseSummaryPath, parseExpenseSummaryPath, tripPath } from "../lib/expense-route.ts"
 import { inviteUrl, isJoinCode, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
 import { encode } from "uqr"
 import {
@@ -1879,5 +1880,18 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   checkTrip(custom, "custom shares")
   console.log("ok  fixed participants, treats, custom, multi-payer")
 }
+
+assert.equal(expenseSummaryPath("t-siargao", "e1"), "/lakad/t-siargao/expense/e1")
+assert.equal(tripPath("t-siargao"), "/lakad/t-siargao")
+assert.deepEqual(parseExpenseSummaryPath("/lakad/t-siargao/expense/e1"), {
+  tripId: "t-siargao",
+  expenseId: "e1",
+})
+assert.equal(parseExpenseSummaryPath("/lakad/t-siargao"), null)
+assert.equal(parseExpenseSummaryPath("/lakad/t-siargao/settings"), null)
+assert.equal(expenseIdFromSlug(undefined), null)
+assert.equal(expenseIdFromSlug(["expense", "e2"]), "e2")
+assert.equal(expenseIdFromSlug(["settings"]), null)
+console.log("ok  expense summary routes")
 
 console.log("\nAll checks passed.")

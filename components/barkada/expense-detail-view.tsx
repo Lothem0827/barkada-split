@@ -66,9 +66,11 @@ function canDeleteExpense(
 export function ExpenseDetailView({
   tripId,
   expenseId,
+  onBack,
 }: {
   tripId: string
   expenseId: string
+  onBack?: () => void
 }) {
   const router = useRouter()
   const store = useBarkada()
@@ -100,6 +102,10 @@ export function ExpenseDetailView({
   }, [trip, tripId, expenseId, router])
 
   function back() {
+    if (onBack) {
+      onBack()
+      return
+    }
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back()
       return
@@ -130,7 +136,12 @@ export function ExpenseDetailView({
     const result = deleteExpense(expense.id)
     toast.add({ title: result.message, timeout: 1800 })
     setConfirmOpen(false)
-    if (result.ok) router.replace("/lakad/" + tripId)
+    if (!result.ok) return
+    if (onBack) {
+      onBack()
+      return
+    }
+    router.replace("/lakad/" + tripId)
   }
 
   return (
