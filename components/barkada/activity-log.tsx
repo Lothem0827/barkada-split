@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
+import { WrappedCta } from "@/components/barkada/wrapped-cta"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -121,11 +122,13 @@ export function ActivityLogCard({
   now,
   lang,
   onCopy: _onCopy,
+  onOpenWrapped,
 }: {
   trip: Trip
   now: number
   lang: Lang
   onCopy: (text: string, label: string) => boolean | void | Promise<boolean | void>
+  onOpenWrapped: () => void
 }) {
   const [filter, setFilter] = useState<"all" | ActivityCategory>("all")
   const [filterOpen, setFilterOpen] = useState(false)
@@ -141,6 +144,8 @@ export function ActivityLogCard({
         title={t(lang, "activityLog")}
         onFilter={() => setFilterOpen(true)}
       />
+
+      <WrappedCta trip={trip} variant="activity" lang={lang} onOpen={onOpenWrapped} />
 
       {filtered.length ? (
         <ul className="flex w-full flex-col divide-y divide-border px-2">

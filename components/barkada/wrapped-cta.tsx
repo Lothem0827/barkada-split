@@ -16,12 +16,31 @@ export function WrappedCta({
   onOpen,
 }: {
   trip: Trip
-  variant: "hero" | "celebrate" | "home"
+  variant: "hero" | "celebrate" | "home" | "activity"
   lang: Lang
   onOpen: () => void
 }) {
-  if (variant === "hero" && trip.expenses.length === 0) {
-    return <p className="max-w-[12rem] text-right text-xs leading-snug text-muted-foreground">{t(lang, "wrappedLocked")}</p>
+  if ((variant === "hero" || variant === "activity") && trip.expenses.length === 0) {
+    return (
+      <p
+        className={
+          variant === "activity"
+            ? "px-2 text-sm leading-snug text-muted-foreground"
+            : "max-w-[12rem] text-right text-xs leading-snug text-muted-foreground"
+        }
+      >
+        {t(lang, "wrappedLocked")}
+      </p>
+    )
+  }
+
+  if (variant === "activity") {
+    return (
+      <Button size="cta" onClick={onOpen}>
+        <SparklesIcon data-icon="inline-start" />
+        {t(lang, "wrappedReceiptCta")}
+      </Button>
+    )
   }
 
   if (variant === "home") {
