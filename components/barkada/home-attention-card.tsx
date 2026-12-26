@@ -32,6 +32,23 @@ function attentionCopy(item: AttentionItem, trip: Trip, lang: Lang) {
       cta: t(lang, "homeConfirmCta"),
     }
   }
+  if (item.fromId && item.expenseTitle) {
+    return {
+      title: t(lang, "homeEditReviewRow")
+        .replace("{name}", memberName(trip, item.fromId))
+        .replace("{title}", item.expenseTitle)
+        .replace("{trip}", trip.name),
+      cta: t(lang, "homeReviewCta"),
+    }
+  }
+  if (item.editOnly) {
+    return {
+      title: t(lang, "homeEditReviewMany")
+        .replace("{n}", String(item.count || 0))
+        .replace("{trip}", trip.name),
+      cta: t(lang, "homeReviewCta"),
+    }
+  }
   return {
     title: t(lang, "homeReviewRow")
       .replace("{n}", String(item.count || 0))

@@ -142,9 +142,20 @@ export function HomeView({
         <QuickActionBanner
           key={`${item.tripId}-review`}
           className={cardClass}
-          title={t(lang, "homeReviewRow")
-            .replace("{n}", String(item.count || 0))
-            .replace("{trip}", trip.name)}
+          title={
+            item.fromId && item.expenseTitle
+              ? t(lang, "homeEditReviewRow")
+                  .replace("{name}", memberName(trip, item.fromId))
+                  .replace("{title}", item.expenseTitle)
+                  .replace("{trip}", trip.name)
+              : item.editOnly
+                ? t(lang, "homeEditReviewMany")
+                    .replace("{n}", String(item.count || 0))
+                    .replace("{trip}", trip.name)
+                : t(lang, "homeReviewRow")
+                    .replace("{n}", String(item.count || 0))
+                    .replace("{trip}", trip.name)
+          }
           subtitle={trip.name}
           action={
             <TallyButton

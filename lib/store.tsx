@@ -820,6 +820,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             state: withTrip(state, active.id, (item) => {
               const applied = applyExpenseEditToTrip(item, state.as, id, parsed.e, ts, typed)
               if (!applied.ok) return item
+              if (applied.kind === "proposal") return applied.trip
               return {
                 ...applied.trip,
                 expenses: applied.trip.expenses.map((expense) =>
