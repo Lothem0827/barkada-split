@@ -23,6 +23,8 @@ import { t, takenNicknameMessage } from "../lib/i18n.ts"
 import { classifyLinkGoogleError, interpretRemoteTripQuery, oauthErrorFromUrl } from "../lib/supabase.ts"
 import { flushTripWith } from "../lib/flush-trip.ts"
 import { incomingExpenseNotices } from "../lib/sync-notify.ts"
+import { buildTripPushEvents, normalizePushPrefs } from "../lib/push-notify.ts"
+import { parseTripDeepLink } from "../lib/push-links.ts"
 import {
   applyUndoPayment,
   canCancelSent,
@@ -2478,6 +2480,244 @@ console.log("ok  expense summary routes")
   assert.equal(resolveViewerSeat({ as: "m1", authUid: "uid-carl", showTestTools: true }, tripB), "m1")
   assert.equal(resolveViewerSeat({ as: "ghost", authUid: "", showTestTools: false }, tripB), "m1")
   console.log("ok  viewer seat follows claimedByUid per trip unless test-tools view-as is on")
+}
+
+{
+  const baseTrip = (over: Partial<Trip> = {}): Trip => ({
+    id: "t-push",
+    joinCode: "PUSH-26",
+    name: "Elyu",
+    treasurer: "treas",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "treas", name: "Tess", gcash: "", claimedByUid: "u-treas" },
+      { id: "ana", name: "Ana", gcash: "", claimedByUid: "u-ana" },
+      { id: "ben", name: "Ben", gcash: "", claimedByUid: "u-ben" },
+      { id: "cal", name: "Cal", gcash: "" },
+    ],
+    expenses: [
+      {
+        id: "e1",
+        title: "KBBQ",
+        amount: 120000,
+        sc: false,
+        payer: "ana",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "ana",
+        status: "approved",
+        ts: 1,
+      },
+    ],
+    payments: [],
+    ...over,
+  })
+
+  assert.deepEqual(normalizePushPrefs(undefined), {
+    nudge: true,
+    payment: true,
+    approval: true,
+    trip: true,
+    milestone: true,
+  })
+  assert.deepEqual(normalizePushPrefs({ nudge: false, bogus: 1 }), {
+    nudge: false,
+    payment: true,
+    approval: true,
+    trip: true,
+    milestone: true,
+  })
+
+  const base = baseTrip()
+  assert.equal(buildTripPushEvents(null, base).length, 0)
+  assert.equal(buildTripPushEvents(base, base).length, 0)
+
+  // Nudge -> recipient only, actor excluded, settle focus link.
+  const nudge = {
+    id: "n1",
+    from: "ana",
+    to: "ben",
+    amount: 25000,
+    persona: "default" as const,
+    message: "uy",
+    ts: 5,
+    read: false,
+    status: "unread" as const,
+  }
+  const withNudge = baseTrip({ nudges: [nudge] })
+  const nudgeEvents = buildTripPushEvents(base, withNudge)
+  assert.equal(nudgeEvents.length, 1)
+  assert.equal(nudgeEvents[0].category, "nudge")
+  assert.deepEqual(nudgeEvents[0].recipients, ["ben"])
+  assert.equal(nudgeEvents[0].actorId, "ana")
+  assert.ok(nudgeEvents[0].url.startsWith("/lakad/t-push?focus="))
+  assert.equal(buildTripPushEvents(withNudge, withNudge).length, 0)
+
+  // Payment marked sent -> creditor + treasurer.
+  const sentPayment = {
+    id: "p1",
+    from: "ben",
+    to: "ana",
+    amount: 40000,
+    status: "sent" as const,
+    ts: 10,
+    daysLate: 0,
+  }
+  const withSent = baseTrip({ payments: [sentPayment] })
+  const sentEvents = buildTripPushEvents(base, withSent)
+  assert.equal(sentEvents.length, 1)
+  assert.equal(sentEvents[0].category, "payment")
+  assert.deepEqual(sentEvents[0].recipients, ["ana", "treas"])
+  assert.ok(sentEvents[0].url.includes("focus=ben%3Eana"))
+
+  // Payment confirmed -> debtor.
+  const confirmedPayment = { ...sentPayment, status: "confirmed" as const, ts: 11 }
+  const withConfirmed = baseTrip({ payments: [confirmedPayment] })
+  const confirmedEvents = buildTripPushEvents(withSent, withConfirmed)
+  assert.equal(confirmedEvents.length, 1)
+  assert.deepEqual(confirmedEvents[0].recipients, ["ben"])
+  assert.match(confirmedEvents[0].body, /confirmed/)
+
+  // Confirmation reverted -> debtor + treasurer.
+  const reverted = baseTrip({ payments: [{ ...confirmedPayment, status: "sent" as const, ts: 12 }] })
+  const revertedEvents = buildTripPushEvents(withConfirmed, reverted)
+  assert.equal(revertedEvents.length, 1)
+  assert.deepEqual(revertedEvents[0].recipients, ["ben", "treas"])
+  assert.match(revertedEvents[0].id, /payment-reverted/)
+
+  // Sent payment cancelled (removed) -> creditor + treasurer.
+  const cancelEvents = buildTripPushEvents(withSent, base)
+  assert.equal(cancelEvents.length, 1)
+  assert.deepEqual(cancelEvents[0].recipients, ["ana", "treas"])
+  assert.match(cancelEvents[0].id, /payment-cancelled/)
+
+  // Pending expense -> treasurer; approval/rejection -> submitter.
+  const pendingExpense = {
+    id: "e2",
+    title: "Grab",
+    amount: 30000,
+    sc: false,
+    payer: "ben",
+    method: "even",
+    ex: [],
+    items: [],
+    addedBy: "ben",
+    status: "pending" as const,
+    ts: 20,
+  }
+  const withPending = baseTrip({ expenses: [...base.expenses, pendingExpense] })
+  const pendingEvents = buildTripPushEvents(base, withPending)
+  assert.equal(pendingEvents.length, 1)
+  assert.equal(pendingEvents[0].category, "approval")
+  assert.deepEqual(pendingEvents[0].recipients, ["treas"])
+  assert.equal(pendingEvents[0].actorId, "ben")
+
+  const approvedExpense = { ...pendingExpense, status: "approved" as const, ts: 21 }
+  const withApproved = baseTrip({ expenses: [...base.expenses, approvedExpense] })
+  const approvedEvents = buildTripPushEvents(withPending, withApproved)
+  assert.equal(approvedEvents.length, 1)
+  assert.deepEqual(approvedEvents[0].recipients, ["ben"])
+  assert.match(approvedEvents[0].body, /approved/)
+
+  const rejectedExpense = {
+    ...pendingExpense,
+    status: "rejected" as const,
+    ts: 22,
+    rejectionReason: "Overpriced",
+  }
+  const withRejected = baseTrip({ expenses: [...base.expenses, rejectedExpense] })
+  const rejectedEvents = buildTripPushEvents(withPending, withRejected)
+  assert.equal(rejectedEvents.length, 1)
+  assert.deepEqual(rejectedEvents[0].recipients, ["ben"])
+  assert.match(rejectedEvents[0].body, /Overpriced/)
+
+  // Edit proposal -> creator + treasurer (proposer excluded); outcome -> proposer.
+  const proposal = {
+    title: "KBBQ 2",
+    amount: 150000,
+    sc: false,
+    payer: "ana",
+    method: "even" as const,
+    ex: [],
+    items: [],
+    editedBy: "ben",
+    ts: 30,
+  }
+  const withProposal = baseTrip({
+    expenses: [{ ...base.expenses[0], pendingEdit: proposal }],
+  })
+  const proposalEvents = buildTripPushEvents(base, withProposal)
+  assert.equal(proposalEvents.length, 1)
+  assert.deepEqual(proposalEvents[0].recipients, ["ana", "treas"])
+  assert.equal(proposalEvents[0].actorId, "ben")
+
+  const appliedEdit = baseTrip({
+    expenses: [
+      {
+        ...base.expenses[0],
+        ...proposal,
+        pendingEdit: null,
+      },
+    ],
+  })
+  const editDoneEvents = buildTripPushEvents(withProposal, appliedEdit)
+  assert.equal(editDoneEvents.length, 1)
+  assert.deepEqual(editDoneEvents[0].recipients, ["ben"])
+  assert.match(editDoneEvents[0].body, /approved/)
+
+  const rejectedEdit = baseTrip({
+    expenses: [{ ...base.expenses[0], pendingEdit: null }],
+  })
+  const editRejectedEvents = buildTripPushEvents(withProposal, rejectedEdit)
+  assert.equal(editRejectedEvents.length, 1)
+  assert.match(editRejectedEvents[0].body, /rejected/)
+
+  // Member claimed a seat -> treasurer.
+  const withJoin = baseTrip({
+    members: base.members.map((m) => (m.id === "cal" ? { ...m, claimedByUid: "u-cal" } : m)),
+  })
+  const joinEvents = buildTripPushEvents(base, withJoin)
+  assert.equal(joinEvents.length, 1)
+  assert.equal(joinEvents[0].category, "trip")
+  assert.deepEqual(joinEvents[0].recipients, ["treas"])
+  assert.equal(joinEvents[0].actorId, "cal")
+
+  // Treasurer handoff -> new treasurer.
+  const handedOff = baseTrip({ treasurer: "ana" })
+  const handoffEvents = buildTripPushEvents(base, handedOff)
+  assert.equal(handoffEvents.length, 1)
+  assert.deepEqual(handoffEvents[0].recipients, ["ana"])
+  assert.match(handoffEvents[0].body, /treasurer/)
+
+  // Last transfer cleared -> all settled milestone.
+  const cleared = baseTrip({
+    payments: [
+      { ...confirmedPayment, id: "p1", from: "ben", to: "ana", amount: 30000, status: "confirmed" as const },
+      { ...confirmedPayment, id: "p2", from: "treas", to: "ana", amount: 30000, status: "confirmed" as const },
+      { ...confirmedPayment, id: "p3", from: "cal", to: "ana", amount: 30000, status: "confirmed" as const },
+    ],
+  })
+  assert.equal(transfers(cleared).length, 0)
+  assert.ok(transfers(base).length > 0)
+  const settledEvents = buildTripPushEvents(base, cleared)
+  const settled = settledEvents.find((event) => event.category === "milestone")
+  assert.ok(settled)
+  assert.ok(settled.recipients.includes("ana") && settled.recipients.includes("ben"))
+  assert.ok(settled.recipients.includes("treas"))
+
+  // Deep links.
+  assert.deepEqual(parseTripDeepLink("?focus=ben%3Eana"), { tab: "hatian", focus: "ben>ana" })
+  assert.deepEqual(parseTripDeepLink("?tab=barkada"), { tab: "barkada", focus: undefined })
+  assert.deepEqual(parseTripDeepLink("?tab=gastos&focus=ben%3Eana"), {
+    tab: "hatian",
+    focus: "ben>ana",
+  })
+  assert.equal(parseTripDeepLink("?tab=bogus"), null)
+  assert.equal(parseTripDeepLink(""), null)
+  console.log("ok  push notification events + deep links")
 }
 
 console.log("\nAll checks passed.")

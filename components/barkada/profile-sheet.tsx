@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 
 import { GcashMark, GoogleMark } from "@/components/barkada/brand-mark"
+import { NotificationSettings } from "@/components/barkada/notification-settings"
 import { PersonaOption } from "@/components/barkada/persona-option"
 import { PreferenceField } from "@/components/barkada/preference-field"
 import { PreferenceSection } from "@/components/barkada/preference-section"
@@ -337,6 +338,8 @@ export function ProfileSheet() {
               />
             </PreferenceField>
           </PreferenceSection>
+
+          <NotificationSettings lang={lang} />
 
           <PreferenceSection
             title={t(lang, "accountSection")}
