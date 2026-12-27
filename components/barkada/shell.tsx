@@ -338,7 +338,7 @@ function AppFrame({
               onJoin={() => setJoinOpen(true)}
               onNudgeFocus={(id, focusKey) => {
                 store.openTrip(id, "hatian")
-                router.push("/lakad/" + id)
+                router.push("/lakad/" + id, { transitionTypes: [HOME_TO_EXPENSE] })
                 setHatianFocus(focusKey)
               }}
             />

@@ -101,7 +101,7 @@ export function MemberSheet({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto">
+      <DrawerContent className="mx-auto h-fit">
         <DrawerHeader>
           <DrawerTitle>{memberId ? t(lang, "edit") : t(lang, "addMember")}</DrawerTitle>
         </DrawerHeader>

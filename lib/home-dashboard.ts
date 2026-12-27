@@ -26,6 +26,10 @@ export type AttentionItem = {
   nudgeId?: string
   /** Settle pair key (`from>to`) so Pay lands on the right card. */
   focusKey?: string
+  /** Nudge details so Home can render the full banner. */
+  toId?: string
+  message?: string
+  ts?: number
 }
 
 const ATTENTION_RANK: Record<AttentionItem["kind"], number> = {
@@ -99,6 +103,9 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
         amount: nudge.amount,
         nudgeId: nudge.id,
         focusKey: hatianKeyForNudge(trip, nudge, transfers(trip)),
+        toId: seat.id,
+        message: nudge.message,
+        ts: nudge.ts,
       })
     }
     for (const payment of trip.payments) {

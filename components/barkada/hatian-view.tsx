@@ -5,10 +5,12 @@ import {
   BellIcon,
   CopyIcon,
   CrownIcon,
+  HourglassIcon,
   PartyPopperIcon,
 } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
+import { DesignIcon } from "@/components/design-system/icons"
 import { HatianActionSheet } from "@/components/barkada/hatian-action-sheet"
 import { PaymentHistoryCard } from "@/components/barkada/payment-history-card"
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
@@ -27,10 +29,14 @@ import {
   Drawer,
   DrawerContent,
   DrawerDescription,
+  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Textarea } from "@/components/ui/textarea"
+import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { toast } from "@/components/ui/toast"
 import {
   balances,
@@ -54,6 +60,7 @@ import { useBarkada } from "@/lib/store"
 import {
   DAY,
   PERSONAS,
+  activeMembers,
   hasCooldownNudge,
   isTreasurer,
   memberName,
@@ -550,75 +557,58 @@ export function HatianView({
         swipeDirection="down"
         showSwipeHandle
       >
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "nudge")}</DrawerTitle>
+            <DrawerDescription>{t(lang, "nudgeSheetBody")}</DrawerDescription>
           </DrawerHeader>
           {nudgeRow ? (
-            <div className="px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-              <NudgeComposer
-                trip={trip}
-                row={nudgeRow}
-                lang={lang}
-                tone={personaOf(keyOf(nudgeRow))}
-                preview={signTaliNudge(
-                  reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
-                    fromTreasurer:
-                      hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                      "treasurer_overseeing",
-                  })
-                )}
-                nudgeLocked={hasCooldownNudge(
-                  trip.nudges,
+            <NudgeComposer
+              key={keyOf(nudgeRow)}
+              trip={trip}
+              row={nudgeRow}
+              lang={lang}
+              tone={personaOf(keyOf(nudgeRow))}
+              preview={signTaliNudge(
+                reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
+                  fromTreasurer:
+                    hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                    "treasurer_overseeing",
+                })
+              )}
+              nudgeLocked={hasCooldownNudge(
+                trip.nudges,
+                nudgeRow.from,
+                nudgeRow.to,
+                trip.treasurer,
+                now
+              )}
+              fromTreasurer={
+                hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                "treasurer_overseeing"
+              }
+              seenCount={pairSeenZonedCount(
+                trip.nudges,
+                nudgeRow.from,
+                nudgeRow.to,
+                trip.treasurer
+              )}
+              onTone={(next) =>
+                setCardPersona((prev) => ({ ...prev, [keyOf(nudgeRow)]: next }))
+              }
+              onNudge={(message) => {
+                const result = sendNudge(
                   nudgeRow.from,
                   nudgeRow.to,
-                  trip.treasurer,
-                  now
-                )}
-                fromTreasurer={
-                  hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                  "treasurer_overseeing"
-                }
-                seenCount={pairSeenZonedCount(
-                  trip.nudges,
-                  nudgeRow.from,
-                  nudgeRow.to,
-                  trip.treasurer
-                )}
-                onTone={(next) =>
-                  setCardPersona((prev) => ({ ...prev, [keyOf(nudgeRow)]: next }))
-                }
-                onNudge={() => {
-                  const result = sendNudge(
-                    nudgeRow.from,
-                    nudgeRow.to,
-                    nudgeRow.amount,
-                    personaOf(keyOf(nudgeRow)),
-                    signTaliNudge(
-                      reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
-                        fromTreasurer:
-                          hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                          "treasurer_overseeing",
-                      })
-                    )
-                  )
-                  toast.add({ title: result.message, timeout: 1800 })
-                  setNudgeKey(null)
-                }}
-                onCopy={() =>
-                  onCopy(
-                    signTaliNudge(
-                      reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
-                        fromTreasurer:
-                          hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                          "treasurer_overseeing",
-                      })
-                    ),
-                    t(lang, "msgCopied")
-                  )
-                }
-              />
-            </div>
+                  nudgeRow.amount,
+                  personaOf(keyOf(nudgeRow)),
+                  message
+                )
+                toast.add({ title: result.message, timeout: 1800 })
+                setNudgeKey(null)
+              }}
+              onCopy={(message) => onCopy(message, t(lang, "msgCopied"))}
+            />
           ) : null}
         </DrawerContent>
       </Drawer>
@@ -685,19 +675,27 @@ function NudgeCooldownSheet({
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
       <DrawerContent className="mx-auto h-fit">
-        <DrawerHeader>
+        <DrawerHeader className="items-center gap-1 pb-2 text-center">
+          <span className="mb-2 flex size-12 items-center justify-center rounded-2xl bg-brand/10 text-brand-muted">
+            <HourglassIcon className="size-6" aria-hidden />
+          </span>
           <DrawerTitle>{t(lang, "nudgeCooldownTitle")}</DrawerTitle>
           <DrawerDescription>{t(lang, "nudgeCooldownBody")}</DrawerDescription>
         </DrawerHeader>
         <div className="flex flex-col gap-4 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
           <p
-            className="text-center font-heading text-4xl font-bold tabular-nums text-foreground"
+            className="rounded-2xl bg-muted px-4 py-4 text-center font-heading text-4xl font-bold tabular-nums text-foreground"
             aria-live="polite"
           >
             {formatNudgeCooldown(remaining)}
           </p>
           {ready ? (
             <Button type="button" size="cta" onClick={onNudgeNow}>
+              <DesignIcon
+                name="nudge"
+                data-icon="inline-start"
+                className="[&_path]:stroke-current"
+              />
               {t(lang, "nudgeNow")}
             </Button>
           ) : (
@@ -733,60 +731,111 @@ function NudgeComposer({
   fromTreasurer: boolean
   seenCount: number
   onTone: (persona: Persona) => void
-  onNudge: () => void
-  onCopy: () => boolean | void | Promise<boolean | void>
+  onNudge: (message: string) => void
+  onCopy: (message: string) => boolean | void | Promise<boolean | void>
 }) {
   const fromName = memberName(trip, row.from)
   const toName = memberName(trip, row.to)
+  const toneIndex = Math.max(
+    0,
+    activeMembers(trip).findIndex((member) => member.id === row.from)
+  )
+  // Keep edits scoped to the generated message they started from, so picking
+  // another tone swaps in that tone's fresh parinig.
+  const [draft, setDraft] = useState<{ base: string; text: string } | null>(null)
+  const message = draft && draft.base === preview ? draft.text : preview
+  const outgoing = message.trim() ? message : preview
+
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold">
-          {fromTreasurer ? (
-            <span className="inline-flex items-center gap-1">
-              <CrownIcon className="size-3.5" />
-              {t(lang, "treasAssistNudge")}
-            </span>
-          ) : (
-            t(lang, "tonePill").replace("{persona}", t(lang, PERSONA_COPY[tone]))
-          )}
-        </p>
-        {nudgeLocked ? (
-          <Badge variant="secondary">
-            <BellIcon className="size-3.5" />
-            {t(lang, "nudgedPending")}
-          </Badge>
-        ) : seenCount > 0 ? (
-          <Badge variant="secondary">{t(lang, "seenZoner").replace("{n}", String(seenCount))}</Badge>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <MascotAvatar />
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {PERSONAS.map((item) => (
-            <Button
-              key={item.id}
-              type="button"
-              size="xs"
-              variant={tone === item.id ? "default" : "outline"}
-              className="min-h-[34px] rounded-full px-2.5 text-xs font-bold"
-              onClick={() => onTone(item.id)}
-            >
-              {t(lang, PERSONA_COPY[item.id])}
-            </Button>
-          ))}
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+        <div className="flex items-center gap-3 rounded-2xl bg-muted p-3">
+          <TallyAvatar name={fromName} toneIndex={toneIndex} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-2xs font-bold tracking-wide text-brand-muted uppercase">
+              {trip.name}
+            </p>
+            <p className="truncate font-heading text-base font-bold text-foreground">
+              {t(lang, "nudgeInApp").replace("{name}", fromName)}
+            </p>
+          </div>
+          <span className="shrink-0 font-heading text-lg font-bold text-foreground tabular-nums">
+            {peso(row.amount)}
+          </span>
         </div>
+
+        {fromTreasurer ? (
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-muted">
+            <CrownIcon className="size-3.5" aria-hidden />
+            {t(lang, "treasAssistNudge")}
+          </p>
+        ) : null}
+
+        <div className="flex items-start gap-2.5">
+          <MascotAvatar />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <p className="text-sm leading-none font-medium">{t(lang, "nudgeToneLabel")}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {PERSONAS.map((item) => {
+                const active = tone === item.id
+                return (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    size="xs"
+                    variant={active ? "default" : "outline"}
+                    aria-pressed={active}
+                    className="h-8 rounded-full px-3 text-xs font-semibold"
+                    onClick={() => onTone(item.id)}
+                  >
+                    {t(lang, PERSONA_COPY[item.id])}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        <Field>
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor="nudge-message">{t(lang, "nudgeMessageLabel")}</FieldLabel>
+            {nudgeLocked ? (
+              <Badge variant="secondary">
+                <BellIcon className="size-3.5" aria-hidden />
+                {t(lang, "nudgedPending")}
+              </Badge>
+            ) : seenCount > 0 ? (
+              <Badge variant="secondary">
+                {t(lang, "seenZoner").replace("{n}", String(seenCount))}
+              </Badge>
+            ) : null}
+          </div>
+          <Textarea
+            id="nudge-message"
+            rows={5}
+            maxLength={600}
+            value={message}
+            className="min-h-32 leading-relaxed"
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft({ base: preview, text: value })
+            }}
+          />
+        </Field>
       </div>
-      <p className="rounded-lg border bg-muted/40 p-3 text-sm whitespace-pre-wrap wrap-break-word">{preview}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
+
+      <DrawerFooter>
         <Button
           type="button"
-          variant="secondary"
-          className="min-h-[42px] w-full"
+          size="cta"
           disabled={nudgeLocked}
-          onClick={onNudge}
+          onClick={() => onNudge(outgoing)}
         >
-          <BellIcon data-icon="inline-start" />
+          <DesignIcon
+            name="nudge"
+            data-icon="inline-start"
+            className="[&_path]:stroke-current"
+          />
           {nudgeLocked
             ? t(lang, "nudgedPending")
             : fromTreasurer
@@ -794,16 +843,16 @@ function NudgeComposer({
               : t(lang, "taliNudge")}
         </Button>
         <CopyAction
-          variant="secondary"
-          className="min-h-[42px] w-full"
+          variant="outline"
+          size="cta"
           copiedLabel={t(lang, "copyDone")}
-          onCopy={onCopy}
+          onCopy={() => onCopy(outgoing)}
         >
           <CopyIcon data-icon="inline-start" />
           {t(lang, "copyForGc")}
         </CopyAction>
-      </div>
-    </div>
+      </DrawerFooter>
+    </>
   )
 }
 
