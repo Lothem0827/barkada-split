@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { ViewTransition, useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   ChevronDownIcon,
@@ -25,6 +25,7 @@ import { sanitizeGcash } from "@/lib/gcash"
 import { linkGoogleCopyKey, t, type CopyKey } from "@/lib/i18n"
 import { sampleReminder } from "@/lib/reminders"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
+import { SLIDE_FROM_RIGHT, SLIDE_TO_RIGHT } from "@/lib/view-transitions"
 import {
   getAuthUser,
   isSupabaseConfigured,
@@ -167,11 +168,7 @@ export function ProfileSheet() {
   }, [profile])
 
   function close() {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back()
-      return
-    }
-    router.replace("/")
+    router.replace("/", { transitionTypes: [SLIDE_TO_RIGHT] })
   }
 
   function notify(message: string) {
@@ -240,8 +237,13 @@ export function ProfileSheet() {
     .join(" ")
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
-      <PreferencesHeader lang={lang} title={t(lang, "profileTitle")} onClose={close} />
+    <ViewTransition
+      enter={{ [SLIDE_FROM_RIGHT]: "side-page-enter", default: "none" }}
+      exit={{ [SLIDE_TO_RIGHT]: "side-page-exit", default: "none" }}
+      default="none"
+    >
+      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
+        <PreferencesHeader lang={lang} title={t(lang, "profileTitle")} onClose={close} />
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
         <div className="flex flex-col gap-5">
@@ -434,6 +436,7 @@ export function ProfileSheet() {
           </Button>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewTransition>
   )
 }

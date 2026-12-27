@@ -43,7 +43,12 @@ import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { copyText } from "@/lib/snapshot"
 import { useBarkada } from "@/lib/store"
-import { EXPENSE_TO_HOME, HOME_TO_EXPENSE } from "@/lib/view-transitions"
+import {
+  EXPENSE_TO_HOME,
+  HOME_TO_EXPENSE,
+  SLIDE_FROM_RIGHT,
+  SLIDE_TO_RIGHT,
+} from "@/lib/view-transitions"
 import {
   editExpenseDraft,
   initial,
@@ -67,8 +72,16 @@ export function HomePage() {
   }, [state.onboarded, router, goHome])
   return (
     <ViewTransition
-      enter={{ [EXPENSE_TO_HOME]: "page-hold", default: "none" }}
-      exit={{ [HOME_TO_EXPENSE]: "page-hold", default: "none" }}
+      enter={{
+        [EXPENSE_TO_HOME]: "page-hold",
+        [SLIDE_TO_RIGHT]: "page-hold",
+        default: "none",
+      }}
+      exit={{
+        [HOME_TO_EXPENSE]: "page-hold",
+        [SLIDE_FROM_RIGHT]: "page-hold",
+        default: "none",
+      }}
       default="none"
     >
       <AppFrame forceHome />
@@ -135,8 +148,16 @@ export function TripPage({
   return (
     <>
       <ViewTransition
-        enter={{ [HOME_TO_EXPENSE]: "expense-page-enter", default: "none" }}
-        exit={{ [EXPENSE_TO_HOME]: "expense-page-exit", default: "none" }}
+        enter={{
+          [HOME_TO_EXPENSE]: "expense-page-enter",
+          [SLIDE_TO_RIGHT]: "page-hold",
+          default: "none",
+        }}
+        exit={{
+          [EXPENSE_TO_HOME]: "expense-page-exit",
+          [SLIDE_FROM_RIGHT]: "page-hold",
+          default: "none",
+        }}
         default="none"
       >
         <AppFrame inert={!!overlayExpenseId} onOpenExpense={openExpense} />
@@ -308,7 +329,9 @@ function AppFrame({
           <DashboardHeader
             title={t(lang, "homeHello").replace("{name}", greetingName)}
             initial={initial(greetingName)}
-            onProfile={() => router.push("/profile")}
+            onProfile={() =>
+              router.push("/profile", { transitionTypes: [SLIDE_FROM_RIGHT] })
+            }
           />
         ) : (
           <TallyHeader
@@ -316,7 +339,11 @@ function AppFrame({
             code={liveInvite ? trip.joinCode : undefined}
             onCodeClick={liveInvite ? () => openInvite() : undefined}
             onHome={goHomeWithTransition}
-            onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
+            onSettings={() =>
+              router.push("/lakad/" + trip.id + "/settings", {
+                transitionTypes: [SLIDE_FROM_RIGHT],
+              })
+            }
             homeLabel={t(lang, "home")}
             settingsLabel={t(lang, "settingsBtn")}
           />
