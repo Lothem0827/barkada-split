@@ -1,8 +1,9 @@
 import type { ReactNode } from "react"
 import Image from "next/image"
-import { BellIcon, ChevronDownIcon, BanknoteIcon } from "lucide-react"
+import { ChevronDownIcon, BanknoteIcon } from "lucide-react"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
+import { DesignIcon } from "@/components/design-system/icons"
 import { PaymentDirection } from "@/components/barkada/payment-direction"
 import { SulkMeter } from "@/components/barkada/sulk-meter"
 import { Button } from "@/components/ui/button"
@@ -87,7 +88,12 @@ export function SettlementCard({
             className="flex size-12 flex-col items-center justify-center gap-0.5 overflow-clip rounded-2xl bg-brand/10 p-1 text-brand-muted transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 motion-reduce:active:scale-100"
             aria-label={t(lang, "nudge")}
           >
-            <BellIcon className="size-4" aria-hidden />
+            <DesignIcon
+              name="nudge"
+              size={16}
+              className="size-4 [&_path]:fill-current"
+              aria-hidden
+            />
             <span className="text-center text-2xs font-bold">
               {t(lang, "nudge")}
             </span>

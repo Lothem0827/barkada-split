@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
+import { DesignIcon } from "@/components/design-system/icons"
 import { HatianActionSheet } from "@/components/barkada/hatian-action-sheet"
 import { PaymentHistoryCard } from "@/components/barkada/payment-history-card"
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
@@ -79,14 +80,6 @@ const PERSONA_COPY: Record<Persona, CopyKey> = {
   tita: "personaTita",
   corporate: "personaCorporate",
   guilttrip: "personaGuilt",
-}
-
-const PERSONA_EMOJI: Record<Persona, string> = {
-  default: "🦦",
-  conyo: "💅",
-  tita: "🫶",
-  corporate: "📎",
-  guilttrip: "🥺",
 }
 
 type HatianScope = "mine" | "all"
@@ -564,7 +557,7 @@ export function HatianView({
         swipeDirection="down"
         showSwipeHandle
       >
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "nudge")}</DrawerTitle>
             <DrawerDescription>{t(lang, "nudgeSheetBody")}</DrawerDescription>
@@ -698,7 +691,11 @@ function NudgeCooldownSheet({
           </p>
           {ready ? (
             <Button type="button" size="cta" onClick={onNudgeNow}>
-              <BellIcon data-icon="inline-start" />
+              <DesignIcon
+                name="nudge"
+                data-icon="inline-start"
+                className="[&_path]:stroke-current"
+              />
               {t(lang, "nudgeNow")}
             </Button>
           ) : (
@@ -791,7 +788,6 @@ function NudgeComposer({
                     className="h-8 rounded-full px-3 text-xs font-semibold"
                     onClick={() => onTone(item.id)}
                   >
-                    <span aria-hidden>{PERSONA_EMOJI[item.id]}</span>
                     {t(lang, PERSONA_COPY[item.id])}
                   </Button>
                 )
@@ -835,7 +831,11 @@ function NudgeComposer({
           disabled={nudgeLocked}
           onClick={() => onNudge(outgoing)}
         >
-          <BellIcon data-icon="inline-start" />
+          <DesignIcon
+            name="nudge"
+            data-icon="inline-start"
+            className="[&_path]:stroke-current"
+          />
           {nudgeLocked
             ? t(lang, "nudgedPending")
             : fromTreasurer
