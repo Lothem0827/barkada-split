@@ -84,11 +84,11 @@ export function SettlementCard({
           <button
             type="button"
             onClick={onNudge}
-            className="flex size-12 flex-col items-center justify-center gap-0.5 overflow-clip rounded-2xl bg-card p-1"
+            className="flex size-12 flex-col items-center justify-center gap-0.5 overflow-clip rounded-2xl bg-brand/10 p-1 text-brand-muted transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 motion-reduce:active:scale-100"
             aria-label={t(lang, "nudge")}
           >
-            <BellIcon className="size-4 text-muted-foreground" />
-            <span className="text-center text-2xs font-semibold text-muted-foreground">
+            <BellIcon className="size-4" aria-hidden />
+            <span className="text-center text-2xs font-bold">
               {t(lang, "nudge")}
             </span>
           </button>
