@@ -7,6 +7,7 @@ import { ActivityLogCard } from "@/components/barkada/activity-log"
 import { ExpenseDetailView } from "@/components/barkada/expense-detail-view"
 import { BarkadaView, markActivitySeen, useLastSeenActivity } from "@/components/barkada/barkada-view"
 import { BottomNav } from "@/components/barkada/bottom-nav"
+import { IncomingNudge } from "@/components/barkada/incoming-nudge"
 import { OnboardingView } from "@/components/barkada/onboarding-view"
 import { ExpenseSheet } from "@/components/barkada/expense-sheet"
 import { GastosView } from "@/components/barkada/gastos-view"
@@ -242,6 +243,11 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
     setWrappedTripId(id)
   }
 
+  function payNudge(focusKey: string) {
+    setHatianFocus(focusKey)
+    store.setTab("hatian")
+  }
+
   const wrappedTrip = wrappedTripId
     ? (state.lakads.find((item) => item.id === wrappedTripId) ?? (trip?.id === wrappedTripId ? trip : null))
     : null
@@ -291,10 +297,16 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
                 : "gap-4 px-2 pt-[calc(1rem+env(safe-area-inset-top))] pb-28"
           }`}
         >
+          {viewTab !== "home" && trip ? <IncomingNudge onPay={payNudge} /> : null}
           <TabsContent value="home">
             <HomeView
               onNewTrip={() => router.push("/create")}
               onJoin={() => setJoinOpen(true)}
+              onNudgeFocus={(id, focusKey) => {
+                store.openTrip(id, "hatian")
+                router.push("/lakad/" + id)
+                setHatianFocus(focusKey)
+              }}
             />
           </TabsContent>
           <TabsContent value="gastos">
@@ -346,7 +358,10 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
               <HatianView
                 onCopy={copy}
                 focusKey={hatianFocus}
-                onFocused={() => setHatianFocus(null)}
+                onFocused={() => {
+                  // Keep the ring long enough to see which card Pay landed on.
+                  window.setTimeout(() => setHatianFocus(null), 2600)
+                }}
                 onOpenWrapped={() => viewWrapped(trip.id)}
               />
             ) : null}

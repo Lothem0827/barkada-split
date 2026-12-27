@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { BellRingIcon, BanknoteIcon, XIcon } from "lucide-react"
 
 import { DesignIcon } from "@/components/design-system/icons"
 import { FilteredEmpty } from "@/components/ui/active-filter"
@@ -14,10 +15,12 @@ import {
   SelectTrigger,
 } from "@/components/ui/select"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
+import { toast } from "@/components/ui/toast"
 import { NudgeButton } from "@/components/ui/tally-button-compose"
 import { TallyButton } from "@/components/ui/tally-button"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { TripCard } from "@/components/ui/trip-card"
+import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { getHomeMoodLine } from "@/lib/companion-ai"
 import { balances, peso, transfers, wrappedStats } from "@/lib/calc"
 import {
@@ -32,18 +35,21 @@ import {
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { activeMembers, memberName, type Trip } from "@/lib/types"
+import { cn } from "cn"
 
 const CARD_WIDTH = "w-[21.5rem] shrink-0"
 
 export function HomeView({
   onNewTrip,
   onJoin,
+  onNudgeFocus,
 }: {
   onNewTrip: () => void
   onJoin: () => void
+  onNudgeFocus?: (tripId: string, focusKey: string) => void
 }) {
   const router = useRouter()
-  const { state, now, openTrip } = useBarkada()
+  const { state, now, openTrip, resolveNudge } = useBarkada()
   const { lang, lakads, profile, authUid, as } = state
   const [bucket, setBucket] = useState<"active" | "settled">("active")
   const ids = { authUid, profileName: profile.name, as }
@@ -113,7 +119,72 @@ export function HomeView({
   const cardClass = quickCount === 1 ? "w-full" : CARD_WIDTH
 
   function attentionCard(item: AttentionItem, trip: Trip, index: number) {
-    const openItem = () => open(item.tripId, item.tab)
+    const openItem = () => {
+      if (item.kind === "nudge" && item.focusKey && onNudgeFocus) {
+        onNudgeFocus(item.tripId, item.focusKey)
+        return
+      }
+      open(item.tripId, item.tab)
+    }
+    if (item.kind === "nudge") {
+      const fromName = memberName(trip, item.fromId || "")
+      const toneIndex = Math.max(
+        0,
+        activeMembers(trip).findIndex((member) => member.id === item.fromId)
+      )
+      return (
+        <div
+          key={`${item.tripId}-nudge-${item.fromId ?? index}`}
+          className={cn(
+            "flex w-full flex-col gap-4 rounded-4xl border-2 border-brand bg-brand/10 p-6",
+            cardClass
+          )}
+        >
+          <div className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-icon-light-fill">
+              <BellRingIcon className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-sans text-sm leading-5 font-semibold whitespace-pre-wrap text-text-heading">
+                {t(lang, "homeNudgeRow")
+                  .replace("{name}", fromName)
+                  .replace("{amt}", peso(item.amount || 0))
+                  .replace("{trip}", trip.name)}
+              </p>
+              <div className="mt-2 flex items-center gap-2.5">
+                <TallyAvatar name={fromName} toneIndex={toneIndex} size="xs" stroke />
+                <span className="text-xs font-medium text-text-subtitle">{trip.name}</span>
+              </div>
+            </div>
+            <TallyButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={t(lang, "nudgeClose")}
+              className="shrink-0 px-2"
+              onClick={() => {
+                if (!item.nudgeId) return
+                const result = resolveNudge(item.nudgeId, "read", item.tripId)
+                toast.add({ title: result.message, timeout: 1800 })
+              }}
+            >
+              <XIcon className="size-4" aria-hidden />
+            </TallyButton>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <TallyButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={openItem}
+            >
+              <BanknoteIcon data-icon="inline-start" />
+              {t(lang, "homeNudgePayCta")}
+            </TallyButton>
+          </div>
+        </div>
+      )
+    }
     if (item.kind === "confirm") {
       return (
         <QuickActionBanner
@@ -172,24 +243,7 @@ export function HomeView({
         />
       )
     }
-    const fromName = memberName(trip, item.fromId || "")
-    const toneIndex = Math.max(
-      0,
-      activeMembers(trip).findIndex((member) => member.id === item.fromId)
-    )
-    return (
-      <QuickActionBanner
-        key={`${item.tripId}-nudge-${item.fromId ?? index}`}
-        className={cardClass}
-        title={t(lang, "homeNudgeRow")
-          .replace("{name}", fromName)
-          .replace("{amt}", peso(item.amount || 0))
-          .replace("{trip}", trip.name)}
-        members={[{ name: fromName, toneIndex }]}
-        memberCountLabel={t(lang, "homeFriendsCount").replace("{n}", "1")}
-        action={<NudgeButton type="button" onClick={openItem} />}
-      />
-    )
+    return null
   }
 
   const quickCards = [

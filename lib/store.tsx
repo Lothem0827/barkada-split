@@ -307,7 +307,7 @@ type BarkadaStore = {
   confirmPayment: (id: string) => ActionResult
   undoPayment: (id: string) => ActionResult
   sendNudge: (debtorId: string, creditorId: string, amount: number, persona: Persona, message: string) => ActionResult
-  resolveNudge: (id: string, status: Exclude<NudgeStatus, "unread">) => ActionResult
+  resolveNudge: (id: string, status: Exclude<NudgeStatus, "unread">, tripId?: string) => ActionResult
   addMember: (name: string, gcash: string, lateComer?: boolean) => ActionResult
   editMember: (id: string, name: string, gcash: string) => ActionResult
   removeMember: (id: string) => ActionResult
@@ -1096,12 +1096,17 @@ export const useBarkadaStore = create<BarkadaStore>()(
           })
           return { ok: true, message: t(state.lang, "nudgeSent").replace("{name}", memberName(active, debtorId)) }
         },
-        resolveNudge: (id, status) => {
+        resolveNudge: (id, status, tripId) => {
           const { state } = get()
-          const active = activeTrip(state)
+          const active = tripId
+            ? (state.lakads.find((item) => item.id === tripId) ?? null)
+            : activeTrip(state)
           const nudge = active?.nudges?.find((item) => item.id === id)
           if (!active || !nudge) return { ok: false, message: t(state.lang, "onlyT") }
-          if (state.as !== nudge.to && !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          const viewer = tripId ? resolveViewerSeat(state, active) : state.as
+          if (viewer !== nudge.to && !isTreasurer({ as: viewer }, active)) {
+            return { ok: false, message: t(state.lang, "onlyT") }
+          }
           set({
             state: withTrip(state, active.id, (trip) => {
               const next = {

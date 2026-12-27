@@ -344,7 +344,7 @@ export function BarkadaGallery() {
         </PreviewFrame>
 
         <PreviewFrame title="IncomingNudge (needs unread nudge on active trip)">
-          <IncomingNudge onPay={() => undefined} onDismiss={() => undefined} />
+          <IncomingNudge onPay={() => undefined} />
           {!trip?.nudges?.some((n) => n.to === state.as && !n.read) ? (
             <p className="text-xs text-muted-foreground">No unread nudge for current viewer.</p>
           ) : null}
