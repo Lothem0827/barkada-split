@@ -9,7 +9,7 @@ import {
 } from "../lib/expense-edit.ts"
 import { hydrateState } from "../lib/hydrate.ts"
 import { expenseIdFromSlug, expenseSummaryPath, parseExpenseSummaryPath, tripPath } from "../lib/expense-route.ts"
-import { inviteUrl, isJoinCode, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
+import { inviteUrl, isJoinCode, joinPath, joinTargetFromInput, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
 import { encode } from "uqr"
 import {
   commitNames,
@@ -354,6 +354,18 @@ assert.ok(isJoinCode("ELYU-26"))
 assert.equal(parseJoinCodeFromInput("https://app.example/join/ELYU-26"), "ELYU-26")
 assert.equal(inviteUrl("ELYU-26", "https://app.example"), "https://app.example/join/ELYU-26")
 assert.equal(inviteUrl("ELYU-26", "https://app.example", "m_jigs"), "https://app.example/join/ELYU-26?seat=m_jigs")
+{
+  const plain = joinTargetFromInput("https://app.example/join/ELYU-26")
+  assert.equal(plain?.code, "ELYU-26")
+  assert.equal(plain?.seat, undefined)
+  const seated = joinTargetFromInput("https://app.example/join/ELYU-26?seat=m_jigs")
+  assert.equal(seated?.code, "ELYU-26")
+  assert.equal(seated?.seat, "m_jigs")
+  assert.equal(joinTargetFromInput("  elyu26 ")?.code, "ELYU-26")
+  assert.equal(joinTargetFromInput("https://app.example/join/nope"), null)
+  assert.equal(joinPath("elyu26"), "/join/ELYU-26")
+  assert.equal(joinPath("ELYU-26", "m jigs"), "/join/ELYU-26?seat=m%20jigs")
+}
 {
   const general = encode(inviteUrl("ELYU-26", "https://app.example"), { ecc: "M", border: 2 })
   const seated = encode(inviteUrl("ELYU-26", "https://app.example", "m_jigs"), { ecc: "M", border: 2 })
