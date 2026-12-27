@@ -1,6 +1,6 @@
 "use client"
 
-import { AmountDisplay } from "@/components/barkada/amount-display"
+import { OdometerAmount } from "@/components/barkada/odometer-amount"
 import { DesignIcon } from "@/components/design-system/icons"
 import { SettleBalanceButton } from "@/components/ui/tally-button-compose"
 import { peso, transfers, wrappedStats } from "@/lib/calc"
@@ -55,7 +55,7 @@ export function ExpenseSummaryCard({
             </span>
           ) : null}
         </div>
-        <AmountDisplay
+        <OdometerAmount
           size="lg"
           cents={stats.total}
           centsClassName="text-muted-foreground/60"
