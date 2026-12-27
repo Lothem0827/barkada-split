@@ -41,6 +41,7 @@ import {
 } from "@/lib/expense-route"
 import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
+import { parseTripDeepLink } from "@/lib/push-links"
 import { copyText } from "@/lib/snapshot"
 import { useBarkada } from "@/lib/store"
 import {
@@ -97,7 +98,10 @@ export function TripPage({
   expenseId?: string
 }) {
   const router = useRouter()
-  const { state, openTrip } = useBarkada()
+  const { state, openTrip, setTab } = useBarkada()
+  const [deepLink] = useState(() =>
+    typeof window === "undefined" ? null : parseTripDeepLink(window.location.search)
+  )
   const [localExpenseId, setLocalExpenseId] = useState<string | null | undefined>(undefined)
   const openedFromListRef = useRef(false)
   const overlayExpenseId = localExpenseId === undefined ? (expenseId ?? null) : localExpenseId
@@ -112,8 +116,27 @@ export function TripPage({
       router.replace("/")
       return
     }
-    if (state.activeId !== tripId || state.tab === "home") openTrip(tripId)
-  }, [tripId, state.onboarded, state.lakads, state.activeId, openTrip, router])
+    const targetTab = deepLink?.focus ? "hatian" : deepLink?.tab
+    if (state.activeId !== tripId || state.tab === "home") openTrip(tripId, targetTab)
+    else if (targetTab && state.tab !== targetTab) setTab(targetTab)
+  }, [
+    tripId,
+    state.onboarded,
+    state.lakads,
+    state.activeId,
+    state.tab,
+    openTrip,
+    setTab,
+    router,
+    deepLink,
+  ])
+
+  useEffect(() => {
+    if (!deepLink || typeof window === "undefined") return
+    if (window.location.search) {
+      window.history.replaceState(window.history.state, "", tripPath(tripId))
+    }
+  }, [deepLink, tripId])
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -160,7 +183,11 @@ export function TripPage({
         }}
         default="none"
       >
-        <AppFrame inert={!!overlayExpenseId} onOpenExpense={openExpense} />
+        <AppFrame
+          inert={!!overlayExpenseId}
+          onOpenExpense={openExpense}
+          initialFocus={deepLink?.focus ?? null}
+        />
       </ViewTransition>
       {overlayExpenseId ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-surface">
@@ -179,10 +206,12 @@ function AppFrame({
   onOpenExpense,
   forceHome = false,
   inert = false,
+  initialFocus = null,
 }: {
   onOpenExpense?: (id: string) => void
   forceHome?: boolean
   inert?: boolean
+  initialFocus?: string | null
 }) {
   const router = useRouter()
   const store = useBarkada()
@@ -199,7 +228,7 @@ function AppFrame({
   const [wrappedTripId, setWrappedTripId] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [hatianFocus, setHatianFocus] = useState<string | null>(null)
+  const [hatianFocus, setHatianFocus] = useState<string | null>(initialFocus)
   const [hiddenExpenseId, setHiddenExpenseId] = useState<string | null>(null)
   const [activityOpen, setActivityOpen] = useState(false)
   const pendingDeleteRef = useRef<{ id: string; timer: number } | null>(null)
