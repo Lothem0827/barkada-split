@@ -615,3 +615,73 @@
     }
   }
 }
+
+/* Home ↔ trip Expense page navigation (React <ViewTransition> + transitionTypes) */
+@keyframes expense-page-in {
+  from {
+    transform: translateY(100dvh);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes expense-page-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(var(--expense-exit-distance, 100dvh));
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The screen underneath holds still while the other page slides over it. */
+::view-transition-group(.page-hold) {
+  animation: none;
+  z-index: 0;
+}
+
+::view-transition-old(.page-hold),
+::view-transition-new(.page-hold) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Expense page rises from the bottom edge. */
+::view-transition-group(.expense-page-enter) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-new(.expense-page-enter) {
+  animation: expense-page-in 320ms ease-in both;
+}
+
+/* Expense page drops back down to the bottom edge, uncovering Home. */
+::view-transition-group(.expense-page-exit) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-old(.expense-page-exit) {
+  animation: expense-page-out 320ms ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

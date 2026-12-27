@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { ViewTransition, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { ActivityLogCard } from "@/components/barkada/activity-log"
@@ -43,6 +43,7 @@ import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { copyText } from "@/lib/snapshot"
 import { useBarkada } from "@/lib/store"
+import { EXPENSE_TO_HOME, HOME_TO_EXPENSE } from "@/lib/view-transitions"
 import {
   editExpenseDraft,
   initial,
@@ -64,7 +65,15 @@ export function HomePage() {
     if (!state.onboarded) router.replace("/onboarding")
     else goHome()
   }, [state.onboarded, router, goHome])
-  return <AppFrame />
+  return (
+    <ViewTransition
+      enter={{ [EXPENSE_TO_HOME]: "page-hold", default: "none" }}
+      exit={{ [HOME_TO_EXPENSE]: "page-hold", default: "none" }}
+      default="none"
+    >
+      <AppFrame forceHome />
+    </ViewTransition>
+  )
 }
 
 export function TripPage({
@@ -125,9 +134,13 @@ export function TripPage({
   if (!state.onboarded) return null
   return (
     <>
-      <div inert={overlayExpenseId ? true : undefined}>
-        <AppFrame onOpenExpense={openExpense} />
-      </div>
+      <ViewTransition
+        enter={{ [HOME_TO_EXPENSE]: "expense-page-enter", default: "none" }}
+        exit={{ [EXPENSE_TO_HOME]: "expense-page-exit", default: "none" }}
+        default="none"
+      >
+        <AppFrame inert={!!overlayExpenseId} onOpenExpense={openExpense} />
+      </ViewTransition>
       {overlayExpenseId ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-surface">
           <ExpenseDetailView
@@ -141,7 +154,15 @@ export function TripPage({
   )
 }
 
-function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
+function AppFrame({
+  onOpenExpense,
+  forceHome = false,
+  inert = false,
+}: {
+  onOpenExpense?: (id: string) => void
+  forceHome?: boolean
+  inert?: boolean
+}) {
   const router = useRouter()
   const store = useBarkada()
   const { state, trip } = store
@@ -165,7 +186,7 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
   const liveInvite = !!(trip && !isSeedTripId(trip.id))
   const lastSeen = useLastSeenActivity(trip?.id ?? null)
   const unreadActivity = trip ? unreadActivityCount(trip, lastSeen) : 0
-  const viewTab = tab === "activity" ? "gastos" : tab
+  const viewTab = forceHome ? "home" : tab === "activity" ? "gastos" : tab
 
   useEffect(() => {
     if (tab !== "activity") return
@@ -248,6 +269,18 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
     store.setTab("hatian")
   }
 
+  function goHomeWithTransition() {
+    if (typeof window !== "undefined") {
+      // The exit snapshot starts at the element's current (scrolled) position,
+      // so travel a full viewport past it to make sure it clears the screen.
+      document.documentElement.style.setProperty(
+        "--expense-exit-distance",
+        `${window.innerHeight + window.scrollY}px`
+      )
+    }
+    router.push("/", { transitionTypes: [EXPENSE_TO_HOME] })
+  }
+
   const wrappedTrip = wrappedTripId
     ? (state.lakads.find((item) => item.id === wrappedTripId) ?? (trip?.id === wrappedTripId ? trip : null))
     : null
@@ -264,6 +297,7 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
   return (
     <div
       className="min-h-dvh min-h-[calc(100dvh+env(safe-area-inset-bottom))] overflow-x-hidden bg-surface"
+      inert={inert ? true : undefined}
     >
       <Tabs
         value={viewTab}
@@ -281,7 +315,7 @@ function AppFrame({ onOpenExpense }: { onOpenExpense?: (id: string) => void }) {
             title={trip.name}
             code={liveInvite ? trip.joinCode : undefined}
             onCodeClick={liveInvite ? () => openInvite() : undefined}
-            onHome={() => router.push("/")}
+            onHome={goHomeWithTransition}
             onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
             homeLabel={t(lang, "home")}
             settingsLabel={t(lang, "settingsBtn")}
