@@ -36,6 +36,7 @@ import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { activeMembers, memberName, type Trip } from "@/lib/types"
 import { cn } from "cn"
+import { HOME_TO_EXPENSE } from "@/lib/view-transitions"
 
 const CARD_WIDTH = "w-[21.5rem] shrink-0"
 
@@ -98,7 +99,7 @@ export function HomeView({
 
   function open(id: string, tab?: "gastos" | "hatian") {
     openTrip(id, tab)
-    router.push("/lakad/" + id)
+    router.push("/lakad/" + id, { transitionTypes: [HOME_TO_EXPENSE] })
   }
 
   function settleFirstOwe() {
