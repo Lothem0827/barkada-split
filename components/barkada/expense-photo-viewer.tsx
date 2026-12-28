@@ -1,10 +1,12 @@
 "use client"
 
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
+import { useState } from "react"
+import { ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { ExpensePhoto, Lang } from "@/lib/types"
+import { cn } from "cn"
 
 export function ExpensePhotoViewer({
   photos,
@@ -23,9 +25,13 @@ export function ExpensePhotoViewer({
   onClose: () => void
   onIndexChange: (index: number) => void
 }) {
+  const [loadedUrl, setLoadedUrl] = useState("")
+  const [errorUrl, setErrorUrl] = useState("")
   const photo = photos[index]
   if (!photo) return null
   const total = photos.length
+  const loaded = loadedUrl === photo.url
+  const errored = errorUrl === photo.url
 
   return (
     <div
@@ -45,8 +51,36 @@ export function ExpensePhotoViewer({
       >
         <XIcon />
       </Button>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo.url} alt={title} className="max-h-[75dvh] max-w-full object-contain" />
+      <div className="relative flex min-h-48 w-full items-center justify-center">
+        {!loaded && !errored ? (
+          photo.thumbUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={photo.thumbUrl}
+              alt=""
+              className="max-h-[75dvh] max-w-full object-contain opacity-60 blur-[1px]"
+            />
+          ) : (
+            <RefreshCwIcon className="size-6 animate-spin opacity-70" />
+          )
+        ) : null}
+        {!errored ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={photo.url}
+            src={photo.url}
+            alt={title}
+            onLoad={() => setLoadedUrl(photo.url)}
+            onError={() => setErrorUrl(photo.url)}
+            className={cn(
+              "max-h-[75dvh] max-w-full object-contain transition-opacity",
+              loaded ? "opacity-100" : "absolute inset-0 m-auto opacity-0"
+            )}
+          />
+        ) : (
+          <p className="text-sm opacity-80">{t(lang, "photoFailed")}</p>
+        )}
+      </div>
       <p className="mt-3 text-center text-base font-semibold">{title}</p>
       {subtitle ? <p className="text-sm opacity-80">{subtitle}</p> : null}
       <p className="mt-1 text-sm opacity-80">

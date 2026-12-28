@@ -6,6 +6,7 @@ import { ExpenseFormSection } from "@/components/barkada/expense-form-section"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { t } from "@/lib/i18n"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { EXPENSE_PHOTO_CAP, type ExpensePhoto, type ExpensePhotoType, type Lang } from "@/lib/types"
 import { cn } from "cn"
 
@@ -41,8 +42,7 @@ export function ExpensePhotoEditor({
   return (
     <ExpenseFormSection className="gap-3">
       <div className="flex items-start gap-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={selected.url} alt="" className="size-18 rounded-lg object-cover" />
+        <DeferredImage src={selected.thumbUrl || selected.url} alt="" className="size-18 rounded-lg object-cover" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <ToggleGroup
             variant="outline"
@@ -91,7 +91,7 @@ export function ExpensePhotoEditor({
             )}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+            <DeferredImage src={photo.thumbUrl || photo.url} alt="" className="size-full object-cover" />
             {photo.id === thumbId ? (
               <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-2xs font-semibold text-white">
                 {t(lang, "thumbnailPhoto")}

@@ -17,6 +17,7 @@ import { InviteBarkadaSheet } from "@/components/barkada/invite-sheet"
 import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
 import { DashboardHeader } from "@/components/barkada/dashboard-header"
 import { SyncStatusPill } from "@/components/barkada/sync-status"
+import { TripSkeleton } from "@/components/barkada/trip-skeleton"
 import { TallyHeader } from "@/components/ui/tally-header"
 import {
   CopySheet,
@@ -204,24 +205,21 @@ export function TripPage({
 
   if (!state.onboarded) return null
   if (!localTrip) {
+    if (loadState !== "error") return <TripSkeleton />
     return (
       <div className="flex min-h-dvh w-full flex-col items-center justify-center gap-3 px-4">
-        <p className="text-sm text-muted-foreground">
-          {loadState === "error" ? t(state.lang, "joinLookupFail") : t(state.lang, "loading")}
-        </p>
-        {loadState === "error" ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setLoadState("loading")
-              setLoadAttempt((value) => value + 1)
-            }}
-          >
-            {t(state.lang, "tryAgain")}
-          </Button>
-        ) : null}
+        <p className="text-sm text-muted-foreground">{t(state.lang, "joinLookupFail")}</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setLoadState("loading")
+            setLoadAttempt((value) => value + 1)
+          }}
+        >
+          {t(state.lang, "tryAgain")}
+        </Button>
       </div>
     )
   }

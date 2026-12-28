@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import { wrappedShareText } from "@/lib/activity"
 import { cycleWrappedRoast, wrappedRoastSeed } from "@/lib/companion-ai"
-import { compressImage } from "@/lib/image-utils"
+import { compressImagePair, WRAPPED_THUMB_MAX } from "@/lib/image-utils"
 import { t } from "@/lib/i18n"
 import { inviteUrl } from "@/lib/join-code"
 import { shareOrCopy } from "@/lib/snapshot"
@@ -350,10 +350,13 @@ function LakadWrappedStory({
           picking.current = false
           void (async () => {
             const urls = [...(tripLive.wrappedPhotos || [])]
+            const photoThumbs: Record<string, string> = { ...(tripLive.photoThumbs || {}) }
             for (const file of files) {
               if (urls.length >= 4) break
               try {
-                urls.push(await compressImage(file))
+                const pair = await compressImagePair(file, 800, WRAPPED_THUMB_MAX)
+                urls.push(pair.url)
+                if (pair.url.startsWith("https://")) photoThumbs[pair.url] = pair.thumbUrl
               } catch {
                 toast.add({ title: t(lang, "photoFailed"), timeout: 1800 })
               }
@@ -362,6 +365,7 @@ function LakadWrappedStory({
               {
                 wrappedPhotos: urls.slice(0, 4),
                 coverPhotoUrl: tripLive.coverPhotoUrl || urls[0] || null,
+                photoThumbs,
               },
               tripLive.id
             )
