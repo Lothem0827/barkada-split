@@ -49,6 +49,7 @@ import {
   broadcastEmergencyTakeover,
   claimSeatRemote,
   deleteRemoteTrip,
+  ensureAnonymousSession,
   resetSeatLockRemote,
   verifySeatPinRemote,
 } from "@/lib/supabase"
@@ -531,6 +532,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
             lakads,
             profile,
             onboarded: hasName ? true : state.onboarded,
+            showTestTools: trips.some((trip) => trip?.id && !isSeedTripId(trip.id))
+              ? false
+              : state.showTestTools,
             lastSyncedAt: Date.now(),
           }
           const active = next.lakads.find((item) => item.id === next.activeId)
@@ -594,6 +598,11 @@ export const useBarkadaStore = create<BarkadaStore>()(
         claimSeat: async (trip, memberId, draft) => {
           const { state } = get()
           const lang = state.lang
+          // Make sure there is a Supabase session before touching the seat,
+          // otherwise the RPC fails (or the claim looks locked to an empty uid)
+          // and this device ends up local-only with a dirty trip that can never sync.
+          const authUid = state.authUid || (await ensureAnonymousSession())
+          const base = authUid && authUid !== state.authUid ? { ...state, authUid } : state
           const profile = {
             ...state.profile,
             name: draft.name?.trim() || state.profile.name,
@@ -606,9 +615,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
           if (memberId !== "new") {
             const member = trip.members.find((item) => item.id === memberId)
             if (!member) return { ok: false, message: t(lang, "obNeedClaim") }
-            const status = seatStatus(member, state.authUid)
+            const status = seatStatus(member, authUid)
             if (status === "locked") {
-              const localHash = state.pinHashes[pinKey(trip.id, memberId)]
+              const localHash = base.pinHashes[pinKey(trip.id, memberId)]
               const localOk = pin && localHash ? await pinsMatch(pin, trip.id + ":" + memberId, localHash) : false
               const remoteOk = pin ? await verifySeatPinRemote(trip.id, memberId, pin) : false
               const last4Ok = pin ? matchesGcashLast4(member.gcash, pin) : false
@@ -636,7 +645,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             trip = remote.trip
           }
 
-          const bound = bindSeat(trip, memberId, profile, state.authUid, {
+          const bound = bindSeat(trip, memberId, profile, authUid, {
             name: profile.name,
             gcash: profile.gcash,
           })
@@ -655,7 +664,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
                 ),
               }
 
-          let pinHashes = state.pinHashes
+          let pinHashes = base.pinHashes
           if (pin) {
             const key = pinKey(bound.trip.id, bound.as)
             const hashed = await hashPin(pin, bound.trip.id + ":" + bound.as)
@@ -664,7 +673,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
 
           set({
             state: {
-              ...upsertTrip(state, logSeatClaimed(nextTrip, bound.as, nowTs(state)), bound.as, {
+              ...upsertTrip(base, logSeatClaimed(nextTrip, bound.as, nowTs(base)), bound.as, {
                 profile: bound.profile,
                 pinHashes,
               }),

@@ -333,6 +333,8 @@ export async function claimSeatRemote(input: {
 }) {
   const supabase = getSupabase()
   if (!supabase) return { ok: false as const, reason: "offline" as const, trip: null }
+  const uid = await ensureAnonymousSession()
+  if (!uid) return { ok: false as const, reason: "auth" as const, trip: null }
   const { data, error } = await supabase.rpc("claim_seat", {
     p_trip_id: input.tripId,
     p_member_id: input.memberId,
