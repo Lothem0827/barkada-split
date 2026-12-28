@@ -160,9 +160,37 @@ function nudgesUnsynced(local?: Nudge[], written?: Nudge[]) {
   })
 }
 
+function memberRowsDiffer(local: Trip["members"], written: Trip["members"]) {
+  if (local.length !== written.length) return true
+  return local.some((member) => {
+    const other = written.find((item) => item.id === member.id)
+    if (!other) return true
+    return (
+      member.name !== other.name ||
+      member.gcash !== other.gcash ||
+      (member.claimedByUid || "") !== (other.claimedByUid || "") ||
+      (member.joinedAt || 0) !== (other.joinedAt || 0) ||
+      (member.leftAt || 0) !== (other.leftAt || 0)
+    )
+  })
+}
+
+function tripPhotosDiffer(local: Trip, written: Trip) {
+  return (
+    (local.coverPhotoUrl || "") !== (written.coverPhotoUrl || "") ||
+    (local.wrappedPhotos || []).join("\n") !== (written.wrappedPhotos || []).join("\n")
+  )
+}
+
 export function hasUnsyncedRows(local: Trip, written: Trip) {
   return (
+    local.name !== written.name ||
+    local.open !== written.open ||
+    local.roundTo !== written.roundTo ||
+    local.gcash !== written.gcash ||
     local.treasurer !== written.treasurer ||
+    memberRowsDiffer(local.members, written.members) ||
+    tripPhotosDiffer(local, written) ||
     newerOrMissing(local.expenses, written.expenses) ||
     newerOrMissing(local.payments, written.payments) ||
     extraIds(local.deletedExpenseIds, written.deletedExpenseIds) ||

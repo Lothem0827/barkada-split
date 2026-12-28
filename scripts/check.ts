@@ -2738,4 +2738,54 @@ console.log("ok  expense summary routes")
   console.log("ok  quick action carousel swipe helpers")
 }
 
+{
+  const baseSyncTrip: Trip = {
+    id: "t-sync-dirty",
+    joinCode: "SYNC-26",
+    name: "Sync Trip",
+    treasurer: "a",
+    gcash: "0917",
+    open: true,
+    roundTo: 0,
+    members: [{ id: "a", name: "Ana", gcash: "0917", claimedByUid: "u-a" }],
+    expenses: [],
+    payments: [],
+  }
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, name: "Renamed" }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, open: false }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, roundTo: 100 }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, gcash: "0918" }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, coverPhotoUrl: "https://x/cover.jpg" }, baseSyncTrip), true)
+  assert.equal(
+    hasUnsyncedRows({ ...baseSyncTrip, wrappedPhotos: ["https://x/1.jpg"] }, baseSyncTrip),
+    true
+  )
+  assert.equal(
+    hasUnsyncedRows(
+      {
+        ...baseSyncTrip,
+        members: [...baseSyncTrip.members, { id: "b", name: "Ben", gcash: "", claimedByUid: null }],
+      },
+      baseSyncTrip
+    ),
+    true
+  )
+  assert.equal(
+    hasUnsyncedRows(
+      { ...baseSyncTrip, members: [{ ...baseSyncTrip.members[0], name: "Ana 2" }] },
+      baseSyncTrip
+    ),
+    true
+  )
+  assert.equal(
+    hasUnsyncedRows(
+      { ...baseSyncTrip, members: [{ ...baseSyncTrip.members[0], claimedByUid: "u-other" }] },
+      baseSyncTrip
+    ),
+    true
+  )
+  assert.equal(hasUnsyncedRows(baseSyncTrip, baseSyncTrip), false)
+  console.log("ok  sync marks trip fields, members, and photos as unsynced")
+}
+
 console.log("\nAll checks passed.")
