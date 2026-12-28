@@ -1,7 +1,7 @@
 import { makeJoinCode } from "@/lib/join-code"
 import { flushPayload, shouldClearDirty } from "@/lib/merge-trip"
 import type { RemoteTripFetch } from "@/lib/supabase"
-import { isSeedRoster, type Trip } from "@/lib/types"
+import { isSeedRoster, type Trip, type TripBaseline } from "@/lib/types"
 
 export const FLUSH_ATTEMPTS = 8
 
@@ -20,11 +20,17 @@ export type FlushTripDeps = {
   applyWritten: (trip: Trip, clearDirty: boolean) => void
   takenCodes: () => string[]
   onFailure: (reason: string) => void
+  getBase?: (id: string) => TripBaseline | undefined
+  sleep?: (ms: number) => Promise<void>
   /**
    * Called once when a write collides (e.g. the seat claim never reached the
    * server). Return true if the seat was confirmed so the write can be retried.
    */
   reclaimSeat?: (trip: Trip) => Promise<boolean>
+}
+
+function pause(sleep: ((ms: number) => Promise<void>) | undefined, ms: number) {
+  return sleep ? sleep(ms) : Promise.resolve()
 }
 
 export async function flushTripWith(id: string, deps: FlushTripDeps) {
@@ -36,13 +42,13 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
     const remote = await deps.fetchRemote(id)
     if (remote.status === "error") {
       // Network/auth hiccup: stop burning attempts immediately. The dirty flag
-      // stays set and the sync engine retries on its next tick/wake.
+      // stays set and the sync engine retries on a backed-off schedule.
       lastReason = remote.message || "query error"
       break
     }
     const latest = deps.liveTrip(id)
     const remotePayload = remote.status === "ok" ? remote.payload : null
-    const next = flushPayload(latest, remotePayload)
+    const next = flushPayload(latest, remotePayload, deps.getBase?.(id) ?? null)
     if (!next) return
     const cas =
       remote.status === "ok" ? (attempt >= FLUSH_ATTEMPTS - 1 ? false : remote.updatedAtIso || false) : null
@@ -61,6 +67,7 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
         // same conflict. The dirty flag stays set and sync retries later.
         break
       }
+      if (attempt < FLUSH_ATTEMPTS - 1) await pause(deps.sleep, Math.min(600, 150 * (attempt + 1)))
       continue
     }
     if (result.ok) {
@@ -68,7 +75,10 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
       const local = deps.liveTrip(id)
       const clear = shouldClearDirty(local, written)
       deps.applyWritten(written, clear)
-      if (!clear) continue
+      if (!clear) {
+        await pause(deps.sleep, 100)
+        continue
+      }
       return
     }
     deps.onFailure(result.message)

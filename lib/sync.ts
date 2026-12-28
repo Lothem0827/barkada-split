@@ -15,22 +15,43 @@ import {
   fetchRemoteTrip,
   isSupabaseConfigured,
   subscribeLakad,
+  subscribeLakadsForUser,
+  uploadTripPhotos,
   upsertRemoteTrip,
   type EmergencyTakeoverPayload,
 } from "@/lib/supabase"
 import { isNetworkFailureReason } from "@/lib/sync-failure"
 import { incomingExpenseNotices } from "@/lib/sync-notify"
+import { setSyncStatus, useSyncStatus } from "@/lib/sync-status"
 import { useBarkadaStore } from "@/lib/store"
 import { appendEmergencyLog, emergencyLogOf, memberName, resolveViewerSeat, type Trip } from "@/lib/types"
 
-const POLL_MS = 8000
+const POLL_MS = 5000
+const RETRY_MAX_MS = 30000
+const RETRY_BASE_MS = 1000
 
 let flushing = false
 let queued = false
 let queuedForce = false
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let retryAttempt = 0
+let lastError = ""
+let lastFailureToastAt = 0
+let lastFailureReason = ""
+let offlineNoticeShown = false
+let networkBackoffStep = 0
+let networkRetryAt = 0
 
 function liveTrip(id: string) {
   return useBarkadaStore.getState().state.lakads.find((item) => item.id === id)
+}
+
+function dirtyIds() {
+  return useBarkadaStore.getState().state.dirtyIds.filter((id) => !isSeedTripId(id))
+}
+
+function isOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false
 }
 
 function notifyRemoteExpenses(prev: Trip | undefined, remote: Trip) {
@@ -74,24 +95,21 @@ function applyEmergencyBroadcast(tripId: string, payload: EmergencyTakeoverPaylo
   applyIncoming(appendEmergencyLog({ ...prev, treasurer: payload.treasurer }, payload.entry), false)
 }
 
-let lastFailureToastAt = 0
-let lastFailureReason = ""
-let offlineNoticeShown = false
-let networkBackoffStep = 0
-let networkRetryAt = 0
-
 function resetSyncHealth() {
   lastFailureToastAt = 0
   lastFailureReason = ""
   offlineNoticeShown = false
   networkBackoffStep = 0
   networkRetryAt = 0
+  lastError = ""
 }
 
 function toastSyncFailure(reason: string, seatHint = true) {
+  lastError = reason
   if (isNetworkFailureReason(reason)) {
     networkRetryAt = Date.now() + Math.min(30_000, 2_000 * 2 ** networkBackoffStep)
     networkBackoffStep = Math.min(4, networkBackoffStep + 1)
+    setSyncStatus({ phase: "offline", pending: dirtyIds().length, error: reason })
     // Show one calm offline notice per episode; changes stay local and retry.
     if (offlineNoticeShown) return
     offlineNoticeShown = true
@@ -101,6 +119,7 @@ function toastSyncFailure(reason: string, seatHint = true) {
     })
     return
   }
+  setSyncStatus({ phase: "error", pending: dirtyIds().length, error: reason })
   const now = Date.now()
   // Automatic retries can fail repeatedly while offline; don't spam the user.
   if (reason === lastFailureReason && now - lastFailureToastAt < 20_000) return
@@ -113,13 +132,31 @@ function toastSyncFailure(reason: string, seatHint = true) {
   })
 }
 
+function clearRetryTimer() {
+  if (retryTimer === null) return
+  clearTimeout(retryTimer)
+  retryTimer = null
+}
+
+function scheduleRetry() {
+  if (retryTimer !== null) return
+  const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(retryAttempt, 5))
+  const delay = Math.round(base * (0.8 + Math.random() * 0.4))
+  retryAttempt += 1
+  retryTimer = setTimeout(() => {
+    retryTimer = null
+    void flushDirtyTrips()
+  }, delay)
+}
+
+function pause(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
 function flushIfDirty(force = false) {
   if (!force && networkRetryAt && Date.now() < networkRetryAt) return
   if (force) networkRetryAt = 0
-  const dirty = useBarkadaStore
-    .getState()
-    .state.dirtyIds.filter((id) => !isSeedTripId(id))
-  if (dirty.length) void flushDirtyTrips(force)
+  if (dirtyIds().length) void flushDirtyTrips(force)
 }
 
 async function reclaimSeat(id: string) {
@@ -146,6 +183,15 @@ async function reclaimSeat(id: string) {
 }
 
 async function flushTrip(id: string) {
+  const before = liveTrip(id)
+  if (before) {
+    try {
+      const prepared = await uploadTripPhotos(before)
+      if (prepared.changed) useBarkadaStore.getState().applyPreparedTrip(prepared.trip)
+    } catch (error) {
+      console.warn("uploadTripPhotos", error)
+    }
+  }
   await flushTripWith(id, {
     liveTrip,
     fetchRemote: fetchRemoteTrip,
@@ -156,12 +202,21 @@ async function flushTrip(id: string) {
     },
     takenCodes: () => useBarkadaStore.getState().state.lakads.map((item) => item.joinCode),
     onFailure: toastSyncFailure,
+    getBase: (tripId) => useBarkadaStore.getState().state.syncBase[tripId],
+    sleep: pause,
     reclaimSeat: (trip) => reclaimSeat(trip.id),
   })
 }
 
 async function flushOnce(force = false) {
-  if (!isSupabaseConfigured() || (typeof navigator !== "undefined" && !navigator.onLine)) return
+  if (!isSupabaseConfigured()) {
+    setSyncStatus({ phase: "idle", pending: 0, error: "" })
+    return
+  }
+  if (isOffline()) {
+    setSyncStatus({ phase: "offline", pending: dirtyIds().length })
+    return
+  }
   if (!force && networkRetryAt && Date.now() < networkRetryAt) return
   if (force) networkRetryAt = 0
   const session = await ensureAnonymousSessionResult()
@@ -170,18 +225,37 @@ async function flushOnce(force = false) {
   if (uid && store.state.authUid !== uid) store.setAuthUid(uid)
   if (!uid) {
     console.warn("flushDirtyTrips: no auth session", session.error)
+    lastError = session.error || "no session"
+    setSyncStatus({ phase: "error", pending: dirtyIds().length, error: lastError })
     toastSyncFailure(session.error || "no session", false)
     return
   }
-  const dirty = useBarkadaStore
-    .getState()
-    .state.dirtyIds.filter((id) => !isSeedTripId(id))
+  const dirty = dirtyIds()
+  if (!dirty.length) {
+    lastError = ""
+    setSyncStatus({ phase: "synced", pending: 0, error: "" })
+    return
+  }
+  setSyncStatus({ phase: "syncing", pending: dirty.length })
   for (const id of dirty) {
     await flushTrip(id)
+    setSyncStatus({ phase: "syncing", pending: dirtyIds().length, error: lastError })
+  }
+  const remaining = dirtyIds()
+  if (remaining.length) {
+    setSyncStatus({
+      phase: isNetworkFailureReason(lastError) ? "offline" : "error",
+      pending: remaining.length,
+      error: lastError || "sync failed",
+    })
+  } else {
+    lastError = ""
+    setSyncStatus({ phase: "synced", pending: 0, error: "" })
   }
 }
 
 export async function flushDirtyTrips(force = false) {
+  clearRetryTimer()
   if (flushing) {
     queued = true
     queuedForce = queuedForce || force
@@ -193,10 +267,18 @@ export async function flushDirtyTrips(force = false) {
       queued = false
       const runForce = force || queuedForce
       queuedForce = false
-      await flushOnce(runForce)
+      try {
+        await flushOnce(runForce)
+      } catch (error) {
+        console.warn("flushDirtyTrips", error)
+        lastError = error instanceof Error ? error.message : "sync error"
+        setSyncStatus({ phase: "error", pending: dirtyIds().length, error: lastError })
+      }
     } while (queued)
   } finally {
     flushing = false
+    if (dirtyIds().length) scheduleRetry()
+    else retryAttempt = 0
     if (queued) void flushDirtyTrips(queuedForce)
   }
 }
@@ -239,10 +321,16 @@ export function useSyncEngine() {
   const showTestTools = useBarkadaStore((store) => store.state.showTestTools)
 
   useEffect(() => {
+    setSyncStatus({
+      phase: isOffline() ? "offline" : "idle",
+      pending: dirtyIds().length,
+      realtime: useSyncStatus.getState().realtime,
+    })
     let cancelled = false
     void (async () => {
       const uid = await ensureAnonymousSession()
       if (!cancelled && uid) useBarkadaStore.getState().setAuthUid(uid)
+      if (!cancelled && !uid && isSupabaseConfigured()) scheduleRetry()
     })()
     return () => {
       cancelled = true
@@ -255,10 +343,30 @@ export function useSyncEngine() {
 
   useEffect(() => {
     const onOnline = () => {
+      setSyncStatus({ phase: "syncing", pending: dirtyIds().length })
       void flushDirtyTrips(true)
     }
+    const onOffline = () => {
+      setSyncStatus({ phase: "offline", pending: dirtyIds().length })
+    }
+    const onWake = () => {
+      flushIfDirty(true)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") flushIfDirty(true)
+    }
     window.addEventListener("online", onOnline)
-    return () => window.removeEventListener("online", onOnline)
+    window.addEventListener("offline", onOffline)
+    window.addEventListener("focus", onWake)
+    window.addEventListener("pageshow", onWake)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.removeEventListener("online", onOnline)
+      window.removeEventListener("offline", onOffline)
+      window.removeEventListener("focus", onWake)
+      window.removeEventListener("pageshow", onWake)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [])
 
   useEffect(() => {
@@ -288,25 +396,39 @@ export function useSyncEngine() {
       }
     }
 
+    const onRealtime = (remote: Trip) => {
+      if (cancelled || isSeedTripId(remote.id)) return
+      sawRealtime = true
+      applyIncoming(remote, false)
+    }
+
     const unsub = activeId
       ? subscribeLakad(
           activeId,
-          (remote) => {
-            if (cancelled) return
-            sawRealtime = true
-            applyIncoming(remote, false)
-          },
+          onRealtime,
           (payload) => {
             if (cancelled) return
             applyEmergencyBroadcast(activeId, payload)
           },
           () => {
             if (cancelled) return
+            setSyncStatus({ realtime: true })
             flushIfDirty(true)
             void pull()
           }
         )
-      : () => {}
+      : subscribeLakadsForUser(
+          onRealtime,
+          () => {
+            if (!cancelled) {
+              flushIfDirty(true)
+              void pull()
+            }
+          },
+          (live) => {
+            if (!cancelled) setSyncStatus({ realtime: live })
+          }
+        )
 
     void (async () => {
       if (activeId) {
@@ -359,6 +481,7 @@ export function useSyncEngine() {
 
     return () => {
       cancelled = true
+      setSyncStatus({ realtime: false })
       unsub()
       stopPoll()
       if (wakeTimer !== null) clearTimeout(wakeTimer)

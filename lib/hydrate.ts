@@ -7,9 +7,12 @@ import {
   sanitizeProfile,
   type AppState,
   type Lang,
+  type MemberBaseline,
   type Persona,
+  type RoundTo,
   type Tab,
   type Trip,
+  type TripBaseline,
 } from "@/lib/types"
 
 function readLakads(raw: unknown): Trip[] {
@@ -23,6 +26,46 @@ function readLakads(raw: unknown): Trip[] {
     }
   })
   return lakads
+}
+
+function readMembersBaseline(raw: unknown): MemberBaseline[] {
+  if (!Array.isArray(raw)) return []
+  const rows: MemberBaseline[] = []
+  raw.forEach((item) => {
+    if (!item || typeof item !== "object") return
+    const row = item as Record<string, unknown>
+    if (typeof row.id !== "string" || !row.id) return
+    rows.push({
+      id: row.id,
+      name: typeof row.name === "string" ? row.name : "",
+      gcash: typeof row.gcash === "string" ? row.gcash : "",
+      claimedByUid: typeof row.claimedByUid === "string" ? row.claimedByUid : null,
+      joinedAt: typeof row.joinedAt === "number" && Number.isFinite(row.joinedAt) ? row.joinedAt : undefined,
+      leftAt: typeof row.leftAt === "number" && Number.isFinite(row.leftAt) ? row.leftAt : undefined,
+    })
+  })
+  return rows
+}
+
+function readSyncBase(raw: unknown): Record<string, TripBaseline> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {}
+  const out: Record<string, TripBaseline> = {}
+  Object.entries(raw as Record<string, unknown>).forEach(([tripId, value]) => {
+    if (!tripId || !value || typeof value !== "object") return
+    const row = value as Record<string, unknown>
+    out[tripId] = {
+      joinCode: typeof row.joinCode === "string" ? row.joinCode : "",
+      name: typeof row.name === "string" ? row.name : "",
+      treasurer: typeof row.treasurer === "string" ? row.treasurer : "",
+      gcash: typeof row.gcash === "string" ? row.gcash : "",
+      open: !!row.open,
+      roundTo: (row.roundTo === 100 || row.roundTo === 500 ? row.roundTo : 0) as RoundTo,
+      members: readMembersBaseline(row.members),
+      coverPhotoSig: typeof row.coverPhotoSig === "string" ? row.coverPhotoSig : "",
+      wrappedPhotosSig: typeof row.wrappedPhotosSig === "string" ? row.wrappedPhotosSig : "",
+    }
+  })
+  return out
 }
 
 export function hydrateState(parsed: unknown, fromV5 = false): AppState {
@@ -55,6 +98,7 @@ export function hydrateState(parsed: unknown, fromV5 = false): AppState {
     authUid: typeof row.authUid === "string" ? row.authUid : "",
     lastSyncedAt: Number.isSafeInteger(row.lastSyncedAt) ? row.lastSyncedAt! : 0,
     dirtyIds: Array.isArray(row.dirtyIds) ? row.dirtyIds.filter((id): id is string => typeof id === "string") : [],
+    syncBase: readSyncBase(row.syncBase),
     pendingExpenseIds:
       row.pendingExpenseIds && typeof row.pendingExpenseIds === "object" && !Array.isArray(row.pendingExpenseIds)
         ? Object.fromEntries(

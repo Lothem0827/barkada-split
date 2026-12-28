@@ -212,7 +212,7 @@ export function ExpenseItem({
                   aria-label={t(lang, "viewPhotos")}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumbUrl} alt="" className="size-full object-cover" />
+                  <img src={thumbUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
                 </button>
               ) : null}
               <div className="flex min-w-0 flex-col gap-1.5">

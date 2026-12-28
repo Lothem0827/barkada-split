@@ -91,7 +91,7 @@ export function ExpensePhotoEditor({
             )}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.url} alt="" className="size-full object-cover" />
+            <img src={photo.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
             {photo.id === thumbId ? (
               <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-2xs font-semibold text-white">
                 {t(lang, "thumbnailPhoto")}

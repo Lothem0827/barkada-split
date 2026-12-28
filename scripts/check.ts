@@ -64,7 +64,7 @@ import {
   unreadActivityCount,
   wrappedShareText,
 } from "../lib/activity.ts"
-import { flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
+import { baselineOf, flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
 import { expenseThumbUrl, getTripCoverPhoto, memoryPhotosOf } from "../lib/image-utils.ts"
 import { wrappedShareOfTrip, wrappedStorySlides } from "../lib/wrapped-story.ts"
 import { exportTrip, importTrip, sanitizeTrip } from "../lib/snapshot.ts"
@@ -87,6 +87,7 @@ import {
   canEditExpense,
   canReviewExpenseEdit,
   resolveViewerSeat,
+  viewerRemovedFromTrip,
   gcashOf,
   memberName,
   nameKey,
@@ -571,6 +572,142 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(snap.expenses.length, 0)
   assert.ok(snap.deletedExpenseIds?.includes("e-pals"))
   console.log("ok  live flush payload + two-device expense union")
+}
+
+{
+  const base: Trip = {
+    id: "t-3way",
+    joinCode: "THRE-26",
+    name: "Three Way",
+    treasurer: "carl",
+    gcash: "",
+    open: true,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "0917", claimedByUid: "uid-carl" },
+      { id: "mel", name: "Mel", gcash: "", claimedByUid: "uid-mel" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const baseline = baselineOf(base)
+
+  // Unrelated dirty local expense edit must not clobber remote rename/open/roundTo.
+  const localExpense = { ...base, expenses: [liveExpense("e-local", "carl", 5)] }
+  const remoteMeta = { ...base, name: "Renamed", open: false, roundTo: 500 as const }
+  const mergedMeta = mergeTrip(localExpense, remoteMeta, true, baseline)
+  assert.equal(mergedMeta.name, "Renamed")
+  assert.equal(mergedMeta.open, false)
+  assert.equal(mergedMeta.roundTo, 500)
+  assert.equal(mergedMeta.expenses.length, 1)
+
+  // Remote gcash/member edits propagate even while the local trip is dirty.
+  const localDirty = { ...base, expenses: [liveExpense("e-local", "carl", 5)] }
+  const remoteMember = {
+    ...base,
+    members: base.members.map((member) => (member.id === "mel" ? { ...member, gcash: "0918" } : member)),
+  }
+  assert.equal(
+    mergeTrip(localDirty, remoteMember, true, baseline).members.find((member) => member.id === "mel")?.gcash,
+    "0918"
+  )
+
+  // A stale local claimedByUid must not resurrect a seat the treasurer reset remotely.
+  const localStaleClaim = {
+    ...base,
+    expenses: [liveExpense("e-local", "carl", 5)],
+  }
+  const remoteReset = {
+    ...base,
+    members: base.members.map((member) => (member.id === "mel" ? { ...member, claimedByUid: null } : member)),
+  }
+  assert.equal(
+    mergeTrip(localStaleClaim, remoteReset, true, baseline).members.find((member) => member.id === "mel")?.claimedByUid ??
+      null,
+    null
+  )
+
+  // Local claim rebind (uid changed, remote unchanged) still uploads.
+  const localRebind = {
+    ...base,
+    expenses: [liveExpense("e-local", "carl", 5)],
+    members: base.members.map((member) => (member.id === "mel" ? { ...member, claimedByUid: "uid-new" } : member)),
+  }
+  assert.equal(
+    mergeTrip(localRebind, base, true, baseline).members.find((member) => member.id === "mel")?.claimedByUid,
+    "uid-new"
+  )
+
+  // Clean trip: remote is authoritative for member fields (no stale local override).
+  const cleanLocal = { ...base }
+  const cleanRemote = {
+    ...base,
+    members: base.members.map((member) =>
+      member.id === "mel" ? { ...member, gcash: "0919", claimedByUid: null } : member
+    ),
+  }
+  const cleanMerged = mergeTrip(cleanLocal, cleanRemote, false, baseline)
+  assert.equal(cleanMerged.members.find((member) => member.id === "mel")?.gcash, "0919")
+  assert.equal(cleanMerged.members.find((member) => member.id === "mel")?.claimedByUid, null)
+
+  // Dirty tracking covers metadata/member/photo fields, not just expenses.
+  const memberEdited = {
+    ...base,
+    members: base.members.map((member) => (member.id === "carl" ? { ...member, name: "Carlos" } : member)),
+  }
+  assert.equal(hasUnsyncedRows(memberEdited, base), true)
+  assert.equal(shouldClearDirty(memberEdited, base), false)
+  const renamed = { ...base, name: "New Name" }
+  assert.equal(hasUnsyncedRows(renamed, base), true)
+  const toggled = { ...base, open: false }
+  assert.equal(hasUnsyncedRows(toggled, base), true)
+  const photoSet = { ...base, wrappedPhotos: ["https://example.com/a.jpg"] }
+  assert.equal(hasUnsyncedRows(photoSet, base), true)
+  console.log("ok  3-way metadata/member merge + full dirty comparison")
+}
+
+{
+  const base: Trip = {
+    id: "t-remove",
+    joinCode: "RMVE-26",
+    name: "Remove",
+    treasurer: "carl",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "", claimedByUid: "uid-carl" },
+      { id: "bea", name: "Bea", gcash: "", claimedByUid: "uid-bea" },
+      { id: "mel", name: "Mel", gcash: "", claimedByUid: "uid-mel" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const baseline = baselineOf(base)
+  // Treasurer device removes Bea (leftAt).
+  const treasurerLocal = {
+    ...base,
+    members: base.members.map((member) => (member.id === "bea" ? { ...member, leftAt: 500 } : member)),
+  }
+  const written = mergeTrip(treasurerLocal, base, true, baseline)
+  assert.equal(written.members.find((member) => member.id === "bea")?.leftAt, 500)
+  // Other member device receives the written payload.
+  const melIncoming = mergeTrip(base, written, false, baseline)
+  assert.equal(melIncoming.members.find((member) => member.id === "bea")?.leftAt, 500)
+  // Removed member device receives the written payload and is flagged as removed.
+  const beaIncoming = mergeTrip(base, written, false, baseline)
+  assert.equal(beaIncoming.members.find((member) => member.id === "bea")?.leftAt, 500)
+  assert.equal(viewerRemovedFromTrip(beaIncoming, "uid-bea"), true)
+  assert.equal(viewerRemovedFromTrip(beaIncoming, "uid-mel"), false)
+  assert.equal(viewerRemovedFromTrip(beaIncoming, "uid-carl"), false)
+  // A stale removed member's offline edit must not clear leftAt on merge.
+  const beaStaleLocal = { ...beaIncoming, expenses: [liveExpense("e-bea", "bea", 9)] }
+  beaStaleLocal.members = beaStaleLocal.members.map((member) =>
+    member.id === "bea" ? { ...member, leftAt: undefined } : member
+  )
+  const afterStale = mergeTrip(beaStaleLocal, written, true, baseline)
+  assert.equal(afterStale.members.find((member) => member.id === "bea")?.leftAt, 500)
+  console.log("ok  member removal syncs across devices and flags the removed seat")
 }
 
 {

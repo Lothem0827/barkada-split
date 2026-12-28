@@ -13,7 +13,7 @@ import { activeMembers, memberName, type Lang, type Trip } from "@/lib/types"
 function Polaroid({ photo, big = false }: { photo: MemoryPhoto; big?: boolean }) {
   return (
     <div className={`bg-white p-1 shadow-sm ${big ? "-rotate-1" : "rotate-2"}`}>
-      <img src={photo.url} alt="" className={`w-full object-cover ${big ? "h-28" : "h-12"}`} />
+      <img src={photo.url} alt="" loading="lazy" decoding="async" className={`w-full object-cover ${big ? "h-28" : "h-12"}`} />
       {photo.caption ? (
         <p className="mt-0.5 truncate px-0.5 text-center text-[9px] text-neutral-700">{photo.caption}</p>
       ) : null}
