@@ -43,10 +43,16 @@ import {
 } from "@/lib/expense-route"
 import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
+import { parseTripDeepLink } from "@/lib/push-links"
 import { copyText } from "@/lib/snapshot"
 import { ensureAnonymousSession, fetchRemoteTrip, isSupabaseConfigured } from "@/lib/supabase"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
-import { EXPENSE_TO_HOME, HOME_TO_EXPENSE } from "@/lib/view-transitions"
+import {
+  EXPENSE_TO_HOME,
+  HOME_TO_EXPENSE,
+  SLIDE_FROM_RIGHT,
+  SLIDE_TO_RIGHT,
+} from "@/lib/view-transitions"
 import {
   editExpenseDraft,
   initial,
@@ -70,8 +76,16 @@ export function HomePage() {
   }, [state.onboarded, router, goHome])
   return (
     <ViewTransition
-      enter={{ [EXPENSE_TO_HOME]: "page-hold", default: "none" }}
-      exit={{ [HOME_TO_EXPENSE]: "page-hold", default: "none" }}
+      enter={{
+        [EXPENSE_TO_HOME]: "page-hold",
+        [SLIDE_TO_RIGHT]: "page-hold",
+        default: "none",
+      }}
+      exit={{
+        [HOME_TO_EXPENSE]: "page-hold",
+        [SLIDE_FROM_RIGHT]: "page-hold",
+        default: "none",
+      }}
       default="none"
     >
       <AppFrame forceHome />
@@ -87,7 +101,10 @@ export function TripPage({
   expenseId?: string
 }) {
   const router = useRouter()
-  const { state, openTrip } = useBarkada()
+  const { state, openTrip, setTab } = useBarkada()
+  const [deepLink] = useState(() =>
+    typeof window === "undefined" ? null : parseTripDeepLink(window.location.search)
+  )
   const [localExpenseId, setLocalExpenseId] = useState<string | null | undefined>(undefined)
   const [loadState, setLoadState] = useState<"loading" | "error">("loading")
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -101,7 +118,9 @@ export function TripPage({
       return
     }
     if (localTrip) {
-      if (state.activeId !== tripId || state.tab === "home") openTrip(tripId)
+      const targetTab = deepLink?.focus ? "hatian" : deepLink?.tab
+      if (state.activeId !== tripId || state.tab === "home") openTrip(tripId, targetTab)
+      else if (targetTab && state.tab !== targetTab) setTab(targetTab)
       return
     }
     if (!isSupabaseConfigured()) {
@@ -134,7 +153,26 @@ export function TripPage({
     return () => {
       cancelled = true
     }
-  }, [tripId, state.onboarded, state.lakads, state.activeId, state.tab, openTrip, router, localTrip, loadAttempt])
+  }, [
+    tripId,
+    state.onboarded,
+    state.lakads,
+    state.activeId,
+    state.tab,
+    openTrip,
+    setTab,
+    router,
+    localTrip,
+    deepLink,
+    loadAttempt,
+  ])
+
+  useEffect(() => {
+    if (!deepLink || typeof window === "undefined") return
+    if (window.location.search) {
+      window.history.replaceState(window.history.state, "", tripPath(tripId))
+    }
+  }, [deepLink, tripId])
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -188,11 +226,23 @@ export function TripPage({
   return (
     <>
       <ViewTransition
-        enter={{ [HOME_TO_EXPENSE]: "expense-page-enter", default: "none" }}
-        exit={{ [EXPENSE_TO_HOME]: "expense-page-exit", default: "none" }}
+        enter={{
+          [HOME_TO_EXPENSE]: "expense-page-enter",
+          [SLIDE_TO_RIGHT]: "page-hold",
+          default: "none",
+        }}
+        exit={{
+          [EXPENSE_TO_HOME]: "expense-page-exit",
+          [SLIDE_FROM_RIGHT]: "page-hold",
+          default: "none",
+        }}
         default="none"
       >
-        <AppFrame inert={!!overlayExpenseId} onOpenExpense={openExpense} />
+        <AppFrame
+          inert={!!overlayExpenseId}
+          onOpenExpense={openExpense}
+          initialFocus={deepLink?.focus ?? null}
+        />
       </ViewTransition>
       {overlayExpenseId ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-surface">
@@ -211,10 +261,12 @@ function AppFrame({
   onOpenExpense,
   forceHome = false,
   inert = false,
+  initialFocus = null,
 }: {
   onOpenExpense?: (id: string) => void
   forceHome?: boolean
   inert?: boolean
+  initialFocus?: string | null
 }) {
   const router = useRouter()
   const store = useBarkada()
@@ -231,7 +283,7 @@ function AppFrame({
   const [wrappedTripId, setWrappedTripId] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [hatianFocus, setHatianFocus] = useState<string | null>(null)
+  const [hatianFocus, setHatianFocus] = useState<string | null>(initialFocus)
   const [hiddenExpenseId, setHiddenExpenseId] = useState<string | null>(null)
   const [activityOpen, setActivityOpen] = useState(false)
   const pendingDeleteRef = useRef<{ id: string; timer: number } | null>(null)
@@ -361,7 +413,9 @@ function AppFrame({
           <DashboardHeader
             title={t(lang, "homeHello").replace("{name}", greetingName)}
             initial={initial(greetingName)}
-            onProfile={() => router.push("/profile")}
+            onProfile={() =>
+              router.push("/profile", { transitionTypes: [SLIDE_FROM_RIGHT] })
+            }
           />
         ) : (
           <TallyHeader
@@ -369,7 +423,11 @@ function AppFrame({
             code={liveInvite ? trip.joinCode : undefined}
             onCodeClick={liveInvite ? () => openInvite() : undefined}
             onHome={goHomeWithTransition}
-            onSettings={() => router.push("/lakad/" + trip.id + "/settings")}
+            onSettings={() =>
+              router.push("/lakad/" + trip.id + "/settings", {
+                transitionTypes: [SLIDE_FROM_RIGHT],
+              })
+            }
             homeLabel={t(lang, "home")}
             settingsLabel={t(lang, "settingsBtn")}
           />

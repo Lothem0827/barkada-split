@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { ViewTransition, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   CheckIcon,
@@ -23,7 +23,8 @@ import { Separator } from "@/components/ui/separator"
 import { toast } from "@/components/ui/toast"
 import { getTripDeleteStatus, peso } from "@/lib/calc"
 import { t } from "@/lib/i18n"
-import { useBarkada } from "@/lib/store"
+import { useBarkada, useBarkadaStore } from "@/lib/store"
+import { SLIDE_FROM_RIGHT, SLIDE_TO_RIGHT } from "@/lib/view-transitions"
 import {
   NUDGE_COOLDOWN_MS,
   NUDGE_COOLDOWN_OPTIONS_MS,
@@ -42,6 +43,10 @@ const fieldInputClass =
 
 const ROUND_OPTIONS: RoundTo[] = [0, 100, 500]
 
+function storedTripFor(tripId: string) {
+  return useBarkadaStore.getState().state.lakads.find((item) => item.id === tripId) ?? null
+}
+
 export function LakadSettingsSheet({ tripId }: { tripId: string }) {
   const router = useRouter()
   const {
@@ -58,16 +63,22 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     deleteTrip,
   } = useBarkada()
   const { lang } = state
-  const [draftName, setDraftName] = useState("")
-  const [draftOpen, setDraftOpen] = useState(false)
-  const [draftRoundTo, setDraftRoundTo] = useState<RoundTo>(0)
-  const [draftNudgeCooldown, setDraftNudgeCooldown] = useState<number>(NUDGE_COOLDOWN_MS)
-  const [draftHandoffId, setDraftHandoffId] = useState("")
+  const [draftName, setDraftName] = useState(() => storedTripFor(tripId)?.name ?? "")
+  const [draftOpen, setDraftOpen] = useState(() => storedTripFor(tripId)?.open ?? false)
+  const [draftRoundTo, setDraftRoundTo] = useState<RoundTo>(
+    () => storedTripFor(tripId)?.roundTo || 0
+  )
+  const [draftNudgeCooldown, setDraftNudgeCooldown] = useState<number>(() => {
+    const stored = storedTripFor(tripId)
+    return stored ? nudgeCooldownForTrip(stored) : NUDGE_COOLDOWN_MS
+  })
+  const [draftHandoffId, setDraftHandoffId] = useState(
+    () => storedTripFor(tripId)?.treasurer ?? ""
+  )
   const [roundOpen, setRoundOpen] = useState(false)
   const [cooldownOpen, setCooldownOpen] = useState(false)
   const [handoffOpen, setHandoffOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [seeded, setSeeded] = useState(false)
 
   useEffect(() => {
     if (!state.onboarded) {
@@ -93,18 +104,13 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     setCooldownOpen(false)
     setHandoffOpen(false)
     setConfirmingDelete(false)
-    setSeeded(true)
   }, [trip, tripId])
 
   function close() {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back()
-      return
-    }
-    router.replace("/lakad/" + tripId)
+    router.replace("/lakad/" + tripId, { transitionTypes: [SLIDE_TO_RIGHT] })
   }
 
-  if (!trip || trip.id !== tripId || !seeded) return null
+  if (!trip || trip.id !== tripId) return null
   const live = trip
   const roster = activeMembers(live)
   const handoffMember = roster.find((member) => member.id === draftHandoffId) ?? null
@@ -194,8 +200,13 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
-      <PreferencesHeader lang={lang} title={t(lang, "lakadSettings")} onClose={close} />
+    <ViewTransition
+      enter={{ [SLIDE_FROM_RIGHT]: "side-page-enter", default: "none" }}
+      exit={{ [SLIDE_TO_RIGHT]: "side-page-exit", default: "none" }}
+      default="none"
+    >
+      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
+        <PreferencesHeader lang={lang} title={t(lang, "lakadSettings")} onClose={close} />
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
         <div className="flex flex-col gap-5">
@@ -383,7 +394,9 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                   status={deleteStatus}
                   onGoReview={() => {
                     setTab(deleteStatus.pendingExpenseCount > 0 ? "gastos" : "hatian")
-                    router.push("/lakad/" + tripId)
+                    router.push("/lakad/" + tripId, {
+                      transitionTypes: [SLIDE_TO_RIGHT],
+                    })
                   }}
                 />
               ) : (
@@ -405,7 +418,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                             const result = deleteTrip(live.id)
                             notify(result.message)
                             if (!result.ok) return
-                            router.push("/")
+                            router.push("/", { transitionTypes: [SLIDE_TO_RIGHT] })
                           }}
                         >
                           <Trash2Icon className="size-4" aria-hidden />
@@ -478,7 +491,8 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
           </Button>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewTransition>
   )
 }
 

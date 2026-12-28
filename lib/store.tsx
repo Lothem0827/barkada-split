@@ -28,6 +28,7 @@ import {
   rejectExpenseEditOnTrip,
   withExpenseAudit,
 } from "@/lib/expense-edit"
+import { clearPendingExpenseIds, trackExpenseChanges } from "@/lib/expense-sync"
 import { isValidGcash, sanitizeGcash } from "@/lib/gcash"
 import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, resetMemberLock, seatStatus } from "@/lib/claim"
 import { hydrateState } from "@/lib/hydrate"
@@ -50,7 +51,6 @@ import {
   claimSeatRemote,
   deleteRemoteTrip,
   ensureAnonymousSession,
-  isSupabaseConfigured,
   resetSeatLockRemote,
   verifySeatPinRemote,
 } from "@/lib/supabase"
@@ -191,7 +191,8 @@ function nowTs(state: AppState) {
 function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip | null) {
   const index = state.lakads.findIndex((trip) => trip.id === tripId)
   if (index < 0) return state
-  const nextTrip = updater(state.lakads[index])
+  const prevTrip = state.lakads[index]
+  const nextTrip = updater(prevTrip)
   if (!nextTrip) {
     const lakads = state.lakads.filter((trip) => trip.id !== tripId)
     return withoutSyncBase(
@@ -202,14 +203,19 @@ function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip
         tab: "home" as Tab,
         screenshotMode: false,
         dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
+        pendingExpenseIds: clearPendingExpenseIds(state.pendingExpenseIds, tripId),
       },
       tripId
     )
   }
   const lakads = state.lakads.slice()
   lakads[index] = nextTrip
+  const pendingExpenseIds =
+    !isSeedTripId(tripId) && nextTrip !== prevTrip
+      ? trackExpenseChanges(state.pendingExpenseIds, tripId, prevTrip.expenses, nextTrip.expenses)
+      : state.pendingExpenseIds
   queueCloudFlush()
-  return markDirty({ ...state, lakads }, tripId)
+  return markDirty({ ...state, lakads, pendingExpenseIds }, tripId)
 }
 
 function withoutSyncBase(state: AppState, tripId: string): AppState {
@@ -228,6 +234,7 @@ function dropTrip(state: AppState, tripId: string, extra?: Partial<AppState>): A
     tab: "home",
     screenshotMode: false,
     dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
+    pendingExpenseIds: clearPendingExpenseIds(state.pendingExpenseIds, tripId),
   }
   return withoutSyncBase(next, tripId)
 }
@@ -379,6 +386,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
                   lakads: store.state.lakads.filter((item) => item.id !== trip.id),
                   hiddenTripIds,
                   dirtyIds: store.state.dirtyIds.filter((id) => id !== trip.id),
+                  pendingExpenseIds: clearPendingExpenseIds(store.state.pendingExpenseIds, trip.id),
                   lastSyncedAt: Date.now(),
                   ...(store.state.activeId === trip.id
                     ? { activeId: null, tab: "home" as Tab, screenshotMode: false }
@@ -411,6 +419,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
               dirtyIds: keepDirty
                 ? store.state.dirtyIds
                 : store.state.dirtyIds.filter((id) => id !== trip.id),
+              pendingExpenseIds: clearDirty
+                ? clearPendingExpenseIds(store.state.pendingExpenseIds, trip.id)
+                : store.state.pendingExpenseIds,
             }
             if (state.activeId === trip.id) state = ensureViewer(state, next)
             return { state }
@@ -603,6 +614,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
             hiddenTripIds,
             profile,
             onboarded: hasName ? true : state.onboarded,
+            showTestTools: trips.some((trip) => trip?.id && !isSeedTripId(trip.id))
+              ? false
+              : state.showTestTools,
             lastSyncedAt: Date.now(),
           }
           const active = next.lakads.find((item) => item.id === next.activeId)
@@ -666,6 +680,11 @@ export const useBarkadaStore = create<BarkadaStore>()(
         claimSeat: async (trip, memberId, draft) => {
           const { state } = get()
           const lang = state.lang
+          // Make sure there is a Supabase session before touching the seat,
+          // otherwise the RPC fails (or the claim looks locked to an empty uid)
+          // and this device ends up local-only with a dirty trip that can never sync.
+          const authUid = state.authUid || (await ensureAnonymousSession())
+          const base = authUid && authUid !== state.authUid ? { ...state, authUid } : state
           const profile = {
             ...state.profile,
             name: draft.name?.trim() || state.profile.name,
@@ -674,19 +693,13 @@ export const useBarkadaStore = create<BarkadaStore>()(
           }
           const pin = draft.pin?.trim() || ""
           if (pin && !isPin(pin)) return { ok: false, message: t(lang, "pinBad") }
-          const remoteMode = isSupabaseConfigured()
-          let authUid = state.authUid
-          if (remoteMode) {
-            authUid = await ensureAnonymousSession()
-            if (!authUid) return { ok: false, message: t(lang, "joinOffline") }
-          }
 
           if (memberId !== "new") {
             const member = trip.members.find((item) => item.id === memberId)
             if (!member) return { ok: false, message: t(lang, "obNeedClaim") }
             const status = seatStatus(member, authUid)
             if (status === "locked") {
-              const localHash = state.pinHashes[pinKey(trip.id, memberId)]
+              const localHash = base.pinHashes[pinKey(trip.id, memberId)]
               const localOk = pin && localHash ? await pinsMatch(pin, trip.id + ":" + memberId, localHash) : false
               const remoteOk = pin ? await verifySeatPinRemote(trip.id, memberId, pin) : false
               const last4Ok = pin ? matchesGcashLast4(member.gcash, pin) : false
@@ -710,25 +723,14 @@ export const useBarkadaStore = create<BarkadaStore>()(
             gcash: profile.gcash,
             pin,
           })
-          if (remoteMode) {
-            if (!remote.ok || !remote.trip) {
-              const reason = remote.reason || "rpc"
-              const key =
-                reason === "locked"
-                  ? "seatLocked"
-                  : reason === "closed"
-                    ? "addSelfClosed"
-                    : reason === "max"
-                      ? "maxMembers"
-                      : reason === "missing" || reason === "missing-seat"
-                        ? "obNeedClaim"
-                        : reason === "auth" || reason === "offline"
-                          ? "joinOffline"
-                          : "joinLookupFail"
-              return { ok: false, message: t(lang, key) }
-            }
-            trip = remote.trip
-          } else if (remote.ok && remote.trip) {
+          if (!remote.ok) {
+            if (remote.reason === "locked") return { ok: false, message: t(lang, "seatLocked") }
+            if (remote.reason === "closed") return { ok: false, message: t(lang, "addSelfClosed") }
+            if (remote.reason === "max") return { ok: false, message: t(lang, "maxMembers") }
+            if (remote.reason === "missing") return { ok: false, message: t(lang, "joinMissing") }
+            if (remote.reason === "missing-seat") return { ok: false, message: t(lang, "obNeedClaim") }
+          }
+          if (remote.ok && remote.trip) {
             trip = remote.trip
           }
 
@@ -751,7 +753,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
                 ),
               }
 
-          let pinHashes = state.pinHashes
+          let pinHashes = base.pinHashes
           if (pin) {
             const key = pinKey(bound.trip.id, bound.as)
             const hashed = await hashPin(pin, bound.trip.id + ":" + bound.as)
@@ -760,7 +762,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
 
           set({
             state: {
-              ...upsertTrip(state, logSeatClaimed(nextTrip, bound.as, nowTs(state)), bound.as, {
+              ...upsertTrip(base, logSeatClaimed(nextTrip, bound.as, nowTs(base)), bound.as, {
                 profile: bound.profile,
                 pinHashes,
                 authUid,
@@ -776,7 +778,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
           if (!active.members.some((member) => member.id === memberId)) {
             return { ok: false, message: t(state.lang, "onlyT") }
           }
-          await resetSeatLockRemote(active.id, memberId)
+          const reset = await resetSeatLockRemote(active.id, memberId)
+          if (!reset) return { ok: false, message: t(state.lang, "lockResetFailed") }
           const key = pinKey(active.id, memberId)
           const { [key]: _, ...pinHashes } = state.pinHashes
           const actor = memberOf(active, state.as)
@@ -788,6 +791,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             actorName: actor.name,
             details: "Reset device lock for " + targetName,
             ts: nowTs(state),
+            memberId,
           }
           set({
             state: {
@@ -818,6 +822,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               showTestTools: true,
               dirtyIds: [],
               syncBase: {},
+              pendingExpenseIds: {},
             },
           })
           return { ok: true, message: t(state.lang, "obExplore") }
@@ -861,6 +866,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               showTestTools: true,
               dirtyIds: [],
               syncBase: {},
+              pendingExpenseIds: {},
             },
           })
           return { ok: true, message: t(state.lang, "reset") }
@@ -1477,6 +1483,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             actorName: outgoing.name,
             details: "Passed crown to " + incoming.name,
             ts: nowTs(state),
+            treasurerId: id,
           }
           set({
             state: withTrip(state, active.id, (trip) =>
@@ -1516,6 +1523,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             actorName: incoming.name,
             details: "Emergency takeover due to unresponsive treasurer — " + trimmed.slice(0, 180),
             ts: nowTs(state),
+            treasurerId: newMemberId,
           }
           set({
             state: withTrip(state, active.id, (trip) =>

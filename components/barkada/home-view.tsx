@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 
-import { NudgeBanner } from "@/components/barkada/nudge-banner"
+import { useQuickActions } from "@/components/barkada/quick-actions"
+import { QuickActionsCarousel } from "@/components/barkada/quick-actions-carousel"
 import { DesignIcon } from "@/components/design-system/icons"
 import { FilteredEmpty } from "@/components/ui/active-filter"
 import { BalanceReminderBanner } from "@/components/ui/balance-reminder-banner"
@@ -15,28 +16,21 @@ import {
   SelectTrigger,
 } from "@/components/ui/select"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
-import { toast } from "@/components/ui/toast"
-import { NudgeButton } from "@/components/ui/tally-button-compose"
 import { TallyButton } from "@/components/ui/tally-button"
-import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { TripCard } from "@/components/ui/trip-card"
 import { getHomeMoodLine } from "@/lib/companion-ai"
-import { balances, peso, transfers, wrappedStats } from "@/lib/calc"
+import { balances, peso, wrappedStats } from "@/lib/calc"
 import {
-  homeAttention,
   homeMood,
   homeSeat,
   homeTotals,
   isActiveTrip,
   isSettledTrip,
-  type AttentionItem,
 } from "@/lib/home-dashboard"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { activeMembers, memberName, type Trip } from "@/lib/types"
-import { HOME_TO_EXPENSE } from "@/lib/view-transitions"
-
-const CARD_WIDTH = "w-[21.5rem] shrink-0"
+import { activeMembers } from "@/lib/types"
+import { HOME_TO_EXPENSE, SLIDE_FROM_RIGHT } from "@/lib/view-transitions"
 
 export function HomeView({
   onNewTrip,
@@ -48,18 +42,10 @@ export function HomeView({
   onNudgeFocus?: (tripId: string, focusKey: string) => void
 }) {
   const router = useRouter()
-  const { state, now, openTrip, resolveNudge } = useBarkada()
+  const { state, now, openTrip } = useBarkada()
   const { lang, lakads, profile, authUid, as } = state
   const [bucket, setBucket] = useState<"active" | "settled">("active")
   const ids = { authUid, profileName: profile.name, as }
-  const attention = useMemo(
-    () => homeAttention(lakads, ids),
-    [lakads, authUid, profile.name, as]
-  )
-  const tripIndex = useMemo(
-    () => new Map(lakads.map((trip) => [trip.id, trip])),
-    [lakads]
-  )
   const totals = useMemo(
     () => homeTotals(lakads, ids),
     [lakads, authUid, profile.name, as]
@@ -71,29 +57,6 @@ export function HomeView({
   const settledPercent = lakads.length
     ? Math.round((settled.length / lakads.length) * 100)
     : 0
-
-  const oweSummary = useMemo(() => {
-    const names: string[] = []
-    let tripCount = 0
-    let openId = ""
-    for (const trip of lakads) {
-      const seat = homeSeat(trip, ids)
-      if (!seat) continue
-      const rows = transfers(trip).filter(
-        (row) => row.to === seat.id && row.amount > 0
-      )
-      if (!rows.length) continue
-      tripCount += 1
-      if (!openId) openId = trip.id
-      for (const row of rows) names.push(memberName(trip, row.from))
-    }
-    return {
-      count: names.length,
-      tripCount,
-      openId,
-      members: names.slice(0, 4).map((name) => ({ name })),
-    }
-  }, [lakads, authUid, profile.name, as])
 
   function open(id: string, tab?: "gastos" | "hatian") {
     openTrip(id, tab)
@@ -112,135 +75,12 @@ export function HomeView({
     }
   }
 
-  const quickCount =
-    (oweSummary.count > 0 ? 1 : 0) +
-    attention.filter((item) => tripIndex.has(item.tripId)).length
-  const cardClass = quickCount === 1 ? "w-full" : CARD_WIDTH
-
-  function attentionCard(item: AttentionItem, trip: Trip, index: number) {
-    const openItem = () => {
-      if (item.kind === "nudge" && item.focusKey && onNudgeFocus) {
-        onNudgeFocus(item.tripId, item.focusKey)
-        return
-      }
-      open(item.tripId, item.tab)
-    }
-    if (item.kind === "nudge") {
-      return (
-        <NudgeBanner
-          key={`${item.tripId}-nudge-${item.fromId ?? index}`}
-          trip={trip}
-          lang={lang}
-          fromId={item.fromId || ""}
-          toId={item.toId || ""}
-          amount={item.amount || 0}
-          message={item.message || ""}
-          ts={item.ts ?? now}
-          now={now}
-          clampMessage
-          className={cardClass}
-          onPay={openItem}
-          onClose={() => {
-            if (!item.nudgeId) return
-            const result = resolveNudge(item.nudgeId, "read", item.tripId)
-            toast.add({ title: result.message, timeout: 1800 })
-          }}
-        />
-      )
-    }
-    if (item.kind === "confirm") {
-      return (
-        <QuickActionBanner
-          key={`${item.tripId}-confirm-${item.fromId ?? index}`}
-          className={cardClass}
-          title={t(lang, "homePayRow")
-            .replace("{name}", memberName(trip, item.fromId || ""))
-            .replace("{amt}", peso(item.amount || 0))
-            .replace("{trip}", trip.name)}
-          subtitle={trip.name}
-          action={
-            <TallyButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={openItem}
-            >
-              <DesignIcon name="expenses" data-icon="inline-start" />
-              {t(lang, "homeConfirmCta")}
-            </TallyButton>
-          }
-        />
-      )
-    }
-    if (item.kind === "review") {
-      return (
-        <QuickActionBanner
-          key={`${item.tripId}-review`}
-          className={cardClass}
-          title={
-            item.fromId && item.expenseTitle
-              ? t(lang, "homeEditReviewRow")
-                  .replace("{name}", memberName(trip, item.fromId))
-                  .replace("{title}", item.expenseTitle)
-                  .replace("{trip}", trip.name)
-              : item.editOnly
-                ? t(lang, "homeEditReviewMany")
-                    .replace("{n}", String(item.count || 0))
-                    .replace("{trip}", trip.name)
-                : t(lang, "homeReviewRow")
-                    .replace("{n}", String(item.count || 0))
-                    .replace("{trip}", trip.name)
-          }
-          subtitle={trip.name}
-          action={
-            <TallyButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={openItem}
-            >
-              <DesignIcon name="review" data-icon="inline-start" />
-              {t(lang, "homeReviewCta")}
-            </TallyButton>
-          }
-        />
-      )
-    }
-    return null
-  }
-
-  const quickCards = [
-    ...(oweSummary.count > 0
-      ? [
-          <QuickActionBanner
-            key="owe-summary"
-            className={cardClass}
-            title={t(lang, "homeOweSummary")
-              .replace("{n}", String(oweSummary.count))
-              .replace("{amt}", peso(totals.totalOwedToMe))
-              .replace("{trips}", String(oweSummary.tripCount))}
-            members={oweSummary.members}
-            memberCountLabel={t(lang, "homeFriendsCount").replace(
-              "{n}",
-              String(oweSummary.count)
-            )}
-            action={
-              <NudgeButton
-                type="button"
-                onClick={() => {
-                  if (oweSummary.openId) open(oweSummary.openId, "hatian")
-                }}
-              />
-            }
-          />,
-        ]
-      : []),
-    ...attention.flatMap((item, index) => {
-      const trip = tripIndex.get(item.tripId)
-      if (!trip) return []
-      return [attentionCard(item, trip, index)]
-    }),
-  ]
+  const quickCards = useQuickActions({
+    onOpenTrip: open,
+    onNudgeFocus,
+    clampNudgeMessage: true,
+    bare: true,
+  })
 
   return (
     <div className="flex flex-col gap-6 pb-8">
@@ -263,19 +103,23 @@ export function HomeView({
           <SectionHeaderLabel
             label={t(lang, "homeQuickActions")}
             action={
-              <span className="inline-flex items-center gap-1.5 font-sans text-sm leading-5 font-semibold text-text-heading">
+              <button
+                type="button"
+                onClick={() =>
+                  router.push("/quick-actions", { transitionTypes: [SLIDE_FROM_RIGHT] })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full font-sans text-sm leading-5 font-semibold text-text-heading outline-none transition-colors hover:text-brand-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
                 <DesignIcon name="filter" size={14} className="size-3.5" />
                 {t(lang, "homeSeeAll")}
-              </span>
+              </button>
             }
           />
-          {quickCards.length === 1 ? (
-            quickCards
-          ) : (
-            <div className="-mx-2 no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-2 pb-1">
-              {quickCards}
-            </div>
-          )}
+          <QuickActionsCarousel
+            items={quickCards}
+            lang={lang}
+            label={t(lang, "homeQuickActions")}
+          />
         </div>
       ) : null}
 

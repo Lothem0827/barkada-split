@@ -5,6 +5,7 @@ import {
   useRef,
   type ComponentProps,
   type PointerEvent,
+  type ReactNode,
   type TouchEvent as ReactTouchEvent,
 } from "react"
 import { AmountDisplay } from "@/components/barkada/amount-display"
@@ -50,6 +51,7 @@ function ExpenseSummaryRow({
   detail,
   cents,
   src,
+  badge,
   open = false,
   items = [],
   chips = [],
@@ -63,6 +65,7 @@ function ExpenseSummaryRow({
   detail: string
   cents: number
   src?: string
+  badge?: ReactNode
   open?: boolean
   items?: ItemListEntry[]
   chips?: ExpenseSummaryChip[]
@@ -199,6 +202,7 @@ function ExpenseSummaryRow({
             <p className="text-sm leading-5 font-semibold text-text-heading">
               {titleCaseText(title)}
             </p>
+            {badge}
             {onOpen ? (
               <p className="w-max shrink-0 text-center text-xs leading-5 font-medium text-icon-sub">
                 {detail}

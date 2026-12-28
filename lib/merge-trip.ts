@@ -82,12 +82,56 @@ function mergeEmergencyLog(local: EmergencyLogEntry[], remote: EmergencyLogEntry
       continue
     }
     const newer = later(existing, row)
+    const memberId = existing.memberId || row.memberId
+    const treasurerId = existing.treasurerId || row.treasurerId
     map.set(row.id, {
       ...newer,
       ...(existing.ack || row.ack ? { ack: true as const } : {}),
+      ...(memberId ? { memberId } : {}),
+      ...(treasurerId ? { treasurerId } : {}),
     })
   }
   return Array.from(map.values())
+}
+
+function lockResetMemberId(entry: EmergencyLogEntry, members: Trip["members"]) {
+  if (entry.memberId) return entry.memberId
+  const match = /^Reset device lock for (.+)$/i.exec(entry.details.trim())
+  if (!match) return ""
+  const name = match[1].trim().toLowerCase()
+  return members.find((member) => member.name.trim().toLowerCase() === name)?.id || ""
+}
+
+/** Resolve the treasurer from the newest crown pass / takeover, even when local edits are dirty. */
+function mergeTreasurer(
+  local: Trip,
+  remote: Trip,
+  members: Trip["members"],
+  mergedLog: EmergencyLogEntry[],
+  dirty: boolean
+) {
+  const localIds = new Set(emergencyLogOf(local).map((row) => row.id))
+  const remoteIds = new Set(emergencyLogOf(remote).map((row) => row.id))
+  let latest: EmergencyLogEntry | null = null
+  for (const entry of mergedLog) {
+    if (entry.action !== "crown_passed" && entry.action !== "treasurer_takeover") continue
+    if (!latest || entry.ts > latest.ts) latest = entry
+  }
+  if (!latest) return (dirty ? local : remote).treasurer
+  if (latest.treasurerId && members.some((member) => member.id === latest.treasurerId)) {
+    return latest.treasurerId
+  }
+  if (latest.action === "treasurer_takeover" && members.some((member) => member.id === latest.actorMemberId)) {
+    return latest.actorMemberId
+  }
+  if (latest.action === "crown_passed") {
+    const incoming = latest.details.replace(/^Passed crown to\s+/i, "").trim().toLowerCase()
+    const match = members.find((member) => member.name.trim().toLowerCase() === incoming)
+    if (match) return match.id
+    if (remoteIds.has(latest.id) && !localIds.has(latest.id)) return remote.treasurer
+    if (localIds.has(latest.id) && !remoteIds.has(latest.id)) return local.treasurer
+  }
+  return (dirty ? local : remote).treasurer
 }
 
 export function mergeNudges(local?: Nudge[], remote?: Nudge[]) {
@@ -196,7 +240,8 @@ function mergeMembers(
   local: Trip["members"],
   remote: Trip["members"],
   base: TripBaseline | null | undefined,
-  dirty: boolean
+  dirty: boolean,
+  remoteResetTargets: Set<string>
 ): Member[] {
   const localById = new Map(local.map((member) => [member.id, member]))
   const baseById = new Map((base?.members || []).map((member) => [member.id, member]))
@@ -207,31 +252,46 @@ function mergeMembers(
     if (!base || !baseMember) {
       // Legacy/unknown baseline: preserve the old heuristics for non-claim fields,
       // but never let a stale local claimedByUid resurrect a server-side reset.
+      const remoteClaim = remoteMember.claimedByUid || null
+      const claimedByUid = dirty
+        ? remoteResetTargets.has(localMember.id)
+          ? remoteClaim
+          : localMember.claimedByUid || remoteMember.claimedByUid || null
+        : remoteClaim
       return {
         ...remoteMember,
         name: dirty ? localMember.name || remoteMember.name : remoteMember.name,
         gcash: dirty ? localMember.gcash || remoteMember.gcash : remoteMember.gcash,
-        claimedByUid: remoteMember.claimedByUid ?? null,
+        claimedByUid,
         joinedAt: localMember.joinedAt ?? remoteMember.joinedAt,
         leftAt: base ? (remoteMember.leftAt ?? localMember.leftAt) : (localMember.leftAt ?? remoteMember.leftAt),
       }
     }
+    const threeWayClaim = threeWay(
+      baseMember.claimedByUid ?? null,
+      localMember.claimedByUid ?? null,
+      remoteMember.claimedByUid ?? null,
+      "remote"
+    )
     return {
       ...remoteMember,
       name: threeWay(baseMember.name, localMember.name, remoteMember.name, "local"),
       gcash: threeWay(baseMember.gcash, localMember.gcash, remoteMember.gcash, "local"),
-      claimedByUid: threeWay(
-        baseMember.claimedByUid ?? null,
-        localMember.claimedByUid ?? null,
-        remoteMember.claimedByUid ?? null,
-        "remote"
-      ),
+      claimedByUid: remoteResetTargets.has(localMember.id)
+        ? remoteMember.claimedByUid || null
+        : threeWayClaim,
       joinedAt: threeWay(baseMember.joinedAt, localMember.joinedAt, remoteMember.joinedAt, "local"),
       leftAt: threeWay(baseMember.leftAt, localMember.leftAt, remoteMember.leftAt, "local"),
     }
   })
   local.forEach((localMember) => {
-    if (!merged.some((member) => member.id === localMember.id)) merged.push(localMember)
+    if (!merged.some((member) => member.id === localMember.id)) {
+      if (!remoteResetTargets.has(localMember.id) || !localMember.claimedByUid) {
+        merged.push(localMember)
+      } else {
+        merged.push({ ...localMember, claimedByUid: null })
+      }
+    }
   })
   return merged
 }
@@ -243,11 +303,24 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
     if (!hasBase) return dirty ? localVal : remoteVal
     return threeWay(baseVal as T, localVal, remoteVal, "local")
   }
+  const localLog = emergencyLogOf(local)
+  const remoteLog = emergencyLogOf(remote)
+  const localLogIds = new Set(localLog.map((row) => row.id))
+  const memberPool = [
+    ...remote.members,
+    ...local.members.filter((member) => !remote.members.some((item) => item.id === member.id)),
+  ]
+  const remoteResetTargets = new Set<string>()
+  for (const entry of remoteLog) {
+    if (entry.action !== "lock_reset" || localLogIds.has(entry.id)) continue
+    const target = lockResetMemberId(entry, memberPool)
+    if (target) remoteResetTargets.add(target)
+  }
+
   const joinCode = hasBase
     ? threeWay(baseValue!.joinCode, local.joinCode, remote.joinCode, "local")
     : (dirty ? local.joinCode : remote.joinCode) || local.joinCode || remote.joinCode
   const name = pick(baseValue?.name, local.name, remote.name)
-  const treasurer = pick(baseValue?.treasurer, local.treasurer, remote.treasurer)
   const gcash = pick(baseValue?.gcash, local.gcash, remote.gcash)
   const open = pick(baseValue?.open, local.open, remote.open)
   const roundTo = pick(baseValue?.roundTo, local.roundTo, remote.roundTo)
@@ -255,7 +328,7 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
     ? threeWay(baseValue!.nudgeCooldownMs, nudgeCooldownForTrip(local), nudgeCooldownForTrip(remote), "local")
     : nudgeCooldownForTrip(dirty ? local : remote)
 
-  const members = mergeMembers(local.members, remote.members, base, dirty)
+  const members = mergeMembers(local.members, remote.members, base, dirty, remoteResetTargets)
 
   let coverPhotoUrl: string | null | undefined
   let wrappedPhotos: string[] | undefined
@@ -272,13 +345,13 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
 
   const deletedExpenseIds = unionIds(local.deletedExpenseIds, remote.deletedExpenseIds)
   const deletedPaymentIds = unionIds(local.deletedPaymentIds, remote.deletedPaymentIds)
-  const emergencyLog = mergeEmergencyLog(emergencyLogOf(local), emergencyLogOf(remote))
+  const emergencyLog = mergeEmergencyLog(localLog, remoteLog)
   const activityLog = mergeActivityLog(activityLogOf(local), activityLogOf(remote))
   const next: Trip = {
     ...(dirty ? local : remote),
     joinCode,
     name,
-    treasurer,
+    treasurer: mergeTreasurer(local, remote, members, emergencyLog, dirty),
     gcash,
     open,
     roundTo,
