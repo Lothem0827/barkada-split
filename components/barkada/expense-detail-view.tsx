@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { ExpenseSheet } from "@/components/barkada/expense-sheet"
 import { DesignIcon } from "@/components/design-system/icons"
 import { Button } from "@/components/ui/button"
@@ -231,8 +232,7 @@ export function ExpenseDetailView({
                   aria-label={t(lang, photo.type === "receipt" ? "receiptPhoto" : "memoryPhoto")}
                   className="relative size-16 shrink-0 overflow-hidden rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+                  <DeferredImage src={photo.thumbUrl || photo.url} alt="" className="size-full object-cover" />
                 </button>
               ))}
             </div>

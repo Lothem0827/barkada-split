@@ -43,7 +43,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { draftToExpense, parsePeso, parsePercent, payersOf, peso, plain, sharesOf, totalOf } from "@/lib/calc"
 import { avatarToneAt } from "@/lib/avatar-tones"
 import { expenseEditAppliesDirectly } from "@/lib/expense-edit"
-import { compressImage } from "@/lib/image-utils"
+import { compressImagePair } from "@/lib/image-utils"
 import { toast } from "@/components/ui/toast"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
@@ -271,7 +271,8 @@ export function ExpenseSheet({
     try {
       for (const file of files.slice(0, room)) {
         try {
-          next.push({ id: uid("p"), url: await compressImage(file), type: "memory" })
+          const pair = await compressImagePair(file)
+          next.push({ id: uid("p"), url: pair.url, thumbUrl: pair.thumbUrl, type: "memory" })
         } catch {
           failed = true
         }

@@ -10,7 +10,8 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
-    "check": "npx tsx scripts/check.ts"
+    "check": "npx tsx scripts/check.ts",
+    "backfill-photos": "node scripts/backfill-photos.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

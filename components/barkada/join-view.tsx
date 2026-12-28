@@ -392,9 +392,11 @@ export function JoinView({
             disabled={busy || (adding && !name.trim())}
             onClick={() => void claim(selected)}
           >
-            {embedded || !onboarded
-              ? t(lang, "obPasok")
-              : t(lang, "claimAs").replace("{name}", seatName || "…")}
+            {busy
+              ? t(lang, "loading")
+              : embedded || !onboarded
+                ? t(lang, "obPasok")
+                : t(lang, "claimAs").replace("{name}", seatName || "…")}
           </TallyButton>
         </footer>
       ) : null}

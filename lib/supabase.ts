@@ -1,6 +1,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js"
 
 import { normalizeJoinCode } from "@/lib/join-code"
+import { PHOTO_THUMB_MAX, PHOTO_THUMB_QUALITY, WRAPPED_THUMB_MAX, shrinkDataUrl } from "@/lib/image-utils"
 import { isPin } from "@/lib/pin"
 import { isEmergencyAction, type EmergencyLogEntry, type Member, type Trip } from "@/lib/types"
 
@@ -681,7 +682,13 @@ function dataUrlParts(value: string) {
   return { contentType: match[1], base64: match[2] }
 }
 
-async function uploadDataUrlPhoto(dataUrl: string, tripId: string): Promise<string | null> {
+function randomId() {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36)
+}
+
+async function uploadDataUrlBytes(dataUrl: string, tripId: string, unique: string): Promise<string | null> {
   if (typeof atob === "undefined" || typeof Blob === "undefined") return null
   const parts = dataUrlParts(dataUrl)
   if (!parts) return null
@@ -692,10 +699,6 @@ async function uploadDataUrlPhoto(dataUrl: string, tripId: string): Promise<stri
     const bytes = new Uint8Array(binary.length)
     for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
     const ext = parts.contentType.includes("png") ? "png" : parts.contentType.includes("webp") ? "webp" : "jpg"
-    const unique =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : Math.random().toString(36).slice(2) + Date.now().toString(36)
     const safeTrip = tripId.replace(/[^a-zA-Z0-9_-]/g, "") || "trip"
     const path = safeTrip + "/" + unique + "." + ext
     const { error } = await supabase.storage
@@ -716,61 +719,129 @@ async function uploadDataUrlPhoto(dataUrl: string, tripId: string): Promise<stri
   }
 }
 
-/** Move any inline base64 photos in a trip payload into Storage before syncing the trip row. */
+type UploadedAsset = { url: string; thumbUrl?: string }
+
+async function uploadDataUrlAsset(dataUrl: string, tripId: string, thumbMax: number): Promise<UploadedAsset | null> {
+  const unique = randomId()
+  const url = await uploadDataUrlBytes(dataUrl, tripId, unique)
+  if (!url) return null
+  const thumbData = await shrinkDataUrl(dataUrl, thumbMax, PHOTO_THUMB_QUALITY)
+  const thumbUrl = thumbData ? await uploadDataUrlBytes(thumbData, tripId, unique + "_thumb") : null
+  return { url, ...(thumbUrl ? { thumbUrl } : {}) }
+}
+
+/** Move any inline base64 photos in a trip payload into Storage (plus thumbnails) before syncing the trip row. */
 export async function uploadTripPhotos(trip: Trip): Promise<{ trip: Trip; changed: boolean }> {
   if (!isSupabaseConfigured()) return { trip, changed: false }
   if (typeof navigator !== "undefined" && !navigator.onLine) return { trip, changed: false }
   await ensureAnonymousSession()
-  const cache = new Map<string, string | null>()
+  const cache = new Map<string, UploadedAsset | null>()
+  const newThumbs: Record<string, string> = {}
   let changed = false
 
-  const convert = async (value: string | null | undefined): Promise<string | null | undefined> => {
-    if (typeof value !== "string" || !value.startsWith("data:image/")) return value
-    if (!cache.has(value)) {
-      const uploaded = await uploadDataUrlPhoto(value, trip.id)
-      cache.set(value, uploaded)
-    }
-    const result = cache.get(value)
-    if (!result) return value
-    changed = true
+  const convert = async (value: string, thumbMax: number): Promise<UploadedAsset | null> => {
+    const key = value + "#" + thumbMax
+    if (!cache.has(key)) cache.set(key, await uploadDataUrlAsset(value, trip.id, thumbMax))
+    const result = cache.get(key)
+    if (!result) return null
+    if (result.url !== value) changed = true
+    if (result.thumbUrl) newThumbs[result.url] = result.thumbUrl
     return result
   }
 
-  let next = trip
   const expenses = await Promise.all(
     trip.expenses.map(async (expense) => {
-      const photoUrl = await convert(expense.photoUrl)
-      const photos = expense.photos
-        ? await Promise.all(
-            expense.photos.map(async (photo) => {
-              const url = await convert(photo.url)
-              return url && url !== photo.url ? { ...photo, url } : photo
-            })
-          )
-        : expense.photos
-      const coverChanged =
-        (photoUrl ?? null) !== (expense.photoUrl ?? null) ||
-        (photos ? photos.some((photo, index) => photo !== expense.photos?.[index]) : false)
-      if (!coverChanged) return expense
+      let photos = expense.photos
+      if (expense.photos?.length) {
+        photos = await Promise.all(
+          expense.photos.map(async (photo) => {
+            if (!photo.url.startsWith("data:image/")) {
+              if (photo.thumbUrl?.startsWith("https://")) newThumbs[photo.url] = photo.thumbUrl
+              return photo
+            }
+            const uploaded = await convert(photo.url, PHOTO_THUMB_MAX)
+            if (!uploaded) return photo
+            return {
+              ...photo,
+              url: uploaded.url,
+              ...(uploaded.thumbUrl ? { thumbUrl: uploaded.thumbUrl } : photo.thumbUrl ? { thumbUrl: photo.thumbUrl } : {}),
+            }
+          })
+        )
+      }
+      let photoUrl = expense.photoUrl
+      if (typeof photoUrl === "string" && photoUrl.startsWith("data:image/")) {
+        const uploaded = await convert(photoUrl, PHOTO_THUMB_MAX)
+        if (uploaded) {
+          photoUrl = uploaded.url
+          if (!photos?.length) {
+            const type = expense.photoType === "receipt" ? ("receipt" as const) : ("memory" as const)
+            photos = [
+              {
+                id: "legacy",
+                url: uploaded.url,
+                ...(uploaded.thumbUrl ? { thumbUrl: uploaded.thumbUrl } : {}),
+                type,
+              },
+            ]
+          }
+        }
+      }
+      const selected = photos?.length
+        ? photos.find((photo) => photo.id === expense.photoThumbId) || photos[0]
+        : undefined
+      const nextPhotoUrl = selected ? selected.url : photoUrl
+      const nextPhotoType = selected ? selected.type : expense.photoType
+      const photosChanged = photos
+        ? photos.some((photo, index) => photo !== expense.photos?.[index])
+        : photos !== expense.photos
+      if (!photosChanged && nextPhotoUrl === expense.photoUrl && nextPhotoType === expense.photoType) return expense
       return {
         ...expense,
-        ...(photoUrl !== undefined ? { photoUrl } : {}),
+        ...(nextPhotoUrl !== undefined ? { photoUrl: nextPhotoUrl } : {}),
+        ...(nextPhotoType !== undefined ? { photoType: nextPhotoType } : {}),
         ...(photos !== undefined ? { photos } : {}),
+        ...(photos?.length ? { photoThumbId: selected?.id || photos[0]?.id } : {}),
       }
     })
   )
+  let next = trip
   if (expenses.some((expense, index) => expense !== trip.expenses[index])) {
     next = { ...next, expenses }
   }
-  const cover = await convert(trip.coverPhotoUrl)
-  if ((cover ?? null) !== (trip.coverPhotoUrl ?? null) && cover !== undefined) {
-    next = { ...next, coverPhotoUrl: cover }
+  if (typeof trip.coverPhotoUrl === "string" && trip.coverPhotoUrl.startsWith("data:image/")) {
+    const uploaded = await convert(trip.coverPhotoUrl, WRAPPED_THUMB_MAX)
+    if (uploaded) next = { ...next, coverPhotoUrl: uploaded.url }
   }
   if (trip.wrappedPhotos?.length) {
-    const wrapped = await Promise.all(trip.wrappedPhotos.map(async (url) => (await convert(url)) || url))
+    const wrapped = await Promise.all(
+      trip.wrappedPhotos.map(async (url) => {
+        if (!url.startsWith("data:image/")) {
+          if (trip.photoThumbs?.[url]) newThumbs[url] = trip.photoThumbs[url]
+          return url
+        }
+        const uploaded = await convert(url, WRAPPED_THUMB_MAX)
+        return uploaded?.url || url
+      })
+    )
     if (wrapped.some((url, index) => url !== trip.wrappedPhotos?.[index])) {
       next = { ...next, wrappedPhotos: wrapped }
     }
+  }
+  const photoThumbs: Record<string, string> = {}
+  let thumbsChanged = false
+  for (const [url, thumb] of Object.entries(trip.photoThumbs || {})) {
+    if (url.startsWith("https://") && thumb.startsWith("https://")) photoThumbs[url] = thumb
+    else thumbsChanged = true
+  }
+  for (const [url, thumb] of Object.entries(newThumbs)) {
+    if (photoThumbs[url] === thumb) continue
+    photoThumbs[url] = thumb
+    thumbsChanged = true
+  }
+  if (thumbsChanged) {
+    next = { ...next, photoThumbs }
+    changed = true
   }
   return { trip: next, changed }
 }

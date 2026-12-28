@@ -17,11 +17,12 @@ import { Button } from "@/components/ui/button"
 import { MoreExpenseActionsButton } from "@/components/ui/icon-button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds } from "@/lib/calc"
 import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { memberName, photosOf, type Expense, type Lang, type Trip } from "@/lib/types"
+import { memberName, photosOf, thumbnailOf, type Expense, type Lang, type Trip } from "@/lib/types"
 import { cn } from "cn"
 
 const METHOD_KEY: Record<Expense["method"], CopyKey> = {
@@ -199,17 +200,17 @@ export function ExpenseItem({
                   className="size-12 shrink-0 overflow-hidden rounded-2xl bg-mascot-peach"
                   onClick={(event) => {
                     event.stopPropagation()
+                    const thumbId = thumbnailOf(expense)?.id
                     const thumbIndex = Math.max(
                       0,
-                      photos.findIndex((photo) => photo.url === thumbUrl)
+                      photos.findIndex((photo) => photo.id === thumbId)
                     )
                     setPhotoIndex(thumbIndex)
                     setPhotoOpen(true)
                   }}
                   aria-label={t(lang, "viewPhotos")}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumbUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+                  <DeferredImage src={thumbUrl} alt="" className="size-full object-cover" />
                 </button>
               ) : null}
               <div className="flex min-w-0 flex-col gap-1.5">

@@ -25,9 +25,12 @@ import { getTripDeleteStatus, peso } from "@/lib/calc"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import {
+  NUDGE_COOLDOWN_MS,
+  NUDGE_COOLDOWN_OPTIONS_MS,
   activeMembers,
   emergencyLogOf,
   initial,
+  nudgeCooldownForTrip,
   type EmergencyAction,
   type Lang,
   type RoundTo,
@@ -48,6 +51,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     renameTrip,
     setOpen,
     setRoundTo,
+    setNudgeCooldown,
     setTab,
     openTrip,
     handoff,
@@ -57,8 +61,10 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
   const [draftName, setDraftName] = useState("")
   const [draftOpen, setDraftOpen] = useState(false)
   const [draftRoundTo, setDraftRoundTo] = useState<RoundTo>(0)
+  const [draftNudgeCooldown, setDraftNudgeCooldown] = useState<number>(NUDGE_COOLDOWN_MS)
   const [draftHandoffId, setDraftHandoffId] = useState("")
   const [roundOpen, setRoundOpen] = useState(false)
+  const [cooldownOpen, setCooldownOpen] = useState(false)
   const [handoffOpen, setHandoffOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [seeded, setSeeded] = useState(false)
@@ -81,8 +87,10 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     setDraftName(trip.name)
     setDraftOpen(trip.open)
     setDraftRoundTo(trip.roundTo || 0)
+    setDraftNudgeCooldown(nudgeCooldownForTrip(trip))
     setDraftHandoffId(trip.treasurer)
     setRoundOpen(false)
+    setCooldownOpen(false)
     setHandoffOpen(false)
     setConfirmingDelete(false)
     setSeeded(true)
@@ -111,8 +119,10 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     setDraftName(live.name)
     setDraftOpen(live.open)
     setDraftRoundTo(live.roundTo || 0)
+    setDraftNudgeCooldown(nudgeCooldownForTrip(live))
     setDraftHandoffId(live.treasurer)
     setRoundOpen(false)
+    setCooldownOpen(false)
     setHandoffOpen(false)
   }
 
@@ -152,6 +162,15 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
       }
     }
 
+    if (treasurer && draftNudgeCooldown !== nudgeCooldownForTrip(live)) {
+      const result = setNudgeCooldown(draftNudgeCooldown)
+      lastMessage = result.message
+      if (!result.ok) {
+        notify(result.message)
+        return
+      }
+    }
+
     if (treasurer && draftHandoffId && draftHandoffId !== live.treasurer) {
       const result = handoff(draftHandoffId)
       lastMessage = result.message
@@ -168,6 +187,10 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     if (value === 100) return t(lang, "round1")
     if (value === 500) return t(lang, "round5")
     return t(lang, "round0")
+  }
+
+  function cooldownLabel(value: number) {
+    return t(lang, "nudgeCooldownOption").replace("{n}", String(Math.round(value / 60_000)))
   }
 
   return (
@@ -240,6 +263,55 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                         </div>
                       </div>
                     ) : null
+                }
+              />
+            ) : null}
+
+            {treasurer ? (
+              <PreferenceField
+                label={t(lang, "nudgeCooldownSetting")}
+                trailing={
+                  <div className="flex shrink-0 items-center gap-2">
+                    <SettingsOptionChip
+                      label={cooldownLabel(draftNudgeCooldown)}
+                      selected
+                      onClick={() => setCooldownOpen((next) => !next)}
+                    />
+                    <button
+                      type="button"
+                      aria-expanded={cooldownOpen}
+                      aria-label={t(lang, "nudgeCooldownSetting")}
+                      className="flex size-5 items-center justify-center text-muted-foreground"
+                      onClick={() => setCooldownOpen((next) => !next)}
+                    >
+                      <ChevronRightIcon
+                        className={cn("size-5 transition", cooldownOpen ? "rotate-90" : "")}
+                        aria-hidden
+                      />
+                    </button>
+                  </div>
+                }
+                footer={
+                  cooldownOpen ? (
+                    <div className="flex flex-col gap-2 px-2 pb-1">
+                      <div className="no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain touch-pan-x">
+                        <div className="flex w-max gap-2">
+                          {NUDGE_COOLDOWN_OPTIONS_MS.map((value) => (
+                            <SettingsOptionChip
+                              key={value}
+                              label={cooldownLabel(value)}
+                              selected={draftNudgeCooldown === value}
+                              onClick={() => {
+                                setDraftNudgeCooldown(value)
+                                setCooldownOpen(false)
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-sm text-muted-foreground">{t(lang, "nudgeCooldownHint")}</p>
+                    </div>
+                  ) : null
                 }
               />
             ) : null}

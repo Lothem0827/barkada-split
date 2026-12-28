@@ -6,9 +6,10 @@ import { TallyMascot } from "@/components/barkada/tally-mascot"
 import { WrappedCard } from "@/components/barkada/wrapped-card"
 import { MemberAvatar } from "@/components/barkada/member-avatar"
 import { Button } from "@/components/ui/button"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { fmtDate, peso, pesoParts, wrappedStats } from "@/lib/calc"
 import { getWrappedVerdict } from "@/lib/companion-ai"
-import { getTripCoverPhoto, memoryPhotosOf, type MemoryPhoto } from "@/lib/image-utils"
+import { getTripCoverPhoto, getTripCoverThumbUrl, memoryPhotosOf, type MemoryPhoto } from "@/lib/image-utils"
 import { t } from "@/lib/i18n"
 import { avatarToneForName } from "@/lib/avatar-tones"
 import { activeMembers, memberName, type Lang, type Trip } from "@/lib/types"
@@ -39,8 +40,7 @@ function Polaroid({
         className
       )}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo.url} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
+      <DeferredImage src={photo.thumbUrl || photo.url} alt="" className="aspect-square w-full object-cover" />
       {photo.caption ? (
         <figcaption className="mt-1 truncate px-0.5 text-center text-2xs text-paper-ink">
           {photo.caption}
@@ -64,6 +64,7 @@ function IntroSlide({ trip, now, lang, pad }: { trip: Trip; now: number; lang: L
   const cover = getTripCoverPhoto(trip)
   const memory = memoryPhotosOf(trip)[0]
   const hero = cover || memory?.url || null
+  const heroThumb = cover ? getTripCoverThumbUrl(trip) : memory?.thumbUrl
   const caption = memory?.url === hero ? memory.caption : undefined
 
   return (
@@ -84,8 +85,7 @@ function IntroSlide({ trip, now, lang, pad }: { trip: Trip; now: number; lang: L
         {hero ? (
           <div className="relative mt-8 w-48 -rotate-3">
             <div className="bg-card p-2 shadow-lg">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={hero} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
+              <DeferredImage src={heroThumb || hero} alt="" className="aspect-square w-full object-cover" />
               {caption ? (
                 <p className="mt-1 truncate text-center text-2xs text-paper-ink">{caption}</p>
               ) : null}

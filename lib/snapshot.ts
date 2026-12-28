@@ -3,7 +3,9 @@ import { joinCodeFromId, normalizeJoinCode } from "@/lib/join-code"
 import {
   ACTIVITY_LOG_CAP,
   EXPENSE_PHOTO_CAP,
+  NUDGE_COOLDOWN_MS,
   isActivityCategory,
+  sanitizeNudgeCooldown,
   isEmergencyAction,
   isNudgeStatus,
   PERSONA_IDS,
@@ -40,11 +42,18 @@ function b64d(text: string) {
 }
 
 function stripHeavyPhotos(trip: Trip): Trip {
-  const keep = (url?: string | null) => url && !url.startsWith("data:") && url.length <= 2000
+  const keep = (url?: string | null) => !!url && !url.startsWith("data:") && url.length <= 2000
   const next: Trip = {
     ...trip,
     expenses: trip.expenses.map((expense) => {
-      const photos = (expense.photos || []).filter((photo) => keep(photo.url))
+      const photos = (expense.photos || [])
+        .filter((photo) => keep(photo.url))
+        .map((photo) => {
+          if (!photo.thumbUrl || keep(photo.thumbUrl)) return photo
+          const rest = { ...photo }
+          delete rest.thumbUrl
+          return rest
+        })
       const thumb = photos.find((photo) => photo.id === expense.photoThumbId) || photos[0]
       if (thumb) {
         return {
@@ -69,6 +78,14 @@ function stripHeavyPhotos(trip: Trip): Trip {
     const wrapped = next.wrappedPhotos.filter((url) => keep(url))
     if (wrapped.length) next.wrappedPhotos = wrapped
     else delete next.wrappedPhotos
+  }
+  if (next.photoThumbs) {
+    const thumbs: Record<string, string> = {}
+    for (const [full, thumb] of Object.entries(next.photoThumbs)) {
+      if (keep(full) && keep(thumb)) thumbs[full!] = thumb
+    }
+    if (Object.keys(thumbs).length) next.photoThumbs = thumbs
+    else delete next.photoThumbs
   }
   return next
 }
@@ -273,6 +290,7 @@ function readExpensePhotos(expense: Record<string, unknown>): ExpensePhoto[] {
     photos.push({
       id,
       url: item.url,
+      ...(isKeepablePhotoUrl(item.thumbUrl) ? { thumbUrl: item.thumbUrl } : {}),
       type: item.type === "receipt" ? "receipt" : "memory",
     })
   })
@@ -456,6 +474,8 @@ export function sanitizeTrip(raw: unknown): Trip {
   })
 
   const roundTo = ([0, 100, 500] as RoundTo[]).includes(o.roundTo as RoundTo) ? (o.roundTo as RoundTo) : 0
+  const nudgeCooldownMs =
+    o.nudgeCooldownMs === undefined ? NUDGE_COOLDOWN_MS : sanitizeNudgeCooldown(o.nudgeCooldownMs)
 
   const seenLog = Object.create(null) as Record<string, 1>
   const rawLog = Array.isArray(o.emergencyLog) ? o.emergencyLog : []
@@ -527,6 +547,16 @@ export function sanitizeTrip(raw: unknown): Trip {
   const rawCode = typeof o.joinCode === "string" ? normalizeJoinCode(o.joinCode) : ""
   const joinCode = /^[A-Z]{4}-\d{2}$/.test(rawCode) ? rawCode : joinCodeFromId(id, name)
   const wrappedPhotos = Array.isArray(o.wrappedPhotos) ? o.wrappedPhotos.filter(isKeepablePhotoUrl).slice(0, 4) : []
+  const photoThumbs: Record<string, string> = {}
+  if (o.photoThumbs && typeof o.photoThumbs === "object" && !Array.isArray(o.photoThumbs)) {
+    Object.entries(o.photoThumbs as Record<string, unknown>)
+      .slice(0, 200)
+      .forEach(([full, thumb]) => {
+        if (full.startsWith("https://") && isKeepablePhotoUrl(full) && isKeepablePhotoUrl(thumb)) {
+          photoThumbs[full] = thumb
+        }
+      })
+  }
 
   return {
     id,
@@ -536,6 +566,7 @@ export function sanitizeTrip(raw: unknown): Trip {
     gcash: str(o.gcash, 30, "trip gcash", true),
     open: !!o.open,
     roundTo,
+    ...(nudgeCooldownMs !== NUDGE_COOLDOWN_MS ? { nudgeCooldownMs } : {}),
     members,
     expenses,
     payments,
@@ -546,6 +577,7 @@ export function sanitizeTrip(raw: unknown): Trip {
     ...(activityLog.length ? { activityLog } : {}),
     ...(isKeepablePhotoUrl(o.coverPhotoUrl) ? { coverPhotoUrl: o.coverPhotoUrl } : {}),
     ...(wrappedPhotos.length ? { wrappedPhotos } : {}),
+    ...(Object.keys(photoThumbs).length ? { photoThumbs } : {}),
   }
 }
 

@@ -49,7 +49,20 @@ export const PERSONAS: { id: Persona; key: Persona }[] = [
 
 export const PERSONA_IDS: Persona[] = PERSONAS.map((p) => p.id)
 export const NUDGE_STATUSES: NudgeStatus[] = ["unread", "read", "seen_zoned"]
-export const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000
+export const NUDGE_COOLDOWN_MAX_MS = 5 * 60 * 1000
+export const NUDGE_COOLDOWN_MS = NUDGE_COOLDOWN_MAX_MS
+export const NUDGE_COOLDOWN_OPTIONS_MS = [60_000, 2 * 60_000, 3 * 60_000, 4 * 60_000, 5 * 60_000] as const
+
+export function sanitizeNudgeCooldown(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return NUDGE_COOLDOWN_MS
+  const minutes = Math.round(value / 60_000)
+  const clamped = Math.min(NUDGE_COOLDOWN_MAX_MS / 60_000, Math.max(1, minutes))
+  return clamped * 60_000
+}
+
+export function nudgeCooldownForTrip(trip: Pick<Trip, "nudgeCooldownMs">): number {
+  return sanitizeNudgeCooldown(trip.nudgeCooldownMs ?? NUDGE_COOLDOWN_MS)
+}
 export const NUDGE_STATUS_RANK: Record<NudgeStatus, number> = {
   unread: 0,
   read: 1,
@@ -96,6 +109,7 @@ export type ExpensePhotoType = "memory" | "receipt"
 export type ExpensePhoto = {
   id: string
   url: string
+  thumbUrl?: string
   type: ExpensePhotoType
 }
 
@@ -184,6 +198,8 @@ export type Trip = {
   gcash: string
   open: boolean
   roundTo: RoundTo
+  /** Per-trip nudge cooldown in ms (1–5 minutes; missing = 5 minute default). */
+  nudgeCooldownMs?: number
   members: Member[]
   expenses: Expense[]
   payments: Payment[]
@@ -194,6 +210,8 @@ export type Trip = {
   activityLog?: ActivityLogItem[]
   coverPhotoUrl?: string | null
   wrappedPhotos?: string[]
+  /** Map of full photo URL -> smaller thumbnail URL (wrapped/cover photos and shared photos). */
+  photoThumbs?: Record<string, string>
 }
 
 export type MemberBaseline = {
@@ -213,6 +231,7 @@ export type TripBaseline = {
   gcash: string
   open: boolean
   roundTo: RoundTo
+  nudgeCooldownMs: number
   members: MemberBaseline[]
   coverPhotoSig: string
   wrappedPhotosSig: string
@@ -402,12 +421,14 @@ export function nudgeCooldownRemainingMs(
   debtorId: string,
   creditorId: string,
   treasurerId: string,
-  now: number
+  now: number,
+  cooldownMs: number = NUDGE_COOLDOWN_MS
 ) {
+  const cooldown = sanitizeNudgeCooldown(cooldownMs)
   let remaining = 0
   for (const nudge of nudges || []) {
     if (nudge.read || !nudgeMatchesPair(nudge, debtorId, creditorId, treasurerId)) continue
-    const left = NUDGE_COOLDOWN_MS - (now - nudge.ts)
+    const left = cooldown - (now - nudge.ts)
     if (left > remaining) remaining = left
   }
   return remaining > 0 ? remaining : 0
@@ -418,9 +439,10 @@ export function hasCooldownNudge(
   debtorId: string,
   creditorId: string,
   treasurerId: string,
-  now: number
+  now: number,
+  cooldownMs: number = NUDGE_COOLDOWN_MS
 ) {
-  return nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now) > 0
+  return nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now, cooldownMs) > 0
 }
 
 export function resolvePairNudges(
@@ -847,6 +869,7 @@ export function photosOf(
       .map((photo) => ({
         id: photo.id || "legacy",
         url: photo.url,
+        ...(typeof photo.thumbUrl === "string" && photo.thumbUrl ? { thumbUrl: photo.thumbUrl } : {}),
         type: photo.type === "receipt" ? "receipt" : "memory",
       }))
   }

@@ -8,6 +8,7 @@ import {
   type TouchEvent as ReactTouchEvent,
 } from "react"
 import { AmountDisplay } from "@/components/barkada/amount-display"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { DetailsAccordion } from "@/components/ui/details-accordion"
 import {
   ItemListCard,
@@ -30,12 +31,7 @@ function ExpenseMark({ src }: { src?: string }) {
   if (src) {
     return (
       <span className="inline-flex size-10 shrink-0 overflow-hidden rounded-xl">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt=""
-          className="size-full object-cover object-center"
-        />
+        <DeferredImage src={src} alt="" className="size-full object-cover object-center" />
       </span>
     )
   }
