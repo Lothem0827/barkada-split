@@ -29,8 +29,10 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
     if (!trip || isSeedRoster([trip])) return
     const remote = await deps.fetchRemote(id)
     if (remote.status === "error") {
+      // Network/auth hiccup: stop burning attempts immediately. The dirty flag
+      // stays set and the sync engine retries on its next tick/wake.
       lastReason = remote.message || "query error"
-      continue
+      break
     }
     const latest = deps.liveTrip(id)
     const remotePayload = remote.status === "ok" ? remote.payload : null

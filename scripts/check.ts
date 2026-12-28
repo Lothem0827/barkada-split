@@ -2341,9 +2341,13 @@ console.log("ok  expense summary routes")
 
   const failures: string[] = []
   let upserts = 0
+  let fetches = 0
   await flushTripWith(trip.id, {
     liveTrip: () => trip,
-    fetchRemote: async () => ({ status: "error", message: "JWT expired" }),
+    fetchRemote: async () => {
+      fetches += 1
+      return { status: "error", message: "JWT expired" }
+    },
     upsert: async () => {
       upserts += 1
       return { ok: true, message: "", taken: false, stale: false, trip }
@@ -2352,6 +2356,7 @@ console.log("ok  expense summary routes")
     takenCodes: () => [],
     onFailure: (reason) => failures.push(reason),
   })
+  assert.equal(fetches, 1, "query errors stop retrying immediately and leave the trip dirty")
   assert.equal(upserts, 0, "query error must not INSERT")
   assert.deepEqual(failures, ["JWT expired"])
 
