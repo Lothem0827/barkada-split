@@ -5,8 +5,10 @@ import {
   higherNudgeStatus,
   SEED_TRIP_IDS,
   type EmergencyLogEntry,
+  type Member,
   type Nudge,
   type Trip,
+  type TripBaseline,
 } from "@/lib/types"
 
 export function isSeedTripId(id: string) {
@@ -98,29 +100,160 @@ export function omitPayment(trip: Trip, id: string): Trip {
   }
 }
 
-export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
-  const members = remote.members.map((remoteMember) => {
-    const localMember = local.members.find((member) => member.id === remoteMember.id)
+/** Compact fingerprint for photo fields so baselines don't duplicate base64 blobs in localStorage. */
+export function photoSig(value?: string | null) {
+  if (!value) return ""
+  let hash = 5381
+  for (let index = 0; index < value.length; index++) {
+    hash = ((hash << 5) + hash + value.charCodeAt(index)) | 0
+  }
+  return value.length + ":" + (hash >>> 0).toString(36)
+}
+
+function photosSig(values?: string[]) {
+  return (values || []).map((value) => photoSig(value)).join("|")
+}
+
+export function baselineOf(trip: Trip): TripBaseline {
+  return {
+    joinCode: trip.joinCode,
+    name: trip.name,
+    treasurer: trip.treasurer,
+    gcash: trip.gcash,
+    open: trip.open,
+    roundTo: trip.roundTo,
+    members: trip.members.map((member) => ({
+      id: member.id,
+      name: member.name,
+      gcash: member.gcash,
+      claimedByUid: member.claimedByUid ?? null,
+      joinedAt: member.joinedAt,
+      leftAt: member.leftAt,
+    })),
+    coverPhotoSig: photoSig(trip.coverPhotoUrl),
+    wrappedPhotosSig: photosSig(trip.wrappedPhotos),
+  }
+}
+
+function threeWay<T>(base: T, local: T, remote: T, bothChanged: "local" | "remote"): T {
+  if (Object.is(local, remote)) return local
+  const localChanged = !Object.is(local, base)
+  const remoteChanged = !Object.is(remote, base)
+  if (remoteChanged && !localChanged) return remote
+  if (localChanged && !remoteChanged) return local
+  if (localChanged && remoteChanged) return bothChanged === "local" ? local : remote
+  return remote
+}
+
+function threeWayPhoto(baseSig: string, local: string | null | undefined, remote: string | null | undefined) {
+  if (local === remote) return local
+  const localChanged = photoSig(local) !== baseSig
+  const remoteChanged = photoSig(remote) !== baseSig
+  if (remoteChanged && !localChanged) return remote
+  if (localChanged && !remoteChanged) return local
+  if (localChanged && remoteChanged) return local
+  return remote
+}
+
+function threeWayPhotoList(baseSig: string, local?: string[], remote?: string[]) {
+  const localSig = photosSig(local)
+  const remoteSig = photosSig(remote)
+  if (localSig === remoteSig) return local !== undefined ? local : remote
+  const localChanged = localSig !== baseSig
+  const remoteChanged = remoteSig !== baseSig
+  if (remoteChanged && !localChanged) return remote
+  if (localChanged && !remoteChanged) return local
+  if (localChanged && remoteChanged) return local
+  return remote
+}
+
+function mergeMembers(
+  local: Trip["members"],
+  remote: Trip["members"],
+  base: TripBaseline | null | undefined,
+  dirty: boolean
+): Member[] {
+  const localById = new Map(local.map((member) => [member.id, member]))
+  const baseById = new Map((base?.members || []).map((member) => [member.id, member]))
+  const merged = remote.map((remoteMember) => {
+    const localMember = localById.get(remoteMember.id)
     if (!localMember) return remoteMember
+    const baseMember = base ? baseById.get(remoteMember.id) : undefined
+    if (!base || !baseMember) {
+      // Legacy/unknown baseline: preserve the old heuristics for non-claim fields,
+      // but never let a stale local claimedByUid resurrect a server-side reset.
+      return {
+        ...remoteMember,
+        name: dirty ? localMember.name || remoteMember.name : remoteMember.name,
+        gcash: dirty ? localMember.gcash || remoteMember.gcash : remoteMember.gcash,
+        claimedByUid: remoteMember.claimedByUid ?? null,
+        joinedAt: localMember.joinedAt ?? remoteMember.joinedAt,
+        leftAt: base ? (remoteMember.leftAt ?? localMember.leftAt) : (localMember.leftAt ?? remoteMember.leftAt),
+      }
+    }
     return {
       ...remoteMember,
-      name: dirty ? localMember.name : remoteMember.name,
-      gcash: localMember.gcash || remoteMember.gcash,
-      claimedByUid: localMember.claimedByUid || remoteMember.claimedByUid || null,
-      joinedAt: localMember.joinedAt ?? remoteMember.joinedAt,
-      leftAt: localMember.leftAt ?? remoteMember.leftAt,
+      name: threeWay(baseMember.name, localMember.name, remoteMember.name, "local"),
+      gcash: threeWay(baseMember.gcash, localMember.gcash, remoteMember.gcash, "local"),
+      claimedByUid: threeWay(
+        baseMember.claimedByUid ?? null,
+        localMember.claimedByUid ?? null,
+        remoteMember.claimedByUid ?? null,
+        "remote"
+      ),
+      joinedAt: threeWay(baseMember.joinedAt, localMember.joinedAt, remoteMember.joinedAt, "local"),
+      leftAt: threeWay(baseMember.leftAt, localMember.leftAt, remoteMember.leftAt, "local"),
     }
   })
-  local.members.forEach((localMember) => {
-    if (!members.some((member) => member.id === localMember.id)) members.push(localMember)
+  local.forEach((localMember) => {
+    if (!merged.some((member) => member.id === localMember.id)) merged.push(localMember)
   })
+  return merged
+}
+
+export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: TripBaseline | null): Trip {
+  const hasBase = !!base
+  const baseValue = base
+  const pick = <T>(baseVal: T | undefined, localVal: T, remoteVal: T): T => {
+    if (!hasBase) return dirty ? localVal : remoteVal
+    return threeWay(baseVal as T, localVal, remoteVal, "local")
+  }
+  const joinCode = hasBase
+    ? threeWay(baseValue!.joinCode, local.joinCode, remote.joinCode, "local")
+    : (dirty ? local.joinCode : remote.joinCode) || local.joinCode || remote.joinCode
+  const name = pick(baseValue?.name, local.name, remote.name)
+  const treasurer = pick(baseValue?.treasurer, local.treasurer, remote.treasurer)
+  const gcash = pick(baseValue?.gcash, local.gcash, remote.gcash)
+  const open = pick(baseValue?.open, local.open, remote.open)
+  const roundTo = pick(baseValue?.roundTo, local.roundTo, remote.roundTo)
+
+  const members = mergeMembers(local.members, remote.members, base, dirty)
+
+  let coverPhotoUrl: string | null | undefined
+  let wrappedPhotos: string[] | undefined
+  if (hasBase) {
+    coverPhotoUrl = threeWayPhoto(baseValue!.coverPhotoSig, local.coverPhotoUrl, remote.coverPhotoUrl)
+    wrappedPhotos = threeWayPhotoList(baseValue!.wrappedPhotosSig, local.wrappedPhotos, remote.wrappedPhotos)
+  } else if (dirty) {
+    coverPhotoUrl = local.coverPhotoUrl
+    wrappedPhotos = local.wrappedPhotos
+  } else {
+    coverPhotoUrl = remote.coverPhotoUrl
+    wrappedPhotos = remote.wrappedPhotos
+  }
+
   const deletedExpenseIds = unionIds(local.deletedExpenseIds, remote.deletedExpenseIds)
   const deletedPaymentIds = unionIds(local.deletedPaymentIds, remote.deletedPaymentIds)
   const emergencyLog = mergeEmergencyLog(emergencyLogOf(local), emergencyLogOf(remote))
   const activityLog = mergeActivityLog(activityLogOf(local), activityLogOf(remote))
   const next: Trip = {
     ...(dirty ? local : remote),
-    joinCode: (dirty ? local.joinCode : remote.joinCode) || local.joinCode || remote.joinCode,
+    joinCode,
+    name,
+    treasurer,
+    gcash,
+    open,
+    roundTo,
     members,
     expenses: dropGone(unionById(local.expenses, remote.expenses), deletedExpenseIds),
     payments: dropGone(unionById(local.payments, remote.payments), deletedPaymentIds),
@@ -128,6 +261,10 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
     deletedExpenseIds,
     deletedPaymentIds,
   }
+  if (coverPhotoUrl !== undefined) next.coverPhotoUrl = coverPhotoUrl
+  else delete next.coverPhotoUrl
+  if (wrappedPhotos !== undefined) next.wrappedPhotos = wrappedPhotos
+  else delete next.wrappedPhotos
   if (emergencyLog.length) next.emergencyLog = emergencyLog
   else delete next.emergencyLog
   if (activityLog.length) next.activityLog = activityLog
@@ -136,47 +273,52 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
 }
 
 /** Latest blob to write: always the current local trip, merged with remote. Never a stale snapshot. */
-export function flushPayload(local: Trip | undefined, remote: Trip | null): Trip | null {
+export function flushPayload(local: Trip | undefined, remote: Trip | null, base?: TripBaseline | null): Trip | null {
   if (!local) return null
-  return remote ? mergeTrip(local, remote, true) : local
+  return remote ? mergeTrip(local, remote, true, base) : local
 }
 
-function newerOrMissing<T extends { id: string; ts?: number; edits?: { ts?: number }[] }>(local: T[], written: T[]) {
-  const stamps = new Map(written.map((row) => [row.id, stamp(row)]))
-  return local.some((row) => !stamps.has(row.id) || stamp(row) > (stamps.get(row.id) || 0))
+export function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== typeof b) return false
+  if (typeof a !== "object" || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b)) return false
+    if (a.length !== b.length) return false
+    for (let index = 0; index < a.length; index++) {
+      if (!deepEqual(a[index], b[index])) return false
+    }
+    return true
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
+  for (const key of keys) {
+    if (!deepEqual(left[key], right[key])) return false
+  }
+  return true
 }
 
-function extraIds(local?: string[], written?: string[]) {
-  const have = new Set(written || [])
-  return (local || []).some((id) => !have.has(id))
-}
-
-function nudgesUnsynced(local?: Nudge[], written?: Nudge[]) {
-  const have = new Map((written || []).map((row) => [row.id, row]))
-  return (local || []).some((row) => {
-    const remote = have.get(row.id)
-    if (!remote) return true
-    return row.read !== remote.read || row.status !== remote.status || row.ts !== remote.ts
+function normalizeForSync(trip: Trip): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...trip }
+  const optionalLists = ["nudges", "deletedExpenseIds", "deletedPaymentIds", "emergencyLog", "activityLog", "wrappedPhotos"]
+  for (const key of optionalLists) {
+    const value = next[key]
+    if (Array.isArray(value) && value.length === 0) delete next[key]
+  }
+  if (next.coverPhotoUrl === null || next.coverPhotoUrl === "") delete next.coverPhotoUrl
+  next.members = trip.members.map((member) => {
+    const row: Record<string, unknown> = { ...member }
+    if (!row.claimedByUid) delete row.claimedByUid
+    if (row.joinedAt === undefined) delete row.joinedAt
+    if (row.leftAt === undefined) delete row.leftAt
+    return row
   })
+  return next
 }
 
 export function hasUnsyncedRows(local: Trip, written: Trip) {
-  return (
-    local.treasurer !== written.treasurer ||
-    newerOrMissing(local.expenses, written.expenses) ||
-    newerOrMissing(local.payments, written.payments) ||
-    extraIds(local.deletedExpenseIds, written.deletedExpenseIds) ||
-    extraIds(local.deletedPaymentIds, written.deletedPaymentIds) ||
-    nudgesUnsynced(local.nudges, written.nudges) ||
-    emergencyLogUnsynced(emergencyLogOf(local), emergencyLogOf(written)) ||
-    newerOrMissing(activityLogOf(local), activityLogOf(written))
-  )
-}
-
-function emergencyLogUnsynced(local: EmergencyLogEntry[], written: EmergencyLogEntry[]) {
-  if (newerOrMissing(local, written)) return true
-  const have = new Map(written.map((row) => [row.id, row]))
-  return local.some((row) => !!row.ack !== !!have.get(row.id)?.ack)
+  return !deepEqual(normalizeForSync(local), normalizeForSync(written))
 }
 
 export function shouldClearDirty(local: Trip | undefined, written: Trip) {

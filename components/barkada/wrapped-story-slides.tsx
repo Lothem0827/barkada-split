@@ -40,7 +40,7 @@ function Polaroid({
       )}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo.url} alt="" className="aspect-square w-full object-cover" />
+      <img src={photo.url} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
       {photo.caption ? (
         <figcaption className="mt-1 truncate px-0.5 text-center text-2xs text-paper-ink">
           {photo.caption}
@@ -85,7 +85,7 @@ function IntroSlide({ trip, now, lang, pad }: { trip: Trip; now: number; lang: L
           <div className="relative mt-8 w-48 -rotate-3">
             <div className="bg-card p-2 shadow-lg">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={hero} alt="" className="aspect-square w-full object-cover" />
+              <img src={hero} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
               {caption ? (
                 <p className="mt-1 truncate text-center text-2xs text-paper-ink">{caption}</p>
               ) : null}

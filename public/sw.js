@@ -1,4 +1,4 @@
-const CACHE = "barkada-split-v3"
+const CACHE = "barkada-split-v4"
 const PRECACHE = [
   "/",
   "/manifest.webmanifest",

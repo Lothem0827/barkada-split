@@ -103,7 +103,9 @@ export function JoinView({
         setError("")
         const mine = next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)
         if (mine) {
-          useBarkadaStore.getState().openTrip(next.id)
+          if (useBarkadaStore.getState().state.lakads.some((item) => item.id === next.id)) {
+            useBarkadaStore.getState().openTrip(next.id)
+          }
           router.replace("/lakad/" + next.id)
           return
         }

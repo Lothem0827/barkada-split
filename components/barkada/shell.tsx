@@ -16,6 +16,7 @@ import { HomeView } from "@/components/barkada/home-view"
 import { InviteBarkadaSheet } from "@/components/barkada/invite-sheet"
 import { LakadWrappedModal } from "@/components/barkada/lakad-wrapped-modal"
 import { DashboardHeader } from "@/components/barkada/dashboard-header"
+import { SyncStatusPill } from "@/components/barkada/sync-status"
 import { TallyHeader } from "@/components/ui/tally-header"
 import {
   CopySheet,
@@ -42,7 +43,8 @@ import {
 import { consumeJustCreated } from "@/lib/join-code"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { copyText } from "@/lib/snapshot"
-import { useBarkada } from "@/lib/store"
+import { ensureAnonymousSession, fetchRemoteTrip, isSupabaseConfigured } from "@/lib/supabase"
+import { useBarkada, useBarkadaStore } from "@/lib/store"
 import { EXPENSE_TO_HOME, HOME_TO_EXPENSE } from "@/lib/view-transitions"
 import {
   editExpenseDraft,
@@ -86,21 +88,52 @@ export function TripPage({
   const router = useRouter()
   const { state, openTrip } = useBarkada()
   const [localExpenseId, setLocalExpenseId] = useState<string | null | undefined>(undefined)
+  const [loadState, setLoadState] = useState<"loading" | "error">("loading")
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const openedFromListRef = useRef(false)
   const overlayExpenseId = localExpenseId === undefined ? (expenseId ?? null) : localExpenseId
+  const localTrip = state.lakads.find((trip) => trip.id === tripId)
 
   useEffect(() => {
     if (!state.onboarded) {
       router.replace("/onboarding")
       return
     }
-    const found = state.lakads.find((trip) => trip.id === tripId)
-    if (!found) {
+    if (localTrip) {
+      if (state.activeId !== tripId || state.tab === "home") openTrip(tripId)
+      return
+    }
+    if (!isSupabaseConfigured()) {
       router.replace("/")
       return
     }
-    if (state.activeId !== tripId || state.tab === "home") openTrip(tripId)
-  }, [tripId, state.onboarded, state.lakads, state.activeId, openTrip, router])
+    let cancelled = false
+    void (async () => {
+      const uid = await ensureAnonymousSession()
+      if (cancelled) return
+      if (!uid) {
+        setLoadState("error")
+        return
+      }
+      const remote = await fetchRemoteTrip(tripId)
+      if (cancelled) return
+      if (remote.status === "ok") {
+        useBarkadaStore.getState().applyRemoteTrip(remote.payload, false)
+        if (!useBarkadaStore.getState().state.lakads.some((item) => item.id === tripId)) {
+          router.replace("/")
+        }
+        return
+      }
+      if (remote.status === "missing") {
+        router.replace("/")
+        return
+      }
+      setLoadState("error")
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tripId, state.onboarded, state.lakads, state.activeId, state.tab, openTrip, router, localTrip, loadAttempt])
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -132,6 +165,28 @@ export function TripPage({
   }
 
   if (!state.onboarded) return null
+  if (!localTrip) {
+    return (
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center gap-3 px-4">
+        <p className="text-sm text-muted-foreground">
+          {loadState === "error" ? t(state.lang, "joinLookupFail") : t(state.lang, "loading")}
+        </p>
+        {loadState === "error" ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setLoadState("loading")
+              setLoadAttempt((value) => value + 1)
+            }}
+          >
+            {t(state.lang, "tryAgain")}
+          </Button>
+        ) : null}
+      </div>
+    )
+  }
   return (
     <>
       <ViewTransition
@@ -321,6 +376,11 @@ function AppFrame({
             settingsLabel={t(lang, "settingsBtn")}
           />
         )}
+        {viewTab !== "home" && trip ? (
+          <div className="flex justify-center px-4">
+            <SyncStatusPill />
+          </div>
+        ) : null}
 
         <main
           className={`-mt-[env(safe-area-inset-top)] flex flex-col ${

@@ -196,6 +196,28 @@ export type Trip = {
   wrappedPhotos?: string[]
 }
 
+export type MemberBaseline = {
+  id: string
+  name: string
+  gcash: string
+  claimedByUid?: string | null
+  joinedAt?: number
+  leftAt?: number
+}
+
+/** Last server snapshot for the small metadata/member fields, used for 3-way merges. */
+export type TripBaseline = {
+  joinCode: string
+  name: string
+  treasurer: string
+  gcash: string
+  open: boolean
+  roundTo: RoundTo
+  members: MemberBaseline[]
+  coverPhotoSig: string
+  wrappedPhotosSig: string
+}
+
 export type Profile = {
   name: string
   gcash: string
@@ -218,6 +240,7 @@ export type AppState = {
   authUid: string
   lastSyncedAt: number
   dirtyIds: string[]
+  syncBase: Record<string, TripBaseline>
   pinHashes: Record<string, string>
   recoveryPinHash: string
   mockGoogleEmail: string
@@ -508,6 +531,7 @@ export function emptyState(lang: Lang = "en"): AppState {
     authUid: "",
     lastSyncedAt: 0,
     dirtyIds: [],
+    syncBase: {},
     pinHashes: {},
     recoveryPinHash: "",
     mockGoogleEmail: "",
@@ -571,6 +595,12 @@ export function claimedSeatMatch(member: Member, authUid: string, as: string) {
 }
 
 /** Seat for this trip: claimedByUid wins unless test-tools "view as" is on. */
+/** True when the signed-in user's claimed seat was removed from the trip. */
+export function viewerRemovedFromTrip(trip: Pick<Trip, "members">, authUid: string) {
+  if (!authUid) return false
+  return trip.members.some((member) => !!member.claimedByUid && member.claimedByUid === authUid && !!member.leftAt)
+}
+
 export function resolveViewerSeat(
   state: Pick<AppState, "as" | "authUid" | "showTestTools">,
   trip: Trip

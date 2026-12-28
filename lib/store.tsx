@@ -34,7 +34,7 @@ import { hydrateState } from "@/lib/hydrate"
 import { t, takenNicknameMessage } from "@/lib/i18n"
 import { makeJoinCode } from "@/lib/join-code"
 import { titleCaseName } from "@/lib/member-names"
-import { isSeedTripId, mergeTrip, omitExpense, shouldClearDirty } from "@/lib/merge-trip"
+import { baselineOf, isSeedTripId, mergeTrip, omitExpense, shouldClearDirty } from "@/lib/merge-trip"
 import {
   applyUndoPayment,
   canMarkTransferSent,
@@ -49,6 +49,8 @@ import {
   broadcastEmergencyTakeover,
   claimSeatRemote,
   deleteRemoteTrip,
+  ensureAnonymousSession,
+  isSupabaseConfigured,
   resetSeatLockRemote,
   verifySeatPinRemote,
 } from "@/lib/supabase"
@@ -83,6 +85,7 @@ import {
   syncProfileToClaimedMembers,
   uid,
   unackedCrownPass,
+  viewerRemovedFromTrip,
   type AppState,
   type Expense,
   type ExpenseDraft,
@@ -188,14 +191,17 @@ function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip
   const nextTrip = updater(state.lakads[index])
   if (!nextTrip) {
     const lakads = state.lakads.filter((trip) => trip.id !== tripId)
-    return {
-      ...state,
-      lakads,
-      activeId: lakads[0]?.id ?? null,
-      tab: "home" as Tab,
-      screenshotMode: false,
-      dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
-    }
+    return withoutSyncBase(
+      {
+        ...state,
+        lakads,
+        activeId: lakads[0]?.id ?? null,
+        tab: "home" as Tab,
+        screenshotMode: false,
+        dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
+      },
+      tripId
+    )
   }
   const lakads = state.lakads.slice()
   lakads[index] = nextTrip
@@ -203,8 +209,15 @@ function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip
   return markDirty({ ...state, lakads }, tripId)
 }
 
+function withoutSyncBase(state: AppState, tripId: string): AppState {
+  if (!(tripId in state.syncBase)) return state
+  const syncBase = { ...state.syncBase }
+  delete syncBase[tripId]
+  return { ...state, syncBase }
+}
+
 function dropTrip(state: AppState, tripId: string, extra?: Partial<AppState>): AppState {
-  return {
+  const next: AppState = {
     ...state,
     ...extra,
     lakads: state.lakads.filter((trip) => trip.id !== tripId),
@@ -213,6 +226,7 @@ function dropTrip(state: AppState, tripId: string, extra?: Partial<AppState>): A
     screenshotMode: false,
     dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
   }
+  return withoutSyncBase(next, tripId)
 }
 
 function ensureViewer(state: AppState, trip: Trip) {
@@ -267,6 +281,7 @@ type BarkadaStore = {
   setHydrated: (value: boolean) => void
   setAuthUid: (uidValue: string) => void
   applyRemoteTrip: (trip: Trip, clearDirty: boolean) => void
+  applyPreparedTrip: (trip: Trip) => void
   setTab: (tab: Tab) => void
   goHome: () => void
   openTrip: (id: string, tab?: Tab) => void
@@ -343,12 +358,40 @@ export const useBarkadaStore = create<BarkadaStore>()(
           }),
         applyRemoteTrip: (trip, clearDirty) =>
           set((store) => {
+            if (
+              !store.state.showTestTools &&
+              viewerRemovedFromTrip(trip, store.state.authUid) &&
+              store.state.lakads.some((item) => item.id === trip.id)
+            ) {
+              const hiddenTripIds = store.state.hiddenTripIds.includes(trip.id)
+                ? store.state.hiddenTripIds
+                : [...store.state.hiddenTripIds, trip.id]
+              const nextState = withoutSyncBase(
+                {
+                  ...store.state,
+                  lakads: store.state.lakads.filter((item) => item.id !== trip.id),
+                  hiddenTripIds,
+                  dirtyIds: store.state.dirtyIds.filter((id) => id !== trip.id),
+                  lastSyncedAt: Date.now(),
+                  ...(store.state.activeId === trip.id
+                    ? { activeId: null, tab: "home" as Tab, screenshotMode: false }
+                    : {}),
+                },
+                trip.id
+              )
+              return { state: nextState }
+            }
             if (store.state.hiddenTripIds.includes(trip.id) && !store.state.lakads.some((item) => item.id === trip.id)) {
               return store
             }
+            if (!store.state.showTestTools && viewerRemovedFromTrip(trip, store.state.authUid)) {
+              if (store.state.hiddenTripIds.includes(trip.id)) return store
+              return { state: { ...store.state, hiddenTripIds: [...store.state.hiddenTripIds, trip.id] } }
+            }
             const current = store.state.lakads.find((item) => item.id === trip.id)
             const dirty = store.state.dirtyIds.includes(trip.id)
-            const next = current ? mergeTrip(current, trip, dirty && !clearDirty) : trip
+            const base = store.state.syncBase[trip.id]
+            const next = current ? mergeTrip(current, trip, dirty && !clearDirty, base ?? null) : trip
             const lakads = current
               ? store.state.lakads.map((item) => (item.id === trip.id ? next : item))
               : [next, ...store.state.lakads]
@@ -357,11 +400,24 @@ export const useBarkadaStore = create<BarkadaStore>()(
               ...store.state,
               lakads,
               lastSyncedAt: Date.now(),
+              syncBase: { ...store.state.syncBase, [trip.id]: baselineOf(trip) },
               dirtyIds: keepDirty
                 ? store.state.dirtyIds
                 : store.state.dirtyIds.filter((id) => id !== trip.id),
             }
             if (state.activeId === trip.id) state = ensureViewer(state, next)
+            return { state }
+          }),
+        applyPreparedTrip: (trip) =>
+          set((store) => {
+            const index = store.state.lakads.findIndex((item) => item.id === trip.id)
+            if (index < 0) return store
+            const lakads = store.state.lakads.slice()
+            const previous = lakads[index]
+            if (shouldClearDirty(previous, trip)) return store
+            lakads[index] = trip
+            let state: AppState = { ...store.state, lakads }
+            if (state.activeId === trip.id) state = ensureViewer(state, trip)
             return { state }
           }),
         setTab: (tab) => {
@@ -514,21 +570,30 @@ export const useBarkadaStore = create<BarkadaStore>()(
         restoreFromCloud: (trips) => {
           const { state } = get()
           let lakads = state.lakads.slice()
+          const syncBase = { ...state.syncBase }
+          const hiddenTripIds = state.hiddenTripIds.slice()
           for (const trip of trips) {
             if (!trip?.id || isSeedTripId(trip.id) || state.hiddenTripIds.includes(trip.id)) continue
+            if (!state.showTestTools && viewerRemovedFromTrip(trip, state.authUid)) {
+              if (!hiddenTripIds.includes(trip.id)) hiddenTripIds.push(trip.id)
+              continue
+            }
             const index = lakads.findIndex((item) => item.id === trip.id)
             if (index >= 0) {
               const dirty = state.dirtyIds.includes(trip.id)
-              lakads[index] = mergeTrip(lakads[index], trip, dirty)
+              lakads[index] = mergeTrip(lakads[index], trip, dirty, syncBase[trip.id] ?? null)
             } else {
               lakads.unshift(trip)
             }
+            syncBase[trip.id] = baselineOf(trip)
           }
           const profile = profileFromClaimedSeats(lakads, state.authUid, state.profile)
           const hasName = !!profile.name.trim()
           let next: AppState = {
             ...state,
             lakads,
+            syncBase,
+            hiddenTripIds,
             profile,
             onboarded: hasName ? true : state.onboarded,
             lastSyncedAt: Date.now(),
@@ -602,11 +667,17 @@ export const useBarkadaStore = create<BarkadaStore>()(
           }
           const pin = draft.pin?.trim() || ""
           if (pin && !isPin(pin)) return { ok: false, message: t(lang, "pinBad") }
+          const remoteMode = isSupabaseConfigured()
+          let authUid = state.authUid
+          if (remoteMode) {
+            authUid = await ensureAnonymousSession()
+            if (!authUid) return { ok: false, message: t(lang, "joinOffline") }
+          }
 
           if (memberId !== "new") {
             const member = trip.members.find((item) => item.id === memberId)
             if (!member) return { ok: false, message: t(lang, "obNeedClaim") }
-            const status = seatStatus(member, state.authUid)
+            const status = seatStatus(member, authUid)
             if (status === "locked") {
               const localHash = state.pinHashes[pinKey(trip.id, memberId)]
               const localOk = pin && localHash ? await pinsMatch(pin, trip.id + ":" + memberId, localHash) : false
@@ -632,11 +703,29 @@ export const useBarkadaStore = create<BarkadaStore>()(
             gcash: profile.gcash,
             pin,
           })
-          if (remote.ok && remote.trip) {
+          if (remoteMode) {
+            if (!remote.ok || !remote.trip) {
+              const reason = remote.reason || "rpc"
+              const key =
+                reason === "locked"
+                  ? "seatLocked"
+                  : reason === "closed"
+                    ? "addSelfClosed"
+                    : reason === "max"
+                      ? "maxMembers"
+                      : reason === "missing" || reason === "missing-seat"
+                        ? "obNeedClaim"
+                        : reason === "auth" || reason === "offline"
+                          ? "joinOffline"
+                          : "joinLookupFail"
+              return { ok: false, message: t(lang, key) }
+            }
+            trip = remote.trip
+          } else if (remote.ok && remote.trip) {
             trip = remote.trip
           }
 
-          const bound = bindSeat(trip, memberId, profile, state.authUid, {
+          const bound = bindSeat(trip, memberId, profile, authUid, {
             name: profile.name,
             gcash: profile.gcash,
           })
@@ -667,6 +756,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               ...upsertTrip(state, logSeatClaimed(nextTrip, bound.as, nowTs(state)), bound.as, {
                 profile: bound.profile,
                 pinHashes,
+                authUid,
               }),
             },
           })
@@ -720,6 +810,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               onboarded: true,
               showTestTools: true,
               dirtyIds: [],
+              syncBase: {},
             },
           })
           return { ok: true, message: t(state.lang, "obExplore") }
@@ -762,6 +853,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               onboarded: true,
               showTestTools: true,
               dirtyIds: [],
+              syncBase: {},
             },
           })
           return { ok: true, message: t(state.lang, "reset") }

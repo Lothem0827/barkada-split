@@ -1,7 +1,7 @@
 import { makeJoinCode } from "@/lib/join-code"
 import { flushPayload, shouldClearDirty } from "@/lib/merge-trip"
 import type { RemoteTripFetch } from "@/lib/supabase"
-import { isSeedRoster, type Trip } from "@/lib/types"
+import { isSeedRoster, type Trip, type TripBaseline } from "@/lib/types"
 
 export const FLUSH_ATTEMPTS = 8
 
@@ -20,6 +20,12 @@ export type FlushTripDeps = {
   applyWritten: (trip: Trip, clearDirty: boolean) => void
   takenCodes: () => string[]
   onFailure: (reason: string) => void
+  getBase?: (id: string) => TripBaseline | undefined
+  sleep?: (ms: number) => Promise<void>
+}
+
+function pause(sleep: ((ms: number) => Promise<void>) | undefined, ms: number) {
+  return sleep ? sleep(ms) : Promise.resolve()
 }
 
 export async function flushTripWith(id: string, deps: FlushTripDeps) {
@@ -29,12 +35,13 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
     if (!trip || isSeedRoster([trip])) return
     const remote = await deps.fetchRemote(id)
     if (remote.status === "error") {
-      lastReason = remote.message || "query error"
-      continue
+      // Leave the trip dirty and let the sync engine schedule a backed-off retry.
+      deps.onFailure(remote.message || "query error")
+      return
     }
     const latest = deps.liveTrip(id)
     const remotePayload = remote.status === "ok" ? remote.payload : null
-    const next = flushPayload(latest, remotePayload)
+    const next = flushPayload(latest, remotePayload, deps.getBase?.(id) ?? null)
     if (!next) return
     const cas =
       remote.status === "ok" ? (attempt >= FLUSH_ATTEMPTS - 1 ? false : remote.updatedAtIso || false) : null
@@ -46,6 +53,7 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
     }
     if (result.stale) {
       lastReason = result.message || "stale"
+      if (attempt < FLUSH_ATTEMPTS - 1) await pause(deps.sleep, Math.min(600, 150 * (attempt + 1)))
       continue
     }
     if (result.ok) {
@@ -53,7 +61,10 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
       const local = deps.liveTrip(id)
       const clear = shouldClearDirty(local, written)
       deps.applyWritten(written, clear)
-      if (!clear) continue
+      if (!clear) {
+        await pause(deps.sleep, 100)
+        continue
+      }
       return
     }
     deps.onFailure(result.message)

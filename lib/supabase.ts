@@ -202,6 +202,7 @@ export type RemoteLakadsFetch =
 export async function fetchMyRemoteLakadsResult(): Promise<RemoteLakadsFetch> {
   const supabase = getSupabase()
   if (!supabase) return { ok: false, message: "offline" }
+  await ensureAnonymousSession()
   const { data, error } = await supabase.from("lakads").select("payload")
   if (error || !data) return { ok: false, message: error?.message || "query error" }
   return {
@@ -258,6 +259,7 @@ export function interpretRemoteTripQuery(
 export async function fetchRemoteTrip(id: string): Promise<RemoteTripFetch> {
   const supabase = getSupabase()
   if (!supabase) return { status: "error", message: "offline" }
+  await ensureAnonymousSession()
   const { data, error } = await supabase.from("lakads").select("payload, updated_at").eq("id", id).maybeSingle()
   return interpretRemoteTripQuery(data, error)
 }
@@ -546,4 +548,229 @@ export async function broadcastEmergencyTakeover(tripId: string, payload: Emerge
   })
   await channel.send({ type: "broadcast", event: "emergency_takeover", payload })
   void supabase.removeChannel(channel)
+}
+
+const userChannels = new Map<string, () => void>()
+
+/** Live updates for every trip the signed-in user can read (RLS scopes the rows). */
+export function subscribeLakadsForUser(
+  onChange: (trip: Trip) => void,
+  onSubscribed?: () => void,
+  onStatus?: (live: boolean) => void
+) {
+  const supabase = getSupabase()
+  if (!supabase) return () => {}
+  userChannels.get("all")?.()
+
+  let stopped = false
+  let epoch = 0
+  let attempt = 0
+  let channel: RealtimeChannel | null = null
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let joinedToken = ""
+  let inflightToken = ""
+
+  const scheduleRetry = (token: string) => {
+    if (stopped || retryTimer) return
+    const delay = Math.min(8000, 1000 * 2 ** attempt)
+    attempt += 1
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      void join(token)
+    }, delay)
+  }
+
+  const join = async (token: string) => {
+    if (stopped || !token) return
+    if ((token === joinedToken && channel) || token === inflightToken) return
+    inflightToken = token
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+    try {
+      await supabase.realtime.setAuth(token)
+    } catch {
+      if (inflightToken === token) inflightToken = ""
+      onStatus?.(false)
+      scheduleRetry(token)
+      return
+    }
+    if (stopped || inflightToken !== token) return
+    const ticket = ++epoch
+    const previous = channel
+    channel = null
+    joinedToken = ""
+    if (previous) await supabase.removeChannel(previous).catch(() => {})
+    if (stopped || ticket !== epoch) {
+      if (inflightToken === token) inflightToken = ""
+      return
+    }
+    const next = supabase
+      .channel("lakads-user-" + ticket)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "lakads" },
+        (payload) => {
+          const row = payload.new as { payload?: Trip } | null
+          if (row?.payload) onChange(row.payload)
+        }
+      )
+    channel = next
+    next.subscribe((status) => {
+      if (stopped || ticket !== epoch) return
+      if (status === "SUBSCRIBED") {
+        attempt = 0
+        joinedToken = token
+        if (inflightToken === token) inflightToken = ""
+        onStatus?.(true)
+        onSubscribed?.()
+        return
+      }
+      if (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT" && status !== "CLOSED") return
+      if (retryTimer) return
+      joinedToken = ""
+      if (inflightToken === token) inflightToken = ""
+      if (channel === next) channel = null
+      onStatus?.(false)
+      scheduleRetry(token)
+      void supabase.removeChannel(next)
+    })
+  }
+
+  const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+    if (stopped) return
+    if (event !== "INITIAL_SESSION" && event !== "SIGNED_IN" && event !== "TOKEN_REFRESHED") return
+    const token = session?.access_token
+    if (!token) return
+    setTimeout(() => {
+      if (!stopped) void join(token)
+    }, 0)
+  })
+
+  void (async () => {
+    const { data } = await supabase.auth.getSession()
+    if (stopped) return
+    const token = data.session?.access_token
+    if (token) void join(token)
+  })()
+
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    epoch += 1
+    inflightToken = ""
+    joinedToken = ""
+    if (retryTimer) clearTimeout(retryTimer)
+    authListener.subscription.unsubscribe()
+    const current = channel
+    channel = null
+    if (userChannels.get("all") === stop) userChannels.delete("all")
+    onStatus?.(false)
+    if (current) void supabase.removeChannel(current)
+  }
+  userChannels.set("all", stop)
+  return stop
+}
+
+const PHOTO_BUCKET = "trip-photos"
+
+function dataUrlParts(value: string) {
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/.exec(value)
+  if (!match) return null
+  return { contentType: match[1], base64: match[2] }
+}
+
+async function uploadDataUrlPhoto(dataUrl: string, tripId: string): Promise<string | null> {
+  if (typeof atob === "undefined" || typeof Blob === "undefined") return null
+  const parts = dataUrlParts(dataUrl)
+  if (!parts) return null
+  const supabase = getSupabase()
+  if (!supabase) return null
+  try {
+    const binary = atob(parts.base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+    const ext = parts.contentType.includes("png") ? "png" : parts.contentType.includes("webp") ? "webp" : "jpg"
+    const unique =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2) + Date.now().toString(36)
+    const safeTrip = tripId.replace(/[^a-zA-Z0-9_-]/g, "") || "trip"
+    const path = safeTrip + "/" + unique + "." + ext
+    const { error } = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .upload(path, new Blob([bytes], { type: parts.contentType }), {
+        contentType: parts.contentType,
+        cacheControl: "31536000",
+        upsert: false,
+      })
+    if (error) {
+      console.warn("uploadDataUrlPhoto", error.message)
+      return null
+    }
+    return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl
+  } catch (error) {
+    console.warn("uploadDataUrlPhoto", error)
+    return null
+  }
+}
+
+/** Move any inline base64 photos in a trip payload into Storage before syncing the trip row. */
+export async function uploadTripPhotos(trip: Trip): Promise<{ trip: Trip; changed: boolean }> {
+  if (!isSupabaseConfigured()) return { trip, changed: false }
+  if (typeof navigator !== "undefined" && !navigator.onLine) return { trip, changed: false }
+  await ensureAnonymousSession()
+  const cache = new Map<string, string | null>()
+  let changed = false
+
+  const convert = async (value: string | null | undefined): Promise<string | null | undefined> => {
+    if (typeof value !== "string" || !value.startsWith("data:image/")) return value
+    if (!cache.has(value)) {
+      const uploaded = await uploadDataUrlPhoto(value, trip.id)
+      cache.set(value, uploaded)
+    }
+    const result = cache.get(value)
+    if (!result) return value
+    changed = true
+    return result
+  }
+
+  let next = trip
+  const expenses = await Promise.all(
+    trip.expenses.map(async (expense) => {
+      const photoUrl = await convert(expense.photoUrl)
+      const photos = expense.photos
+        ? await Promise.all(
+            expense.photos.map(async (photo) => {
+              const url = await convert(photo.url)
+              return url && url !== photo.url ? { ...photo, url } : photo
+            })
+          )
+        : expense.photos
+      const coverChanged =
+        (photoUrl ?? null) !== (expense.photoUrl ?? null) ||
+        (photos ? photos.some((photo, index) => photo !== expense.photos?.[index]) : false)
+      if (!coverChanged) return expense
+      return {
+        ...expense,
+        ...(photoUrl !== undefined ? { photoUrl } : {}),
+        ...(photos !== undefined ? { photos } : {}),
+      }
+    })
+  )
+  if (expenses.some((expense, index) => expense !== trip.expenses[index])) {
+    next = { ...next, expenses }
+  }
+  const cover = await convert(trip.coverPhotoUrl)
+  if ((cover ?? null) !== (trip.coverPhotoUrl ?? null) && cover !== undefined) {
+    next = { ...next, coverPhotoUrl: cover }
+  }
+  if (trip.wrappedPhotos?.length) {
+    const wrapped = await Promise.all(trip.wrappedPhotos.map(async (url) => (await convert(url)) || url))
+    if (wrapped.some((url, index) => url !== trip.wrappedPhotos?.[index])) {
+      next = { ...next, wrappedPhotos: wrapped }
+    }
+  }
+  return { trip: next, changed }
 }
