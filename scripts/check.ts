@@ -25,6 +25,7 @@ import { flushTripWith } from "../lib/flush-trip.ts"
 import { incomingExpenseNotices } from "../lib/sync-notify.ts"
 import { buildTripPushEvents, normalizePushPrefs } from "../lib/push-notify.ts"
 import { parseTripDeepLink } from "../lib/push-links.ts"
+import { activeIndexFor, stepIndex, swipeDirection } from "../lib/swipe.ts"
 import {
   applyUndoPayment,
   canCancelSent,
@@ -2718,6 +2719,23 @@ console.log("ok  expense summary routes")
   assert.equal(parseTripDeepLink("?tab=bogus"), null)
   assert.equal(parseTripDeepLink(""), null)
   console.log("ok  push notification events + deep links")
+}
+
+{
+  assert.equal(swipeDirection({ dx: -80, dy: 6, width: 360, elapsedMs: 300 }), 1)
+  assert.equal(swipeDirection({ dx: 80, dy: 6, width: 360, elapsedMs: 300 }), -1)
+  assert.equal(swipeDirection({ dx: -30, dy: 5, width: 360, elapsedMs: 400 }), 0)
+  assert.equal(swipeDirection({ dx: -40, dy: 4, width: 360, elapsedMs: 60 }), 1)
+  assert.equal(swipeDirection({ dx: -80, dy: 120, width: 360, elapsedMs: 200 }), 0)
+  assert.equal(stepIndex(0, 1, 3), 1)
+  assert.equal(stepIndex(0, -1, 3), 0)
+  assert.equal(stepIndex(2, 1, 3), 2)
+  assert.equal(stepIndex(2, 1, 3, true), 0)
+  assert.equal(stepIndex(0, 1, 1), 0)
+  assert.equal(activeIndexFor(["a", "b", "c"], "b", 0), 1)
+  assert.equal(activeIndexFor(["a", "c"], "b", 2), 1)
+  assert.equal(activeIndexFor([], null, 0), 0)
+  console.log("ok  quick action carousel swipe helpers")
 }
 
 console.log("\nAll checks passed.")
