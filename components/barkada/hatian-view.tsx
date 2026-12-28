@@ -64,6 +64,7 @@ import {
   hasCooldownNudge,
   isTreasurer,
   memberName,
+  nudgeCooldownForTrip,
   nudgeCooldownRemainingMs,
   pairSeenZonedCount,
   type Lang,
@@ -148,6 +149,7 @@ export function HatianView({
   }, [focusKey, onFocused, state.as])
 
   if (!trip) return null
+  const cooldownMs = nudgeCooldownForTrip(trip)
   const { lang, as, persona } = state
   const list = transfers(trip)
   const mine = list.filter((row) => row.from === as || row.to === as)
@@ -339,7 +341,8 @@ export function HatianView({
                       row.from,
                       row.to,
                       trip.treasurer,
-                      now
+                      now,
+                      cooldownMs
                     )
                     if (remaining > 0) {
                       setNudgeKey(null)
@@ -536,6 +539,7 @@ export function HatianView({
         debtorId={cooldownRow?.from ?? ""}
         creditorId={cooldownRow?.to ?? ""}
         treasurerId={trip.treasurer}
+        cooldownMs={cooldownMs}
         offset={offset}
         now={now}
         onOpenChange={(open) => {
@@ -581,7 +585,8 @@ export function HatianView({
                 nudgeRow.from,
                 nudgeRow.to,
                 trip.treasurer,
-                now
+                now,
+                cooldownMs
               )}
               fromTreasurer={
                 hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
@@ -632,6 +637,7 @@ function NudgeCooldownSheet({
   debtorId,
   creditorId,
   treasurerId,
+  cooldownMs,
   offset,
   now,
   onOpenChange,
@@ -643,6 +649,7 @@ function NudgeCooldownSheet({
   debtorId: string
   creditorId: string
   treasurerId: string
+  cooldownMs: number
   offset: number
   now: number
   onOpenChange: (open: boolean) => void
@@ -659,16 +666,17 @@ function NudgeCooldownSheet({
           debtorId,
           creditorId,
           treasurerId,
-          Date.now() + offset * DAY
+          Date.now() + offset * DAY,
+          cooldownMs
         )
       )
     }, 1000)
     return () => window.clearInterval(id)
-  }, [open, nudges, debtorId, creditorId, treasurerId, offset])
+  }, [open, nudges, debtorId, creditorId, treasurerId, cooldownMs, offset])
 
   const remaining = open
     ? (liveRemaining ??
-      nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now))
+      nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now, cooldownMs))
     : 0
   const ready = remaining <= 0
 

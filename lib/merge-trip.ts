@@ -3,6 +3,8 @@ import {
   activityLogOf,
   emergencyLogOf,
   higherNudgeStatus,
+  NUDGE_COOLDOWN_MS,
+  nudgeCooldownForTrip,
   SEED_TRIP_IDS,
   type EmergencyLogEntry,
   type Member,
@@ -29,14 +31,36 @@ function later<T extends { id: string; ts?: number; edits?: { ts?: number }[] }>
   return stamp(b) > stamp(a) ? b : a
 }
 
-function unionById<T extends { id: string; ts?: number; edits?: { ts?: number }[] }>(local: T[], remote: T[]) {
+function unionById<T extends { id: string; ts?: number; edits?: { ts?: number }[] }>(
+  local: T[],
+  remote: T[],
+  preferLocalTie = false
+) {
   const map = new Map<string, T>()
   remote.forEach((row) => map.set(row.id, row))
   local.forEach((row) => {
     const existing = map.get(row.id)
-    map.set(row.id, existing ? later(existing, row) : row)
+    if (!existing) {
+      map.set(row.id, row)
+      return
+    }
+    const localStamp = stamp(row)
+    const remoteStamp = stamp(existing)
+    map.set(row.id, localStamp > remoteStamp || (preferLocalTie && localStamp === remoteStamp) ? row : existing)
   })
   return Array.from(map.values())
+}
+
+function mergePhotoThumbs(local?: Record<string, string>, remote?: Record<string, string>) {
+  if (!local && !remote) return undefined
+  const merged: Record<string, string> = {}
+  for (const [full, thumb] of Object.entries(remote || {})) {
+    if (full.startsWith("https://") && thumb.startsWith("https://")) merged[full] = thumb
+  }
+  for (const [full, thumb] of Object.entries(local || {})) {
+    if (full.startsWith("https://") && thumb.startsWith("https://")) merged[full] = thumb
+  }
+  return Object.keys(merged).length ? merged : undefined
 }
 
 function unionIds(left?: string[], right?: string[]) {
@@ -166,6 +190,7 @@ export function baselineOf(trip: Trip): TripBaseline {
     gcash: trip.gcash,
     open: trip.open,
     roundTo: trip.roundTo,
+    nudgeCooldownMs: nudgeCooldownForTrip(trip),
     members: trip.members.map((member) => ({
       id: member.id,
       name: member.name,
@@ -299,6 +324,9 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   const gcash = pick(baseValue?.gcash, local.gcash, remote.gcash)
   const open = pick(baseValue?.open, local.open, remote.open)
   const roundTo = pick(baseValue?.roundTo, local.roundTo, remote.roundTo)
+  const nudgeCooldownMs = hasBase
+    ? threeWay(baseValue!.nudgeCooldownMs, nudgeCooldownForTrip(local), nudgeCooldownForTrip(remote), "local")
+    : nudgeCooldownForTrip(dirty ? local : remote)
 
   const members = mergeMembers(local.members, remote.members, base, dirty, remoteResetTargets)
 
@@ -328,8 +356,8 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
     open,
     roundTo,
     members,
-    expenses: dropGone(unionById(local.expenses, remote.expenses), deletedExpenseIds),
-    payments: dropGone(unionById(local.payments, remote.payments), deletedPaymentIds),
+    expenses: dropGone(unionById(local.expenses, remote.expenses, dirty), deletedExpenseIds),
+    payments: dropGone(unionById(local.payments, remote.payments, dirty), deletedPaymentIds),
     nudges: mergeNudges(local.nudges, remote.nudges),
     deletedExpenseIds,
     deletedPaymentIds,
@@ -338,6 +366,11 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   else delete next.coverPhotoUrl
   if (wrappedPhotos !== undefined) next.wrappedPhotos = wrappedPhotos
   else delete next.wrappedPhotos
+  const photoThumbs = mergePhotoThumbs(local.photoThumbs, remote.photoThumbs)
+  if (photoThumbs) next.photoThumbs = photoThumbs
+  else delete next.photoThumbs
+  if (nudgeCooldownMs !== NUDGE_COOLDOWN_MS) next.nudgeCooldownMs = nudgeCooldownMs
+  else delete next.nudgeCooldownMs
   if (emergencyLog.length) next.emergencyLog = emergencyLog
   else delete next.emergencyLog
   if (activityLog.length) next.activityLog = activityLog
@@ -380,6 +413,10 @@ function normalizeForSync(trip: Trip): Record<string, unknown> {
     if (Array.isArray(value) && value.length === 0) delete next[key]
   }
   if (next.coverPhotoUrl === null || next.coverPhotoUrl === "") delete next.coverPhotoUrl
+  if (next.photoThumbs && Object.keys(next.photoThumbs as Record<string, string>).length === 0) delete next.photoThumbs
+  if (next.nudgeCooldownMs !== undefined && nudgeCooldownForTrip(trip) === NUDGE_COOLDOWN_MS) {
+    delete next.nudgeCooldownMs
+  }
   next.members = trip.members.map((member) => {
     const row: Record<string, unknown> = { ...member }
     if (!row.claimedByUid) delete row.claimedByUid

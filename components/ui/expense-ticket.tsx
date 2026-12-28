@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { peso } from "@/lib/calc"
 import { cn } from "cn"
@@ -116,8 +117,7 @@ function ExpenseTicket({
           {src ? (
             <div className="relative size-stamp shrink-0">
               <span className="absolute top-1/2 left-1/2 size-stamp-photo -translate-x-1/2 -translate-y-1/2 overflow-hidden bg-card">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt="" className="size-full object-cover object-center" />
+                <DeferredImage src={src} alt="" className="size-full object-cover object-center" />
               </span>
               <svg
                 viewBox="0 0 152 152"

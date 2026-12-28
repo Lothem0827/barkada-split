@@ -65,7 +65,7 @@ import {
   wrappedShareText,
 } from "../lib/activity.ts"
 import { baselineOf, flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
-import { expenseThumbUrl, getTripCoverPhoto, memoryPhotosOf } from "../lib/image-utils.ts"
+import { expenseThumbUrl, getTripCoverPhoto, getTripCoverThumbUrl, memoryPhotosOf, thumbUrlFor } from "../lib/image-utils.ts"
 import { wrappedShareOfTrip, wrappedStorySlides } from "../lib/wrapped-story.ts"
 import { exportTrip, importTrip, sanitizeTrip } from "../lib/snapshot.ts"
 import {
@@ -73,8 +73,11 @@ import {
   AVATARS,
   EXPENSE_PHOTO_CAP,
   DAY,
+  NUDGE_COOLDOWN_MAX_MS,
   NUDGE_COOLDOWN_MS,
   PERSONAS,
+  nudgeCooldownForTrip,
+  sanitizeNudgeCooldown,
   ackEmergencyLog,
   appendEmergencyLog,
   logActivity,
@@ -663,6 +666,10 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(hasUnsyncedRows(toggled, base), true)
   const photoSet = { ...base, wrappedPhotos: ["https://example.com/a.jpg"] }
   assert.equal(hasUnsyncedRows(photoSet, base), true)
+  const cooldownMeta = { ...localExpense, nudgeCooldownMs: 120_000 }
+  assert.equal(mergeTrip(cooldownMeta, remoteMeta, true, baseline).nudgeCooldownMs, 120_000)
+  const remoteCooldown = { ...remoteMeta, nudgeCooldownMs: 120_000 }
+  assert.equal(mergeTrip(localExpense, remoteCooldown, true, baseline).nudgeCooldownMs, 120_000)
   console.log("ok  3-way metadata/member merge + full dirty comparison")
 }
 
@@ -708,6 +715,69 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   const afterStale = mergeTrip(beaStaleLocal, written, true, baseline)
   assert.equal(afterStale.members.find((member) => member.id === "bea")?.leftAt, 500)
   console.log("ok  member removal syncs across devices and flags the removed seat")
+}
+
+{
+  const full = "https://example.com/full.jpg"
+  const thumb = "https://example.com/full_thumb.jpg"
+  const base: Trip = {
+    id: "t-thumbs",
+    joinCode: "THMB-26",
+    name: "Thumbs",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [{ id: "a", name: "A", gcash: "" }],
+    expenses: [],
+    payments: [],
+  }
+  const mk = (url: string, thumbUrl?: string): Expense => ({
+    ...liveExpense("e-img", "a", 1),
+    photoUrl: url,
+    photoType: "memory",
+    photos: [{ id: "p1", url, ...(thumbUrl ? { thumbUrl } : {}), type: "memory" }],
+    photoThumbId: "p1",
+  })
+
+  // photosOf/expenseThumbUrl prefer the thumbnail; viewer keeps the full url.
+  const thumbed = sanitizeTrip({
+    ...base,
+    coverPhotoUrl: full,
+    photoThumbs: { [full]: thumb, "data:image/jpeg;base64,x": "https://example.com/bad.jpg" },
+    expenses: [mk(full, thumb)],
+  })
+  assert.equal(photosOf(thumbed.expenses[0]!)[0]?.url, full)
+  assert.equal(photosOf(thumbed.expenses[0]!)[0]?.thumbUrl, thumb)
+  assert.equal(expenseThumbUrl(thumbed.expenses[0]!), thumb)
+  assert.equal(getTripCoverPhoto(thumbed), full)
+  assert.equal(getTripCoverThumbUrl(thumbed), thumb)
+  assert.equal(thumbUrlFor(thumbed, full), thumb)
+  assert.equal(memoryPhotosOf(thumbed)[0]?.url, full)
+  assert.equal(memoryPhotosOf(thumbed)[0]?.thumbUrl, thumb)
+  assert.deepEqual(thumbed.photoThumbs, { [full]: thumb })
+
+  // Export keeps https thumb references and strips data URLs.
+  const roundTrip = importTrip(exportTrip(thumbed))
+  assert.equal(roundTrip.expenses[0]?.photos?.[0]?.thumbUrl, thumb)
+  assert.equal(roundTrip.photoThumbs?.[full], thumb)
+
+  // Dirty local photo migration (same expense stamp) must win the tie over stale remote data URL.
+  const localUploaded = { ...base, expenses: [mk(full, thumb)] }
+  const remoteOld = { ...base, expenses: [mk("data:image/jpeg;base64,old")] }
+  const merged = mergeTrip(localUploaded, remoteOld, true, baselineOf(remoteOld))
+  assert.equal(merged.expenses[0]?.photos?.[0]?.url, full)
+  assert.equal(merged.expenses[0]?.photos?.[0]?.thumbUrl, thumb)
+  const cleanMerged = mergeTrip(localUploaded, remoteOld, false, baselineOf(remoteOld))
+  assert.equal(cleanMerged.expenses[0]?.photos?.[0]?.url, "data:image/jpeg;base64,old")
+
+  // photoThumbs maps from both sides are unioned.
+  const remoteWithThumb = { ...base, photoThumbs: { [full]: thumb } }
+  const localWithOther = { ...base, photoThumbs: { "https://example.com/other.jpg": "https://example.com/other_thumb.jpg" } }
+  const mapMerged = mergeTrip(localWithOther, remoteWithThumb, true, baselineOf(base))
+  assert.equal(mapMerged.photoThumbs?.[full], thumb)
+  assert.equal(mapMerged.photoThumbs?.["https://example.com/other.jpg"], "https://example.com/other_thumb.jpg")
+  console.log("ok  thumbnail URLs, photoThumbs map, and photo migration merge")
 }
 
 {
@@ -1167,9 +1237,19 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(pair([unread], sentAt), NUDGE_COOLDOWN_MS)
   assert.equal(locked([unread], sentAt), true)
 
-  const mid = sentAt + 3 * 60 * 60 * 1000
-  assert.equal(pair([unread], mid), NUDGE_COOLDOWN_MS - 3 * 60 * 60 * 1000)
+  const mid = sentAt + 3 * 60 * 1000
+  assert.equal(pair([unread], mid), NUDGE_COOLDOWN_MS - 3 * 60 * 1000)
   assert.equal(locked([unread], mid), true)
+
+  // Per-trip cooldown override + sanitize bounds (1–5 minutes).
+  assert.equal(nudgeCooldownRemainingMs([unread], "b", "a", "a", sentAt + 60_000, 2 * 60_000), 60_000)
+  assert.equal(hasCooldownNudge([unread], "b", "a", "a", sentAt + 60_000, 2 * 60_000), true)
+  assert.equal(hasCooldownNudge([unread], "b", "a", "a", sentAt + 120_000, 2 * 60_000), false)
+  assert.equal(sanitizeNudgeCooldown(99 * 60_000), NUDGE_COOLDOWN_MAX_MS)
+  assert.equal(sanitizeNudgeCooldown(10_000), 60_000)
+  assert.equal(sanitizeNudgeCooldown(undefined), NUDGE_COOLDOWN_MS)
+  assert.equal(nudgeCooldownForTrip({ nudgeCooldownMs: 120_000 }), 120_000)
+  assert.equal(nudgeCooldownForTrip({}), NUDGE_COOLDOWN_MS)
 
   const almost = sentAt + NUDGE_COOLDOWN_MS - 1
   assert.equal(pair([unread], almost), 1)

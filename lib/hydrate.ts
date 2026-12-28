@@ -1,8 +1,10 @@
 import { sanitizeTrip } from "@/lib/snapshot"
 import {
+  NUDGE_COOLDOWN_MS,
   PERSONA_IDS,
   TABS,
   emptyState,
+  sanitizeNudgeCooldown,
   isSeedRoster,
   sanitizeProfile,
   type AppState,
@@ -60,6 +62,8 @@ function readSyncBase(raw: unknown): Record<string, TripBaseline> {
       gcash: typeof row.gcash === "string" ? row.gcash : "",
       open: !!row.open,
       roundTo: (row.roundTo === 100 || row.roundTo === 500 ? row.roundTo : 0) as RoundTo,
+      nudgeCooldownMs:
+        typeof row.nudgeCooldownMs === "number" ? sanitizeNudgeCooldown(row.nudgeCooldownMs) : NUDGE_COOLDOWN_MS,
       members: readMembersBaseline(row.members),
       coverPhotoSig: typeof row.coverPhotoSig === "string" ? row.coverPhotoSig : "",
       wrappedPhotosSig: typeof row.wrappedPhotosSig === "string" ? row.wrappedPhotosSig : "",
