@@ -158,6 +158,9 @@ export type EmergencyLogEntry = {
   details: string
   ts: number
   ack?: boolean
+  /** Target member for a lock_reset or a treasurer handoff/takeover. */
+  memberId?: string
+  treasurerId?: string
 }
 
 export const ACTIVITY_CATEGORIES = ["gastos", "bayad", "admin"] as const
@@ -241,6 +244,7 @@ export type AppState = {
   lastSyncedAt: number
   dirtyIds: string[]
   syncBase: Record<string, TripBaseline>
+  pendingExpenseIds: Record<string, string[]>
   pinHashes: Record<string, string>
   recoveryPinHash: string
   mockGoogleEmail: string
@@ -532,6 +536,7 @@ export function emptyState(lang: Lang = "en"): AppState {
     lastSyncedAt: 0,
     dirtyIds: [],
     syncBase: {},
+    pendingExpenseIds: {},
     pinHashes: {},
     recoveryPinHash: "",
     mockGoogleEmail: "",

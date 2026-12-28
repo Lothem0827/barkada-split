@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { MoreExpenseActionsButton } from "@/components/ui/icon-button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
+import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
 import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds } from "@/lib/calc"
 import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
@@ -134,6 +135,7 @@ export function ExpenseItem({
   onDelete,
   onOpen,
   justAdded = false,
+  pendingSync = false,
 }: {
   trip: Trip
   expense: Expense
@@ -146,6 +148,7 @@ export function ExpenseItem({
   onDelete?: () => void
   onOpen?: () => void
   justAdded?: boolean
+  pendingSync?: boolean
 }) {
   const { state } = useBarkada()
   const { lang, as } = state
@@ -247,6 +250,8 @@ export function ExpenseItem({
               ) : null}
             </div>
           </div>
+
+          {pendingSync ? <ExpenseSyncBadge lang={lang} className="self-start" /> : null}
 
           {pending ? (
             mine ? (

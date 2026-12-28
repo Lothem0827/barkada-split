@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { PlusIcon, XIcon } from "lucide-react"
+import { PlusIcon, ScanQrCodeIcon, XIcon } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
+import { QrScanView } from "@/components/barkada/qr-scan-view"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -23,7 +24,7 @@ import { estCalc, peso } from "@/lib/calc"
 import { sanitizeGcash } from "@/lib/gcash"
 import { toast } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
-import { parseJoinCodeFromInput } from "@/lib/join-code"
+import { joinPath, joinTargetFromInput } from "@/lib/join-code"
 import { splitNameDraft } from "@/lib/member-names"
 import { estMessage } from "@/lib/reminders"
 import { useBarkada } from "@/lib/store"
@@ -176,55 +177,110 @@ export function JoinSheet({
   const { lang } = state
   const [code, setCode] = useState("")
   const [error, setError] = useState("")
+  const [mode, setMode] = useState<"code" | "scan">("code")
+
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setMode("code")
+      setError("")
+    }
+    onOpenChange(next)
+  }
+
+  function joinWith(raw: string, from: "code" | "scan" = "code") {
+    const target = joinTargetFromInput(raw)
+    if (!target) {
+      setError(t(lang, from === "scan" ? "joinScanInvalid" : "joinCodeNeed"))
+      return false
+    }
+    setError("")
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(15)
+    handleOpenChange(false)
+    router.push(joinPath(target.code, target.seat))
+    return true
+  }
 
   function go() {
-    const short = parseJoinCodeFromInput(code)
-    if (!short) {
-      setError(t(lang, "joinCodeNeed"))
-      return
-    }
-    onOpenChange(false)
-    router.push("/join/" + short)
+    joinWith(code, "code")
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
+    <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="down" showSwipeHandle>
       <DrawerContent className="mx-auto">
         <DrawerHeader>
-          <DrawerTitle>{t(lang, "joinViaCode")}</DrawerTitle>
-          <DrawerDescription>{t(lang, "obJoinCodeHint")}</DrawerDescription>
+          <DrawerTitle>
+            {mode === "scan" ? t(lang, "joinScanTitle") : t(lang, "joinViaCode")}
+          </DrawerTitle>
+          <DrawerDescription>
+            {mode === "scan" ? t(lang, "joinScanHint") : t(lang, "obJoinCodeHint")}
+          </DrawerDescription>
         </DrawerHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="join-code">{t(lang, "joinCodeLabel")}</FieldLabel>
-              <Input
-                id="join-code"
-                className="font-mono"
-                enterKeyHint="go"
-                autoComplete="off"
-                spellCheck={false}
-                value={code}
-                placeholder={t(lang, "joinCodePh")}
-                onChange={(event) => {
-                  setCode(event.target.value)
-                  setError("")
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    go()
-                  }
-                }}
-              />
-            </Field>
-            {error ? <FieldError>{error}</FieldError> : null}
-          </FieldGroup>
+          {mode === "scan" ? (
+            <div className="flex flex-col gap-3">
+              <QrScanView lang={lang} onScan={(raw) => joinWith(raw, "scan")} />
+              {error ? <FieldError>{error}</FieldError> : null}
+            </div>
+          ) : (
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="join-code">{t(lang, "joinCodeLabel")}</FieldLabel>
+                <Input
+                  id="join-code"
+                  className="font-mono"
+                  enterKeyHint="go"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={code}
+                  placeholder={t(lang, "joinCodePh")}
+                  onChange={(event) => {
+                    setCode(event.target.value)
+                    setError("")
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault()
+                      go()
+                    }
+                  }}
+                />
+              </Field>
+              {error ? <FieldError>{error}</FieldError> : null}
+            </FieldGroup>
+          )}
         </div>
         <DrawerFooter>
-          <Button size="cta" onClick={go}>
-            {t(lang, "obJoinIn")}
-          </Button>
+          {mode === "scan" ? (
+            <Button
+              type="button"
+              size="cta"
+              variant="outline"
+              onClick={() => {
+                setError("")
+                setMode("code")
+              }}
+            >
+              {t(lang, "joinScanEnterCode")}
+            </Button>
+          ) : (
+            <>
+              <Button size="cta" onClick={go}>
+                {t(lang, "obJoinIn")}
+              </Button>
+              <Button
+                type="button"
+                size="cta"
+                variant="outline"
+                onClick={() => {
+                  setError("")
+                  setMode("scan")
+                }}
+              >
+                <ScanQrCodeIcon data-icon="inline-start" />
+                {t(lang, "joinScanCta")}
+              </Button>
+            </>
+          )}
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

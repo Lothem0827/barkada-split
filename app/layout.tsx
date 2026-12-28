@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
 import { BarkadaProvider } from "@/components/barkada/providers"
+import { PushSync } from "@/components/barkada/push-sync"
 import { DevInspector } from "@/components/dev-inspector"
 import { PwaRegister } from "@/components/pwa-register"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -76,6 +77,7 @@ export default function RootLayout({
               <DevInspector />
               {children}
               <PwaRegister />
+              <PushSync />
             </BarkadaProvider>
           </Toaster>
         </ThemeProvider>

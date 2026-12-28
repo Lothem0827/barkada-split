@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 
 import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
 import { ExpenseSheet } from "@/components/barkada/expense-sheet"
+import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
 import { DesignIcon } from "@/components/design-system/icons"
 import { Button } from "@/components/ui/button"
 import {
@@ -127,6 +128,7 @@ export function ExpenseDetailView({
   const shares = sharesOf(trip, expense)
   const cents = totalOf(expense)
   const pendingEdit = expense.status === "approved" ? expense.pendingEdit : null
+  const pendingSync = (state.pendingExpenseIds[trip.id] || []).includes(expense.id)
 
   function openEdit() {
     if (!trip || !expense) return
@@ -176,6 +178,7 @@ export function ExpenseDetailView({
       />
 
       <main className={`flex flex-1 flex-col px-4 pt-4 ${canReview ? "pb-44" : "pb-28"}`}>
+        {pendingSync ? <ExpenseSyncBadge lang={lang} className="mb-3 self-start" /> : null}
         <ExpenseTicket
           title={expense.title}
           cents={cents}
