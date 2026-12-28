@@ -8,6 +8,7 @@ import {
   rejectExpenseEditOnTrip,
 } from "../lib/expense-edit.ts"
 import { hydrateState } from "../lib/hydrate.ts"
+import { clearPendingExpenseIds, pendingExpenseIds, trackExpenseChanges } from "../lib/expense-sync.ts"
 import { expenseIdFromSlug, expenseSummaryPath, parseExpenseSummaryPath, tripPath } from "../lib/expense-route.ts"
 import { inviteUrl, isJoinCode, joinPath, joinTargetFromInput, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
 import { encode } from "uqr"
@@ -2882,6 +2883,34 @@ console.log("ok  expense summary routes")
   assert.equal(applied, 1)
   assert.deepEqual(failures, [])
   console.log("ok  flushTrip retries after confirming a seat whose claim never reached the server")
+}
+
+{
+  const first = liveExpense("e-first", "mel", 1)
+  const second = liveExpense("e-second", "mel", 2)
+  let map = trackExpenseChanges({}, "t-sync", [], [first])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first"])
+  assert.equal(pendingExpenseIds(map, "t-other").length, 0)
+  // Adding another row keeps the first marked without duplicating ids.
+  map = trackExpenseChanges(map, "t-sync", [first], [first, second])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first", "e-second"])
+  // Editing one row replaces its object; untouched rows stay unmarked.
+  const edited = { ...first, title: "Edited" }
+  map = trackExpenseChanges(map, "t-sync", [first, second], [edited, second])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first", "e-second"])
+  // Deleting a pending row drops it from the badge list.
+  map = trackExpenseChanges(map, "t-sync", [edited, second], [edited])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first"])
+  // A successful cloud write clears the whole trip's pending list.
+  map = clearPendingExpenseIds(map, "t-sync")
+  assert.equal("t-sync" in map, false)
+  assert.deepEqual(
+    hydrateState({ lakads: [], pendingExpenseIds: { "t-1": ["e-1", 2, "e-1"], "t-2": [] } }).pendingExpenseIds,
+    { "t-1": ["e-1"] }
+  )
+  assert.ok(t("en", "notSyncedLocal").includes("phone"))
+  assert.ok(t("tl", "notSyncedLocal").includes("phone"))
+  console.log("ok  pending expense badges track local edits and clear after sync")
 }
 
 console.log("\nAll checks passed.")

@@ -218,6 +218,7 @@ export type AppState = {
   authUid: string
   lastSyncedAt: number
   dirtyIds: string[]
+  pendingExpenseIds: Record<string, string[]>
   pinHashes: Record<string, string>
   recoveryPinHash: string
   mockGoogleEmail: string
@@ -508,6 +509,7 @@ export function emptyState(lang: Lang = "en"): AppState {
     authUid: "",
     lastSyncedAt: 0,
     dirtyIds: [],
+    pendingExpenseIds: {},
     pinHashes: {},
     recoveryPinHash: "",
     mockGoogleEmail: "",

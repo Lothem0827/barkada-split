@@ -55,6 +55,19 @@ export function hydrateState(parsed: unknown, fromV5 = false): AppState {
     authUid: typeof row.authUid === "string" ? row.authUid : "",
     lastSyncedAt: Number.isSafeInteger(row.lastSyncedAt) ? row.lastSyncedAt! : 0,
     dirtyIds: Array.isArray(row.dirtyIds) ? row.dirtyIds.filter((id): id is string => typeof id === "string") : [],
+    pendingExpenseIds:
+      row.pendingExpenseIds && typeof row.pendingExpenseIds === "object" && !Array.isArray(row.pendingExpenseIds)
+        ? Object.fromEntries(
+            Object.entries(row.pendingExpenseIds as Record<string, unknown>)
+              .map(([tripId, ids]) => [
+                tripId,
+                Array.isArray(ids)
+                  ? Array.from(new Set(ids.filter((id): id is string => typeof id === "string")))
+                  : [],
+              ])
+              .filter(([, ids]) => (ids as string[]).length > 0)
+          )
+        : {},
     pinHashes:
       row.pinHashes && typeof row.pinHashes === "object" && !Array.isArray(row.pinHashes)
         ? Object.fromEntries(

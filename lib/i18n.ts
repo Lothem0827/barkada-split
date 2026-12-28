@@ -568,6 +568,7 @@ const copy = {
     syncFailedSeat: "Couldn't save this trip online. Refresh and re-verify your seat.",
     syncOffline:
       "Can't reach Tally right now. Your changes are saved on this device and will sync automatically when you're back online.",
+    notSyncedLocal: "Not synced yet · saved on this phone",
     pendingEditToast: "{name} proposed an edit to {title}",
     sinoKa: "Who are you in this group?",
     claimed: "Claimed",
@@ -1459,6 +1460,7 @@ const copy = {
     syncFailedSeat: "Hindi na-save ang lakad online. I-refresh at i-verify ulit ang seat mo.",
     syncOffline:
       "Hindi maabot ang Tally ngayon. Naka-save ang changes mo sa device na ito at automatic na mag-sync kapag online ka ulit.",
+    notSyncedLocal: "Hindi pa naka-sync · nasa phone mo lang muna",
     pendingEditToast: "Nag-propose si {name} ng edit sa {title}",
     sinoKa: "Sino ka sa barkada?",
     claimed: "Claimed",

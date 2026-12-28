@@ -28,6 +28,7 @@ import {
   rejectExpenseEditOnTrip,
   withExpenseAudit,
 } from "@/lib/expense-edit"
+import { clearPendingExpenseIds, trackExpenseChanges } from "@/lib/expense-sync"
 import { isValidGcash, sanitizeGcash } from "@/lib/gcash"
 import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, resetMemberLock, seatStatus } from "@/lib/claim"
 import { hydrateState } from "@/lib/hydrate"
@@ -186,7 +187,8 @@ function nowTs(state: AppState) {
 function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip | null) {
   const index = state.lakads.findIndex((trip) => trip.id === tripId)
   if (index < 0) return state
-  const nextTrip = updater(state.lakads[index])
+  const prevTrip = state.lakads[index]
+  const nextTrip = updater(prevTrip)
   if (!nextTrip) {
     const lakads = state.lakads.filter((trip) => trip.id !== tripId)
     return {
@@ -196,12 +198,17 @@ function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip
       tab: "home" as Tab,
       screenshotMode: false,
       dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
+      pendingExpenseIds: clearPendingExpenseIds(state.pendingExpenseIds, tripId),
     }
   }
   const lakads = state.lakads.slice()
   lakads[index] = nextTrip
+  const pendingExpenseIds =
+    !isSeedTripId(tripId) && nextTrip !== prevTrip
+      ? trackExpenseChanges(state.pendingExpenseIds, tripId, prevTrip.expenses, nextTrip.expenses)
+      : state.pendingExpenseIds
   queueCloudFlush()
-  return markDirty({ ...state, lakads }, tripId)
+  return markDirty({ ...state, lakads, pendingExpenseIds }, tripId)
 }
 
 function dropTrip(state: AppState, tripId: string, extra?: Partial<AppState>): AppState {
@@ -213,6 +220,7 @@ function dropTrip(state: AppState, tripId: string, extra?: Partial<AppState>): A
     tab: "home",
     screenshotMode: false,
     dirtyIds: state.dirtyIds.filter((id) => id !== tripId),
+    pendingExpenseIds: clearPendingExpenseIds(state.pendingExpenseIds, tripId),
   }
 }
 
@@ -361,6 +369,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
               dirtyIds: keepDirty
                 ? store.state.dirtyIds
                 : store.state.dirtyIds.filter((id) => id !== trip.id),
+              pendingExpenseIds: clearDirty
+                ? clearPendingExpenseIds(store.state.pendingExpenseIds, trip.id)
+                : store.state.pendingExpenseIds,
             }
             if (state.activeId === trip.id) state = ensureViewer(state, next)
             return { state }
@@ -736,6 +747,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               onboarded: true,
               showTestTools: true,
               dirtyIds: [],
+              pendingExpenseIds: {},
             },
           })
           return { ok: true, message: t(state.lang, "obExplore") }
@@ -778,6 +790,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
               onboarded: true,
               showTestTools: true,
               dirtyIds: [],
+              pendingExpenseIds: {},
             },
           })
           return { ok: true, message: t(state.lang, "reset") }
