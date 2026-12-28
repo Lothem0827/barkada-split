@@ -2913,4 +2913,111 @@ console.log("ok  expense summary routes")
   console.log("ok  pending expense badges track local edits and clear after sync")
 }
 
+{
+  const base: Trip = {
+    id: "t-sync-admin",
+    joinCode: "ADMN-26",
+    name: "Admin Sync",
+    treasurer: "carl",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "", claimedByUid: "u-carl" },
+      { id: "mel", name: "Mel", gcash: "", claimedByUid: "u-mel" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const remoteHandoff: Trip = {
+    ...base,
+    treasurer: "mel",
+    emergencyLog: [
+      {
+        id: "em-ho",
+        action: "crown_passed",
+        actorMemberId: "carl",
+        actorName: "Carl",
+        details: "Passed crown to Mel",
+        ts: 200,
+        treasurerId: "mel",
+      },
+    ],
+  }
+  const dirtyExpense = liveExpense("e-dirty", "carl", 5)
+  const dirtyLocal: Trip = {
+    ...base,
+    expenses: [dirtyExpense],
+    members: [{ ...base.members[0], claimedByUid: "u-carl" }, base.members[1]],
+  }
+  // A dirty phone with local expenses still accepts a newer remote crown pass.
+  assert.equal(mergeTrip(dirtyLocal, remoteHandoff, true).treasurer, "mel")
+  const localHandoff: Trip = {
+    ...base,
+    treasurer: "mel",
+    emergencyLog: [
+      {
+        id: "em-ho-local",
+        action: "crown_passed",
+        actorMemberId: "carl",
+        actorName: "Carl",
+        details: "Passed crown to Mel",
+        ts: 300,
+        treasurerId: "mel",
+      },
+    ],
+  }
+  // The phone that initiated an unsynced crown pass keeps it when merging.
+  assert.equal(mergeTrip(localHandoff, base, true).treasurer, "mel")
+  // Old crown pass entries without treasurerId still resolve by member name.
+  const oldHandoff = {
+    ...remoteHandoff,
+    emergencyLog: [{ ...remoteHandoff.emergencyLog![0], treasurerId: undefined }],
+  }
+  assert.equal(mergeTrip(dirtyLocal, oldHandoff, true).treasurer, "mel")
+
+  const remoteReset: Trip = {
+    ...base,
+    emergencyLog: [
+      {
+        id: "em-reset",
+        action: "lock_reset",
+        actorMemberId: "carl",
+        actorName: "Carl",
+        details: "Reset device lock for Mel",
+        ts: 400,
+        memberId: "mel",
+      },
+    ],
+    members: [{ ...base.members[0] }, { ...base.members[1], claimedByUid: null }],
+  }
+  const dirtyClaim: Trip = {
+    ...base,
+    expenses: [dirtyExpense],
+    members: [{ ...base.members[0] }, { ...base.members[1], claimedByUid: "u-mel" }],
+  }
+  // A newer remote lock reset clears an old claim even if the phone has pending edits.
+  assert.equal(mergeTrip(dirtyClaim, remoteReset, true).members[1]?.claimedByUid || null, null)
+  // An old reset entry (no memberId) still resolves by the logged member name.
+  const oldReset = {
+    ...remoteReset,
+    emergencyLog: [{ ...remoteReset.emergencyLog![0], memberId: undefined }],
+  }
+  assert.equal(mergeTrip(dirtyClaim, oldReset, true).members[1]?.claimedByUid || null, null)
+  // If the local copy already recorded that reset, keep its newer claim.
+  const localReclaimed: Trip = {
+    ...dirtyClaim,
+    emergencyLog: remoteReset.emergencyLog,
+    members: [{ ...base.members[0] }, { ...base.members[1], claimedByUid: "u-new" }],
+  }
+  assert.equal(mergeTrip(localReclaimed, remoteReset, true).members[1]?.claimedByUid, "u-new")
+  const sanitized = sanitizeTrip({
+    ...base,
+    emergencyLog: [...remoteHandoff.emergencyLog!, ...remoteReset.emergencyLog!],
+  })
+  assert.equal(sanitized.emergencyLog?.find((row) => row.id === "em-ho")?.treasurerId, "mel")
+  assert.equal(sanitized.emergencyLog?.find((row) => row.id === "em-reset")?.memberId, "mel")
+  console.log("ok  crown pass and lock reset sync correctly across dirty phones")
+}
+
 console.log("\nAll checks passed.")

@@ -158,6 +158,9 @@ export type EmergencyLogEntry = {
   details: string
   ts: number
   ack?: boolean
+  /** Target member for a lock_reset or a treasurer handoff/takeover. */
+  memberId?: string
+  treasurerId?: string
 }
 
 export const ACTIVITY_CATEGORIES = ["gastos", "bayad", "admin"] as const
