@@ -8,8 +8,9 @@ import {
   rejectExpenseEditOnTrip,
 } from "../lib/expense-edit.ts"
 import { hydrateState } from "../lib/hydrate.ts"
+import { clearPendingExpenseIds, pendingExpenseIds, trackExpenseChanges } from "../lib/expense-sync.ts"
 import { expenseIdFromSlug, expenseSummaryPath, parseExpenseSummaryPath, tripPath } from "../lib/expense-route.ts"
-import { inviteUrl, isJoinCode, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
+import { inviteUrl, isJoinCode, joinPath, joinTargetFromInput, makeJoinCode, normalizeJoinCode, parseJoinCodeFromInput } from "../lib/join-code.ts"
 import { encode } from "uqr"
 import {
   commitNames,
@@ -22,7 +23,11 @@ import {
 import { t, takenNicknameMessage } from "../lib/i18n.ts"
 import { classifyLinkGoogleError, interpretRemoteTripQuery, oauthErrorFromUrl } from "../lib/supabase.ts"
 import { flushTripWith } from "../lib/flush-trip.ts"
+import { isNetworkFailureReason } from "../lib/sync-failure.ts"
 import { incomingExpenseNotices } from "../lib/sync-notify.ts"
+import { buildTripPushEvents, normalizePushPrefs } from "../lib/push-notify.ts"
+import { parseTripDeepLink } from "../lib/push-links.ts"
+import { activeIndexFor, stepIndex, swipeDirection } from "../lib/swipe.ts"
 import {
   applyUndoPayment,
   canCancelSent,
@@ -354,6 +359,18 @@ assert.ok(isJoinCode("ELYU-26"))
 assert.equal(parseJoinCodeFromInput("https://app.example/join/ELYU-26"), "ELYU-26")
 assert.equal(inviteUrl("ELYU-26", "https://app.example"), "https://app.example/join/ELYU-26")
 assert.equal(inviteUrl("ELYU-26", "https://app.example", "m_jigs"), "https://app.example/join/ELYU-26?seat=m_jigs")
+{
+  const plain = joinTargetFromInput("https://app.example/join/ELYU-26")
+  assert.equal(plain?.code, "ELYU-26")
+  assert.equal(plain?.seat, undefined)
+  const seated = joinTargetFromInput("https://app.example/join/ELYU-26?seat=m_jigs")
+  assert.equal(seated?.code, "ELYU-26")
+  assert.equal(seated?.seat, "m_jigs")
+  assert.equal(joinTargetFromInput("  elyu26 ")?.code, "ELYU-26")
+  assert.equal(joinTargetFromInput("https://app.example/join/nope"), null)
+  assert.equal(joinPath("elyu26"), "/join/ELYU-26")
+  assert.equal(joinPath("ELYU-26", "m jigs"), "/join/ELYU-26?seat=m%20jigs")
+}
 {
   const general = encode(inviteUrl("ELYU-26", "https://app.example"), { ecc: "M", border: 2 })
   const seated = encode(inviteUrl("ELYU-26", "https://app.example", "m_jigs"), { ecc: "M", border: 2 })
@@ -2326,9 +2343,13 @@ console.log("ok  expense summary routes")
 
   const failures: string[] = []
   let upserts = 0
+  let fetches = 0
   await flushTripWith(trip.id, {
     liveTrip: () => trip,
-    fetchRemote: async () => ({ status: "error", message: "JWT expired" }),
+    fetchRemote: async () => {
+      fetches += 1
+      return { status: "error", message: "JWT expired" }
+    },
     upsert: async () => {
       upserts += 1
       return { ok: true, message: "", taken: false, stale: false, trip }
@@ -2337,6 +2358,7 @@ console.log("ok  expense summary routes")
     takenCodes: () => [],
     onFailure: (reason) => failures.push(reason),
   })
+  assert.equal(fetches, 1, "query errors stop retrying immediately and leave the trip dirty")
   assert.equal(upserts, 0, "query error must not INSERT")
   assert.deepEqual(failures, ["JWT expired"])
 
@@ -2466,6 +2488,536 @@ console.log("ok  expense summary routes")
   assert.equal(resolveViewerSeat({ as: "m1", authUid: "uid-carl", showTestTools: true }, tripB), "m1")
   assert.equal(resolveViewerSeat({ as: "ghost", authUid: "", showTestTools: false }, tripB), "m1")
   console.log("ok  viewer seat follows claimedByUid per trip unless test-tools view-as is on")
+}
+
+{
+  const baseTrip = (over: Partial<Trip> = {}): Trip => ({
+    id: "t-push",
+    joinCode: "PUSH-26",
+    name: "Elyu",
+    treasurer: "treas",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "treas", name: "Tess", gcash: "", claimedByUid: "u-treas" },
+      { id: "ana", name: "Ana", gcash: "", claimedByUid: "u-ana" },
+      { id: "ben", name: "Ben", gcash: "", claimedByUid: "u-ben" },
+      { id: "cal", name: "Cal", gcash: "" },
+    ],
+    expenses: [
+      {
+        id: "e1",
+        title: "KBBQ",
+        amount: 120000,
+        sc: false,
+        payer: "ana",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "ana",
+        status: "approved",
+        ts: 1,
+      },
+    ],
+    payments: [],
+    ...over,
+  })
+
+  assert.deepEqual(normalizePushPrefs(undefined), {
+    nudge: true,
+    payment: true,
+    approval: true,
+    trip: true,
+    milestone: true,
+  })
+  assert.deepEqual(normalizePushPrefs({ nudge: false, bogus: 1 }), {
+    nudge: false,
+    payment: true,
+    approval: true,
+    trip: true,
+    milestone: true,
+  })
+
+  const base = baseTrip()
+  assert.equal(buildTripPushEvents(null, base).length, 0)
+  assert.equal(buildTripPushEvents(base, base).length, 0)
+
+  // Nudge -> recipient only, actor excluded, settle focus link.
+  const nudge = {
+    id: "n1",
+    from: "ana",
+    to: "ben",
+    amount: 25000,
+    persona: "default" as const,
+    message: "uy",
+    ts: 5,
+    read: false,
+    status: "unread" as const,
+  }
+  const withNudge = baseTrip({ nudges: [nudge] })
+  const nudgeEvents = buildTripPushEvents(base, withNudge)
+  assert.equal(nudgeEvents.length, 1)
+  assert.equal(nudgeEvents[0].category, "nudge")
+  assert.deepEqual(nudgeEvents[0].recipients, ["ben"])
+  assert.equal(nudgeEvents[0].actorId, "ana")
+  assert.ok(nudgeEvents[0].url.startsWith("/lakad/t-push?focus="))
+  assert.equal(buildTripPushEvents(withNudge, withNudge).length, 0)
+
+  // Payment marked sent -> creditor + treasurer.
+  const sentPayment = {
+    id: "p1",
+    from: "ben",
+    to: "ana",
+    amount: 40000,
+    status: "sent" as const,
+    ts: 10,
+    daysLate: 0,
+  }
+  const withSent = baseTrip({ payments: [sentPayment] })
+  const sentEvents = buildTripPushEvents(base, withSent)
+  assert.equal(sentEvents.length, 1)
+  assert.equal(sentEvents[0].category, "payment")
+  assert.deepEqual(sentEvents[0].recipients, ["ana", "treas"])
+  assert.ok(sentEvents[0].url.includes("focus=ben%3Eana"))
+
+  // Payment confirmed -> debtor.
+  const confirmedPayment = { ...sentPayment, status: "confirmed" as const, ts: 11 }
+  const withConfirmed = baseTrip({ payments: [confirmedPayment] })
+  const confirmedEvents = buildTripPushEvents(withSent, withConfirmed)
+  assert.equal(confirmedEvents.length, 1)
+  assert.deepEqual(confirmedEvents[0].recipients, ["ben"])
+  assert.match(confirmedEvents[0].body, /confirmed/)
+
+  // Confirmation reverted -> debtor + treasurer.
+  const reverted = baseTrip({ payments: [{ ...confirmedPayment, status: "sent" as const, ts: 12 }] })
+  const revertedEvents = buildTripPushEvents(withConfirmed, reverted)
+  assert.equal(revertedEvents.length, 1)
+  assert.deepEqual(revertedEvents[0].recipients, ["ben", "treas"])
+  assert.match(revertedEvents[0].id, /payment-reverted/)
+
+  // Sent payment cancelled (removed) -> creditor + treasurer.
+  const cancelEvents = buildTripPushEvents(withSent, base)
+  assert.equal(cancelEvents.length, 1)
+  assert.deepEqual(cancelEvents[0].recipients, ["ana", "treas"])
+  assert.match(cancelEvents[0].id, /payment-cancelled/)
+
+  // Pending expense -> treasurer; approval/rejection -> submitter.
+  const pendingExpense = {
+    id: "e2",
+    title: "Grab",
+    amount: 30000,
+    sc: false,
+    payer: "ben",
+    method: "even",
+    ex: [],
+    items: [],
+    addedBy: "ben",
+    status: "pending" as const,
+    ts: 20,
+  }
+  const withPending = baseTrip({ expenses: [...base.expenses, pendingExpense] })
+  const pendingEvents = buildTripPushEvents(base, withPending)
+  assert.equal(pendingEvents.length, 1)
+  assert.equal(pendingEvents[0].category, "approval")
+  assert.deepEqual(pendingEvents[0].recipients, ["treas"])
+  assert.equal(pendingEvents[0].actorId, "ben")
+
+  const approvedExpense = { ...pendingExpense, status: "approved" as const, ts: 21 }
+  const withApproved = baseTrip({ expenses: [...base.expenses, approvedExpense] })
+  const approvedEvents = buildTripPushEvents(withPending, withApproved)
+  assert.equal(approvedEvents.length, 1)
+  assert.deepEqual(approvedEvents[0].recipients, ["ben"])
+  assert.match(approvedEvents[0].body, /approved/)
+
+  const rejectedExpense = {
+    ...pendingExpense,
+    status: "rejected" as const,
+    ts: 22,
+    rejectionReason: "Overpriced",
+  }
+  const withRejected = baseTrip({ expenses: [...base.expenses, rejectedExpense] })
+  const rejectedEvents = buildTripPushEvents(withPending, withRejected)
+  assert.equal(rejectedEvents.length, 1)
+  assert.deepEqual(rejectedEvents[0].recipients, ["ben"])
+  assert.match(rejectedEvents[0].body, /Overpriced/)
+
+  // Edit proposal -> creator + treasurer (proposer excluded); outcome -> proposer.
+  const proposal = {
+    title: "KBBQ 2",
+    amount: 150000,
+    sc: false,
+    payer: "ana",
+    method: "even" as const,
+    ex: [],
+    items: [],
+    editedBy: "ben",
+    ts: 30,
+  }
+  const withProposal = baseTrip({
+    expenses: [{ ...base.expenses[0], pendingEdit: proposal }],
+  })
+  const proposalEvents = buildTripPushEvents(base, withProposal)
+  assert.equal(proposalEvents.length, 1)
+  assert.deepEqual(proposalEvents[0].recipients, ["ana", "treas"])
+  assert.equal(proposalEvents[0].actorId, "ben")
+
+  const appliedEdit = baseTrip({
+    expenses: [
+      {
+        ...base.expenses[0],
+        ...proposal,
+        pendingEdit: null,
+      },
+    ],
+  })
+  const editDoneEvents = buildTripPushEvents(withProposal, appliedEdit)
+  assert.equal(editDoneEvents.length, 1)
+  assert.deepEqual(editDoneEvents[0].recipients, ["ben"])
+  assert.match(editDoneEvents[0].body, /approved/)
+
+  const rejectedEdit = baseTrip({
+    expenses: [{ ...base.expenses[0], pendingEdit: null }],
+  })
+  const editRejectedEvents = buildTripPushEvents(withProposal, rejectedEdit)
+  assert.equal(editRejectedEvents.length, 1)
+  assert.match(editRejectedEvents[0].body, /rejected/)
+
+  // Member claimed a seat -> treasurer.
+  const withJoin = baseTrip({
+    members: base.members.map((m) => (m.id === "cal" ? { ...m, claimedByUid: "u-cal" } : m)),
+  })
+  const joinEvents = buildTripPushEvents(base, withJoin)
+  assert.equal(joinEvents.length, 1)
+  assert.equal(joinEvents[0].category, "trip")
+  assert.deepEqual(joinEvents[0].recipients, ["treas"])
+  assert.equal(joinEvents[0].actorId, "cal")
+
+  // Treasurer handoff -> new treasurer.
+  const handedOff = baseTrip({ treasurer: "ana" })
+  const handoffEvents = buildTripPushEvents(base, handedOff)
+  assert.equal(handoffEvents.length, 1)
+  assert.deepEqual(handoffEvents[0].recipients, ["ana"])
+  assert.match(handoffEvents[0].body, /treasurer/)
+
+  // Last transfer cleared -> all settled milestone.
+  const cleared = baseTrip({
+    payments: [
+      { ...confirmedPayment, id: "p1", from: "ben", to: "ana", amount: 30000, status: "confirmed" as const },
+      { ...confirmedPayment, id: "p2", from: "treas", to: "ana", amount: 30000, status: "confirmed" as const },
+      { ...confirmedPayment, id: "p3", from: "cal", to: "ana", amount: 30000, status: "confirmed" as const },
+    ],
+  })
+  assert.equal(transfers(cleared).length, 0)
+  assert.ok(transfers(base).length > 0)
+  const settledEvents = buildTripPushEvents(base, cleared)
+  const settled = settledEvents.find((event) => event.category === "milestone")
+  assert.ok(settled)
+  assert.ok(settled.recipients.includes("ana") && settled.recipients.includes("ben"))
+  assert.ok(settled.recipients.includes("treas"))
+
+  // Deep links.
+  assert.deepEqual(parseTripDeepLink("?focus=ben%3Eana"), { tab: "hatian", focus: "ben>ana" })
+  assert.deepEqual(parseTripDeepLink("?tab=barkada"), { tab: "barkada", focus: undefined })
+  assert.deepEqual(parseTripDeepLink("?tab=gastos&focus=ben%3Eana"), {
+    tab: "hatian",
+    focus: "ben>ana",
+  })
+  assert.equal(parseTripDeepLink("?tab=bogus"), null)
+  assert.equal(parseTripDeepLink(""), null)
+  console.log("ok  push notification events + deep links")
+}
+
+{
+  assert.equal(swipeDirection({ dx: -80, dy: 6, width: 360, elapsedMs: 300 }), 1)
+  assert.equal(swipeDirection({ dx: 80, dy: 6, width: 360, elapsedMs: 300 }), -1)
+  assert.equal(swipeDirection({ dx: -30, dy: 5, width: 360, elapsedMs: 400 }), 0)
+  assert.equal(swipeDirection({ dx: -40, dy: 4, width: 360, elapsedMs: 60 }), 1)
+  assert.equal(swipeDirection({ dx: -80, dy: 120, width: 360, elapsedMs: 200 }), 0)
+  assert.equal(stepIndex(0, 1, 3), 1)
+  assert.equal(stepIndex(0, -1, 3), 0)
+  assert.equal(stepIndex(2, 1, 3), 2)
+  assert.equal(stepIndex(2, 1, 3, true), 0)
+  assert.equal(stepIndex(0, 1, 1), 0)
+  assert.equal(activeIndexFor(["a", "b", "c"], "b", 0), 1)
+  assert.equal(activeIndexFor(["a", "c"], "b", 2), 1)
+  assert.equal(activeIndexFor([], null, 0), 0)
+  console.log("ok  quick action carousel swipe helpers")
+}
+
+{
+  const baseSyncTrip: Trip = {
+    id: "t-sync-dirty",
+    joinCode: "SYNC-26",
+    name: "Sync Trip",
+    treasurer: "a",
+    gcash: "0917",
+    open: true,
+    roundTo: 0,
+    members: [{ id: "a", name: "Ana", gcash: "0917", claimedByUid: "u-a" }],
+    expenses: [],
+    payments: [],
+  }
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, name: "Renamed" }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, open: false }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, roundTo: 100 }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, gcash: "0918" }, baseSyncTrip), true)
+  assert.equal(hasUnsyncedRows({ ...baseSyncTrip, coverPhotoUrl: "https://x/cover.jpg" }, baseSyncTrip), true)
+  assert.equal(
+    hasUnsyncedRows({ ...baseSyncTrip, wrappedPhotos: ["https://x/1.jpg"] }, baseSyncTrip),
+    true
+  )
+  assert.equal(
+    hasUnsyncedRows(
+      {
+        ...baseSyncTrip,
+        members: [...baseSyncTrip.members, { id: "b", name: "Ben", gcash: "", claimedByUid: null }],
+      },
+      baseSyncTrip
+    ),
+    true
+  )
+  assert.equal(
+    hasUnsyncedRows(
+      { ...baseSyncTrip, members: [{ ...baseSyncTrip.members[0], name: "Ana 2" }] },
+      baseSyncTrip
+    ),
+    true
+  )
+  assert.equal(
+    hasUnsyncedRows(
+      { ...baseSyncTrip, members: [{ ...baseSyncTrip.members[0], claimedByUid: "u-other" }] },
+      baseSyncTrip
+    ),
+    true
+  )
+  assert.equal(hasUnsyncedRows(baseSyncTrip, baseSyncTrip), false)
+  console.log("ok  sync marks trip fields, members, and photos as unsynced")
+}
+
+{
+  const member = { id: "mel", name: "Mel", gcash: "0918", claimedByUid: "u-old" }
+  const local: Trip = {
+    id: "t-claim-reset",
+    joinCode: "CLMP-26",
+    name: "Claim",
+    treasurer: "mel",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [member],
+    expenses: [],
+    payments: [],
+  }
+  const remoteReset: Trip = { ...local, members: [{ ...member, claimedByUid: null }] }
+  const clean = mergeTrip(local, remoteReset, false)
+  assert.equal(clean.members[0]?.claimedByUid || null, null)
+  assert.equal(mergeTrip(local, remoteReset, true).members[0]?.claimedByUid, "u-old")
+  const remoteClaimed: Trip = { ...local, members: [{ ...member, claimedByUid: "u-new" }] }
+  assert.equal(mergeTrip(remoteReset, remoteClaimed, false).members[0]?.claimedByUid, "u-new")
+  console.log("ok  remote seat-lock resets clear claimedByUid on clean copies")
+}
+
+{
+  assert.equal(isNetworkFailureReason("TypeError: Failed to fetch"), true)
+  assert.equal(isNetworkFailureReason("TypeError: Load failed"), true)
+  assert.equal(isNetworkFailureReason("NetworkError when attempting to fetch resource."), true)
+  assert.equal(isNetworkFailureReason("offline"), true)
+  assert.equal(isNetworkFailureReason("stale"), false)
+  assert.equal(isNetworkFailureReason("JWT expired"), false)
+  assert.equal(isNetworkFailureReason(""), false)
+  assert.ok(t("en", "syncOffline").length > 20)
+  assert.ok(t("tl", "syncOffline").length > 20)
+  assert.equal(t("en", "syncOffline").includes("{reason}"), false)
+  console.log("ok  transport failures are classified as offline, not seat errors")
+}
+
+{
+  const member = { id: "mel", name: "Mel", gcash: "0918", claimedByUid: "u-mel" }
+  const claimedTrip: Trip = {
+    id: "t-reclaim",
+    joinCode: "RCLM-26",
+    name: "Reclaim",
+    treasurer: "mel",
+    gcash: "0918",
+    open: false,
+    roundTo: 0,
+    members: [member],
+    expenses: [],
+    payments: [],
+  }
+  const failures: string[] = []
+  let reclaimed = false
+  let upserts = 0
+  let applied = 0
+  await flushTripWith(claimedTrip.id, {
+    liveTrip: () => claimedTrip,
+    fetchRemote: async () =>
+      reclaimed
+        ? {
+            status: "ok",
+            payload: claimedTrip,
+            updatedAt: 1,
+            updatedAtIso: "2026-01-01T00:00:00.000Z",
+          }
+        : { status: "missing" },
+    upsert: async (_next, cas) => {
+      upserts += 1
+      if (cas === null) {
+        return { ok: false, message: "duplicate key value violates unique constraint", taken: false, stale: true }
+      }
+      return { ok: true, message: "", taken: false, stale: false, trip: claimedTrip }
+    },
+    applyWritten: () => {
+      applied += 1
+    },
+    takenCodes: () => [],
+    reclaimSeat: async () => {
+      reclaimed = true
+      return true
+    },
+    onFailure: (reason) => failures.push(reason),
+  })
+  assert.equal(reclaimed, true)
+  assert.equal(upserts, 2)
+  assert.equal(applied, 1)
+  assert.deepEqual(failures, [])
+  console.log("ok  flushTrip retries after confirming a seat whose claim never reached the server")
+}
+
+{
+  const first = liveExpense("e-first", "mel", 1)
+  const second = liveExpense("e-second", "mel", 2)
+  let map = trackExpenseChanges({}, "t-sync", [], [first])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first"])
+  assert.equal(pendingExpenseIds(map, "t-other").length, 0)
+  // Adding another row keeps the first marked without duplicating ids.
+  map = trackExpenseChanges(map, "t-sync", [first], [first, second])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first", "e-second"])
+  // Editing one row replaces its object; untouched rows stay unmarked.
+  const edited = { ...first, title: "Edited" }
+  map = trackExpenseChanges(map, "t-sync", [first, second], [edited, second])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first", "e-second"])
+  // Deleting a pending row drops it from the badge list.
+  map = trackExpenseChanges(map, "t-sync", [edited, second], [edited])
+  assert.deepEqual(pendingExpenseIds(map, "t-sync"), ["e-first"])
+  // A successful cloud write clears the whole trip's pending list.
+  map = clearPendingExpenseIds(map, "t-sync")
+  assert.equal("t-sync" in map, false)
+  assert.deepEqual(
+    hydrateState({ lakads: [], pendingExpenseIds: { "t-1": ["e-1", 2, "e-1"], "t-2": [] } }).pendingExpenseIds,
+    { "t-1": ["e-1"] }
+  )
+  assert.ok(t("en", "notSyncedLocal").includes("phone"))
+  assert.ok(t("tl", "notSyncedLocal").includes("phone"))
+  console.log("ok  pending expense badges track local edits and clear after sync")
+}
+
+{
+  const base: Trip = {
+    id: "t-sync-admin",
+    joinCode: "ADMN-26",
+    name: "Admin Sync",
+    treasurer: "carl",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "", claimedByUid: "u-carl" },
+      { id: "mel", name: "Mel", gcash: "", claimedByUid: "u-mel" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const remoteHandoff: Trip = {
+    ...base,
+    treasurer: "mel",
+    emergencyLog: [
+      {
+        id: "em-ho",
+        action: "crown_passed",
+        actorMemberId: "carl",
+        actorName: "Carl",
+        details: "Passed crown to Mel",
+        ts: 200,
+        treasurerId: "mel",
+      },
+    ],
+  }
+  const dirtyExpense = liveExpense("e-dirty", "carl", 5)
+  const dirtyLocal: Trip = {
+    ...base,
+    expenses: [dirtyExpense],
+    members: [{ ...base.members[0], claimedByUid: "u-carl" }, base.members[1]],
+  }
+  // A dirty phone with local expenses still accepts a newer remote crown pass.
+  assert.equal(mergeTrip(dirtyLocal, remoteHandoff, true).treasurer, "mel")
+  const localHandoff: Trip = {
+    ...base,
+    treasurer: "mel",
+    emergencyLog: [
+      {
+        id: "em-ho-local",
+        action: "crown_passed",
+        actorMemberId: "carl",
+        actorName: "Carl",
+        details: "Passed crown to Mel",
+        ts: 300,
+        treasurerId: "mel",
+      },
+    ],
+  }
+  // The phone that initiated an unsynced crown pass keeps it when merging.
+  assert.equal(mergeTrip(localHandoff, base, true).treasurer, "mel")
+  // Old crown pass entries without treasurerId still resolve by member name.
+  const oldHandoff = {
+    ...remoteHandoff,
+    emergencyLog: [{ ...remoteHandoff.emergencyLog![0], treasurerId: undefined }],
+  }
+  assert.equal(mergeTrip(dirtyLocal, oldHandoff, true).treasurer, "mel")
+
+  const remoteReset: Trip = {
+    ...base,
+    emergencyLog: [
+      {
+        id: "em-reset",
+        action: "lock_reset",
+        actorMemberId: "carl",
+        actorName: "Carl",
+        details: "Reset device lock for Mel",
+        ts: 400,
+        memberId: "mel",
+      },
+    ],
+    members: [{ ...base.members[0] }, { ...base.members[1], claimedByUid: null }],
+  }
+  const dirtyClaim: Trip = {
+    ...base,
+    expenses: [dirtyExpense],
+    members: [{ ...base.members[0] }, { ...base.members[1], claimedByUid: "u-mel" }],
+  }
+  // A newer remote lock reset clears an old claim even if the phone has pending edits.
+  assert.equal(mergeTrip(dirtyClaim, remoteReset, true).members[1]?.claimedByUid || null, null)
+  // An old reset entry (no memberId) still resolves by the logged member name.
+  const oldReset = {
+    ...remoteReset,
+    emergencyLog: [{ ...remoteReset.emergencyLog![0], memberId: undefined }],
+  }
+  assert.equal(mergeTrip(dirtyClaim, oldReset, true).members[1]?.claimedByUid || null, null)
+  // If the local copy already recorded that reset, keep its newer claim.
+  const localReclaimed: Trip = {
+    ...dirtyClaim,
+    emergencyLog: remoteReset.emergencyLog,
+    members: [{ ...base.members[0] }, { ...base.members[1], claimedByUid: "u-new" }],
+  }
+  assert.equal(mergeTrip(localReclaimed, remoteReset, true).members[1]?.claimedByUid, "u-new")
+  const sanitized = sanitizeTrip({
+    ...base,
+    emergencyLog: [...remoteHandoff.emergencyLog!, ...remoteReset.emergencyLog!],
+  })
+  assert.equal(sanitized.emergencyLog?.find((row) => row.id === "em-ho")?.treasurerId, "mel")
+  assert.equal(sanitized.emergencyLog?.find((row) => row.id === "em-reset")?.memberId, "mel")
+  console.log("ok  crown pass and lock reset sync correctly across dirty phones")
 }
 
 console.log("\nAll checks passed.")

@@ -56,12 +56,56 @@ function mergeEmergencyLog(local: EmergencyLogEntry[], remote: EmergencyLogEntry
       continue
     }
     const newer = later(existing, row)
+    const memberId = existing.memberId || row.memberId
+    const treasurerId = existing.treasurerId || row.treasurerId
     map.set(row.id, {
       ...newer,
       ...(existing.ack || row.ack ? { ack: true as const } : {}),
+      ...(memberId ? { memberId } : {}),
+      ...(treasurerId ? { treasurerId } : {}),
     })
   }
   return Array.from(map.values())
+}
+
+function lockResetMemberId(entry: EmergencyLogEntry, members: Trip["members"]) {
+  if (entry.memberId) return entry.memberId
+  const match = /^Reset device lock for (.+)$/i.exec(entry.details.trim())
+  if (!match) return ""
+  const name = match[1].trim().toLowerCase()
+  return members.find((member) => member.name.trim().toLowerCase() === name)?.id || ""
+}
+
+/** Resolve the treasurer from the newest crown pass / takeover, even when local edits are dirty. */
+function mergeTreasurer(
+  local: Trip,
+  remote: Trip,
+  members: Trip["members"],
+  mergedLog: EmergencyLogEntry[],
+  dirty: boolean
+) {
+  const localIds = new Set(emergencyLogOf(local).map((row) => row.id))
+  const remoteIds = new Set(emergencyLogOf(remote).map((row) => row.id))
+  let latest: EmergencyLogEntry | null = null
+  for (const entry of mergedLog) {
+    if (entry.action !== "crown_passed" && entry.action !== "treasurer_takeover") continue
+    if (!latest || entry.ts > latest.ts) latest = entry
+  }
+  if (!latest) return (dirty ? local : remote).treasurer
+  if (latest.treasurerId && members.some((member) => member.id === latest.treasurerId)) {
+    return latest.treasurerId
+  }
+  if (latest.action === "treasurer_takeover" && members.some((member) => member.id === latest.actorMemberId)) {
+    return latest.actorMemberId
+  }
+  if (latest.action === "crown_passed") {
+    const incoming = latest.details.replace(/^Passed crown to\s+/i, "").trim().toLowerCase()
+    const match = members.find((member) => member.name.trim().toLowerCase() === incoming)
+    if (match) return match.id
+    if (remoteIds.has(latest.id) && !localIds.has(latest.id)) return remote.treasurer
+    if (localIds.has(latest.id) && !remoteIds.has(latest.id)) return local.treasurer
+  }
+  return (dirty ? local : remote).treasurer
 }
 
 export function mergeNudges(local?: Nudge[], remote?: Nudge[]) {
@@ -99,6 +143,19 @@ export function omitPayment(trip: Trip, id: string): Trip {
 }
 
 export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
+  const localLog = emergencyLogOf(local)
+  const remoteLog = emergencyLogOf(remote)
+  const localLogIds = new Set(localLog.map((row) => row.id))
+  const memberPool = [
+    ...remote.members,
+    ...local.members.filter((member) => !remote.members.some((item) => item.id === member.id)),
+  ]
+  const remoteResetTargets = new Set<string>()
+  for (const entry of remoteLog) {
+    if (entry.action !== "lock_reset" || localLogIds.has(entry.id)) continue
+    const target = lockResetMemberId(entry, memberPool)
+    if (target) remoteResetTargets.add(target)
+  }
   const members = remote.members.map((remoteMember) => {
     const localMember = local.members.find((member) => member.id === remoteMember.id)
     if (!localMember) return remoteMember
@@ -106,7 +163,13 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
       ...remoteMember,
       name: dirty ? localMember.name : remoteMember.name,
       gcash: localMember.gcash || remoteMember.gcash,
-      claimedByUid: localMember.claimedByUid || remoteMember.claimedByUid || null,
+      // Clean copies always accept the server's claim state. Dirty copies keep
+      // an unsynced local claim unless the remote lock reset is newer than us.
+      claimedByUid: dirty
+        ? remoteResetTargets.has(localMember.id)
+          ? remoteMember.claimedByUid || null
+          : localMember.claimedByUid || remoteMember.claimedByUid || null
+        : remoteMember.claimedByUid || null,
       joinedAt: localMember.joinedAt ?? remoteMember.joinedAt,
       leftAt: localMember.leftAt ?? remoteMember.leftAt,
     }
@@ -116,11 +179,12 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
   })
   const deletedExpenseIds = unionIds(local.deletedExpenseIds, remote.deletedExpenseIds)
   const deletedPaymentIds = unionIds(local.deletedPaymentIds, remote.deletedPaymentIds)
-  const emergencyLog = mergeEmergencyLog(emergencyLogOf(local), emergencyLogOf(remote))
+  const emergencyLog = mergeEmergencyLog(localLog, remoteLog)
   const activityLog = mergeActivityLog(activityLogOf(local), activityLogOf(remote))
   const next: Trip = {
     ...(dirty ? local : remote),
     joinCode: (dirty ? local.joinCode : remote.joinCode) || local.joinCode || remote.joinCode,
+    treasurer: mergeTreasurer(local, remote, members, emergencyLog, dirty),
     members,
     expenses: dropGone(unionById(local.expenses, remote.expenses), deletedExpenseIds),
     payments: dropGone(unionById(local.payments, remote.payments), deletedPaymentIds),
@@ -160,9 +224,37 @@ function nudgesUnsynced(local?: Nudge[], written?: Nudge[]) {
   })
 }
 
+function memberRowsDiffer(local: Trip["members"], written: Trip["members"]) {
+  if (local.length !== written.length) return true
+  return local.some((member) => {
+    const other = written.find((item) => item.id === member.id)
+    if (!other) return true
+    return (
+      member.name !== other.name ||
+      member.gcash !== other.gcash ||
+      (member.claimedByUid || "") !== (other.claimedByUid || "") ||
+      (member.joinedAt || 0) !== (other.joinedAt || 0) ||
+      (member.leftAt || 0) !== (other.leftAt || 0)
+    )
+  })
+}
+
+function tripPhotosDiffer(local: Trip, written: Trip) {
+  return (
+    (local.coverPhotoUrl || "") !== (written.coverPhotoUrl || "") ||
+    (local.wrappedPhotos || []).join("\n") !== (written.wrappedPhotos || []).join("\n")
+  )
+}
+
 export function hasUnsyncedRows(local: Trip, written: Trip) {
   return (
+    local.name !== written.name ||
+    local.open !== written.open ||
+    local.roundTo !== written.roundTo ||
+    local.gcash !== written.gcash ||
     local.treasurer !== written.treasurer ||
+    memberRowsDiffer(local.members, written.members) ||
+    tripPhotosDiffer(local, written) ||
     newerOrMissing(local.expenses, written.expenses) ||
     newerOrMissing(local.payments, written.payments) ||
     extraIds(local.deletedExpenseIds, written.deletedExpenseIds) ||

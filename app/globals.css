@@ -677,6 +677,43 @@
   animation: expense-page-out 320ms ease-in both;
 }
 
+@keyframes side-page-in {
+  from {
+    transform: translateX(100vw);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes side-page-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+/* Settings / Preferences slide in from the right and leave back to the right. */
+::view-transition-group(.side-page-enter) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-new(.side-page-enter) {
+  animation: side-page-in 320ms ease-in both;
+}
+
+::view-transition-group(.side-page-exit) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-old(.side-page-exit) {
+  animation: side-page-out 320ms ease-in both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*),
   ::view-transition-new(*),
