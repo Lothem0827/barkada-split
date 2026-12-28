@@ -70,11 +70,26 @@ function applyEmergencyBroadcast(tripId: string, payload: EmergencyTakeoverPaylo
   applyIncoming(appendEmergencyLog({ ...prev, treasurer: payload.treasurer }, payload.entry), false)
 }
 
+let lastFailureToastAt = 0
+let lastFailureReason = ""
+
 function toastSyncFailure(reason: string) {
+  const now = Date.now()
+  // Automatic retries can fail repeatedly while offline; don't spam the user.
+  if (reason === lastFailureReason && now - lastFailureToastAt < 20_000) return
+  lastFailureToastAt = now
+  lastFailureReason = reason
   toast.add({
     title: t(useBarkadaStore.getState().state.lang, "syncFailedSeat").replace("{reason}", reason),
     timeout: 4200,
   })
+}
+
+function flushIfDirty() {
+  const dirty = useBarkadaStore
+    .getState()
+    .state.dirtyIds.filter((id) => !isSeedTripId(id))
+  if (dirty.length) void flushDirtyTrips()
 }
 
 async function flushTrip(id: string) {
@@ -226,7 +241,9 @@ export function useSyncEngine() {
             applyEmergencyBroadcast(activeId, payload)
           },
           () => {
-            if (!cancelled) void pull()
+            if (cancelled) return
+            flushIfDirty()
+            void pull()
           }
         )
       : () => {}
@@ -250,6 +267,9 @@ export function useSyncEngine() {
     const startPoll = () => {
       if (pollTimer !== null || document.visibilityState !== "visible") return
       pollTimer = setInterval(() => {
+        // A failed/deferred flush must not wait for the next local edit:
+        // retry dirty trips on every tick while the app is visible.
+        flushIfDirty()
         if (pulling) return
         void pull()
       }, POLL_MS)
@@ -260,6 +280,7 @@ export function useSyncEngine() {
       wakeTimer = setTimeout(() => {
         wakeTimer = null
       }, 1000)
+      flushIfDirty()
       void pull()
       startPoll()
     }
