@@ -61,8 +61,11 @@ import {
   DAY,
   hasCooldownNudge,
   LEGACY_STORAGE_KEY,
+  NUDGE_COOLDOWN_MS,
   PERSONA_IDS,
   PREV_STORAGE_KEY,
+  nudgeCooldownForTrip,
+  sanitizeNudgeCooldown,
   resolvePairNudges,
   STORAGE_KEY,
   activeMembers,
@@ -335,9 +338,13 @@ type BarkadaStore = {
   removeMember: (id: string) => ActionResult
   setGcash: (gcash: string) => ActionResult
   renameTrip: (name: string) => ActionResult
-  setTripPhotos: (patch: { coverPhotoUrl?: string | null; wrappedPhotos?: string[] }, tripId?: string) => ActionResult
+  setTripPhotos: (
+    patch: { coverPhotoUrl?: string | null; wrappedPhotos?: string[]; photoThumbs?: Record<string, string> },
+    tripId?: string
+  ) => ActionResult
   setOpen: (open: boolean) => ActionResult
   setRoundTo: (roundTo: RoundTo) => ActionResult
+  setNudgeCooldown: (ms: number) => ActionResult
   handoff: (id: string) => ActionResult
   ackCrownPass: () => ActionResult
   emergencyTakeover: (newMemberId: string, reason: string) => ActionResult
@@ -1166,7 +1173,16 @@ export const useBarkadaStore = create<BarkadaStore>()(
             return { ok: false, message: t(state.lang, "onlyT") }
           }
           const now = Date.now() + state.offset * DAY
-          if (hasCooldownNudge(active.nudges, debtorId, creditorId, active.treasurer, now)) {
+          if (
+            hasCooldownNudge(
+              active.nudges,
+              debtorId,
+              creditorId,
+              active.treasurer,
+              now,
+              nudgeCooldownForTrip(active)
+            )
+          ) {
             return { ok: false, message: t(state.lang, "nudgedPending") }
           }
           if (active.payments.some((payment) => payment.status === "sent" && payment.from === debtorId && payment.to === creditorId)) {
@@ -1375,10 +1391,12 @@ export const useBarkadaStore = create<BarkadaStore>()(
               const wrapped = (patch.wrappedPhotos ?? trip.wrappedPhotos ?? []).filter(Boolean).slice(0, 4)
               const cover =
                 patch.coverPhotoUrl !== undefined ? patch.coverPhotoUrl : trip.coverPhotoUrl || wrapped[0] || null
+              const photoThumbs = { ...(trip.photoThumbs || {}), ...(patch.photoThumbs || {}) }
               return {
                 ...trip,
                 ...(cover ? { coverPhotoUrl: cover } : { coverPhotoUrl: undefined }),
                 ...(wrapped.length ? { wrappedPhotos: wrapped } : { wrappedPhotos: undefined }),
+                ...(Object.keys(photoThumbs).length ? { photoThumbs } : {}),
               }
             }),
           })
@@ -1433,6 +1451,21 @@ export const useBarkadaStore = create<BarkadaStore>()(
             state: withTrip(state, active.id, (trip) =>
               logActivity( { ...trip, roundTo }, roundToActivity(memberName(trip, state.as), state.as, roundTo, ts))
             ),
+          })
+          return { ok: true, message: t(state.lang, "saved") }
+        },
+        setNudgeCooldown: (ms) => {
+          const { state } = get()
+          const active = activeTrip(state)
+          if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          const cooldown = sanitizeNudgeCooldown(ms)
+          set({
+            state: withTrip(state, active.id, (trip) => {
+              const next = { ...trip }
+              if (cooldown === NUDGE_COOLDOWN_MS) delete next.nudgeCooldownMs
+              else next.nudgeCooldownMs = cooldown
+              return next
+            }),
           })
           return { ok: true, message: t(state.lang, "saved") }
         },
