@@ -6,6 +6,7 @@ import { ReceiptIcon } from "lucide-react"
 import { ArmButton } from "@/components/barkada/arm-button"
 import { BalanceReminderBanner } from "@/components/barkada/balance-reminder-banner"
 import { ExpenseItem } from "@/components/barkada/expense-item"
+import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
 import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
 import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
 import { ViewAsBar } from "@/components/barkada/profile-sheet"
@@ -172,6 +173,7 @@ export function GastosView({
   const cardRows = filtered.filter(
     (expense) => expense.status === "approved" && !expense.pendingEdit
   )
+  const pendingSyncIds = new Set(state.pendingExpenseIds[active.id] || [])
   const menuExpense = menuId
     ? active.expenses.find((expense) => expense.id === menuId)
     : undefined
@@ -186,6 +188,7 @@ export function GastosView({
       trip: active,
       expense,
       proposalActions: canReview,
+      pendingSync: pendingSyncIds.has(expense.id),
       onApprove:
         expense.status === "pending" && treasurer
           ? () => onApprove(expense.id)
@@ -282,6 +285,7 @@ export function GastosView({
                       className={expense.id === freshId ? "expense-stack-in" : undefined}
                       title={expense.title}
                       detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
+                      badge={pendingSyncIds.has(expense.id) ? <ExpenseSyncBadge lang={lang} /> : undefined}
                       cents={totalOf(expense)}
                       src={expenseThumbUrl(expense)}
                       onOpen={() => onOpenExpense(expense.id)}
