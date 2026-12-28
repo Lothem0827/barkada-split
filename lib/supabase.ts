@@ -42,17 +42,28 @@ export function getSupabase() {
   return client
 }
 
-export async function ensureAnonymousSession() {
+export async function ensureAnonymousSessionResult(): Promise<{ uid: string; error: string }> {
   const supabase = getSupabase()
-  if (!supabase) return ""
-  const existing = await supabase.auth.getSession()
-  if (existing.data.session?.user?.id) return existing.data.session.user.id
-  const { data, error } = await supabase.auth.signInAnonymously()
-  if (error || !data.user) {
-    console.warn("ensureAnonymousSession", error?.message || "no user")
-    return ""
+  if (!supabase) return { uid: "", error: "offline" }
+  try {
+    const existing = await supabase.auth.getSession()
+    if (existing.data.session?.user?.id) return { uid: existing.data.session.user.id, error: "" }
+    const { data, error } = await supabase.auth.signInAnonymously()
+    if (error || !data.user) {
+      const message = error?.message || "no session"
+      console.warn("ensureAnonymousSession", message)
+      return { uid: "", error: message }
+    }
+    return { uid: data.user.id, error: "" }
+  } catch (err) {
+    const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err || "no session")
+    console.warn("ensureAnonymousSession", message)
+    return { uid: "", error: message }
   }
-  return data.user.id
+}
+
+export async function ensureAnonymousSession() {
+  return (await ensureAnonymousSessionResult()).uid
 }
 
 export async function currentAuthUid() {
@@ -273,8 +284,9 @@ function conflictKind(message: string, code?: string) {
 export async function upsertRemoteTrip(trip: Trip, expectedUpdatedAt?: string | null | false) {
   const supabase = getSupabase()
   if (!supabase) return { ok: false as const, message: "offline", taken: false, stale: false }
-  const uid = await ensureAnonymousSession()
-  if (!uid) return { ok: false as const, message: "no session", taken: false, stale: false }
+  const session = await ensureAnonymousSessionResult()
+  const uid = session.uid
+  if (!uid) return { ok: false as const, message: session.error || "no session", taken: false, stale: false }
   const payload = trip
   const updatedAt = new Date().toISOString()
   if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== null) {

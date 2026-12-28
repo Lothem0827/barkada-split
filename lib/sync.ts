@@ -8,7 +8,9 @@ import { flushTripWith } from "@/lib/flush-trip"
 import { t } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import {
+  claimSeatRemote,
   ensureAnonymousSession,
+  ensureAnonymousSessionResult,
   fetchMyRemoteLakadsResult,
   fetchRemoteTrip,
   isSupabaseConfigured,
@@ -16,6 +18,7 @@ import {
   upsertRemoteTrip,
   type EmergencyTakeoverPayload,
 } from "@/lib/supabase"
+import { isNetworkFailureReason } from "@/lib/sync-failure"
 import { incomingExpenseNotices } from "@/lib/sync-notify"
 import { useBarkadaStore } from "@/lib/store"
 import { appendEmergencyLog, emergencyLogOf, memberName, resolveViewerSeat, type Trip } from "@/lib/types"
@@ -24,6 +27,7 @@ const POLL_MS = 8000
 
 let flushing = false
 let queued = false
+let queuedForce = false
 
 function liveTrip(id: string) {
   return useBarkadaStore.getState().state.lakads.find((item) => item.id === id)
@@ -72,24 +76,73 @@ function applyEmergencyBroadcast(tripId: string, payload: EmergencyTakeoverPaylo
 
 let lastFailureToastAt = 0
 let lastFailureReason = ""
+let offlineNoticeShown = false
+let networkBackoffStep = 0
+let networkRetryAt = 0
 
-function toastSyncFailure(reason: string) {
+function resetSyncHealth() {
+  lastFailureToastAt = 0
+  lastFailureReason = ""
+  offlineNoticeShown = false
+  networkBackoffStep = 0
+  networkRetryAt = 0
+}
+
+function toastSyncFailure(reason: string, seatHint = true) {
+  if (isNetworkFailureReason(reason)) {
+    networkRetryAt = Date.now() + Math.min(30_000, 2_000 * 2 ** networkBackoffStep)
+    networkBackoffStep = Math.min(4, networkBackoffStep + 1)
+    // Show one calm offline notice per episode; changes stay local and retry.
+    if (offlineNoticeShown) return
+    offlineNoticeShown = true
+    toast.add({
+      title: t(useBarkadaStore.getState().state.lang, "syncOffline"),
+      timeout: 5000,
+    })
+    return
+  }
   const now = Date.now()
   // Automatic retries can fail repeatedly while offline; don't spam the user.
   if (reason === lastFailureReason && now - lastFailureToastAt < 20_000) return
   lastFailureToastAt = now
   lastFailureReason = reason
+  console.warn("sync failed", reason)
   toast.add({
-    title: t(useBarkadaStore.getState().state.lang, "syncFailedSeat").replace("{reason}", reason),
+    title: t(useBarkadaStore.getState().state.lang, seatHint ? "syncFailedSeat" : "syncFailed"),
     timeout: 4200,
   })
 }
 
-function flushIfDirty() {
+function flushIfDirty(force = false) {
+  if (!force && networkRetryAt && Date.now() < networkRetryAt) return
+  if (force) networkRetryAt = 0
   const dirty = useBarkadaStore
     .getState()
     .state.dirtyIds.filter((id) => !isSeedTripId(id))
-  if (dirty.length) void flushDirtyTrips()
+  if (dirty.length) void flushDirtyTrips(force)
+}
+
+async function reclaimSeat(id: string) {
+  const state = useBarkadaStore.getState().state
+  const uid = state.authUid || (await ensureAnonymousSession())
+  if (!uid) return false
+  const trip = liveTrip(id)
+  if (!trip) return false
+  const viewer = trip.members.find((member) => member.id === state.as)
+  const member =
+    viewer && viewer.claimedByUid === uid && !viewer.leftAt
+      ? viewer
+      : trip.members.find((item) => item.claimedByUid === uid && !item.leftAt)
+  if (!member) return false
+  const result = await claimSeatRemote({
+    tripId: id,
+    memberId: member.id,
+    name: member.name,
+    gcash: member.gcash,
+  })
+  if (!result.ok || !result.trip) return false
+  applyIncoming(result.trip, false)
+  return true
 }
 
 async function flushTrip(id: string) {
@@ -97,23 +150,27 @@ async function flushTrip(id: string) {
     liveTrip,
     fetchRemote: fetchRemoteTrip,
     upsert: upsertRemoteTrip,
-    applyWritten: (trip, clearDirty) => useBarkadaStore.getState().applyRemoteTrip(trip, clearDirty),
+    applyWritten: (trip, clearDirty) => {
+      useBarkadaStore.getState().applyRemoteTrip(trip, clearDirty)
+      resetSyncHealth()
+    },
     takenCodes: () => useBarkadaStore.getState().state.lakads.map((item) => item.joinCode),
     onFailure: toastSyncFailure,
+    reclaimSeat: (trip) => reclaimSeat(trip.id),
   })
 }
 
-async function flushOnce() {
+async function flushOnce(force = false) {
   if (!isSupabaseConfigured() || (typeof navigator !== "undefined" && !navigator.onLine)) return
-  const uid = await ensureAnonymousSession()
+  if (!force && networkRetryAt && Date.now() < networkRetryAt) return
+  if (force) networkRetryAt = 0
+  const session = await ensureAnonymousSessionResult()
+  const uid = session.uid
   const store = useBarkadaStore.getState()
   if (uid && store.state.authUid !== uid) store.setAuthUid(uid)
   if (!uid) {
-    console.warn("flushDirtyTrips: no auth session")
-    toast.add({
-      title: t(store.state.lang, "syncFailed").replace("{reason}", "no session"),
-      timeout: 4200,
-    })
+    console.warn("flushDirtyTrips: no auth session", session.error)
+    toastSyncFailure(session.error || "no session", false)
     return
   }
   const dirty = useBarkadaStore
@@ -124,20 +181,23 @@ async function flushOnce() {
   }
 }
 
-export async function flushDirtyTrips() {
+export async function flushDirtyTrips(force = false) {
   if (flushing) {
     queued = true
+    queuedForce = queuedForce || force
     return
   }
   flushing = true
   try {
     do {
       queued = false
-      await flushOnce()
+      const runForce = force || queuedForce
+      queuedForce = false
+      await flushOnce(runForce)
     } while (queued)
   } finally {
     flushing = false
-    if (queued) void flushDirtyTrips()
+    if (queued) void flushDirtyTrips(queuedForce)
   }
 }
 
@@ -195,7 +255,7 @@ export function useSyncEngine() {
 
   useEffect(() => {
     const onOnline = () => {
-      void flushDirtyTrips()
+      void flushDirtyTrips(true)
     }
     window.addEventListener("online", onOnline)
     return () => window.removeEventListener("online", onOnline)
@@ -242,7 +302,7 @@ export function useSyncEngine() {
           },
           () => {
             if (cancelled) return
-            flushIfDirty()
+            flushIfDirty(true)
             void pull()
           }
         )
@@ -280,7 +340,7 @@ export function useSyncEngine() {
       wakeTimer = setTimeout(() => {
         wakeTimer = null
       }, 1000)
-      flushIfDirty()
+      flushIfDirty(true)
       void pull()
       startPoll()
     }

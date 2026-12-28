@@ -20,10 +20,16 @@ export type FlushTripDeps = {
   applyWritten: (trip: Trip, clearDirty: boolean) => void
   takenCodes: () => string[]
   onFailure: (reason: string) => void
+  /**
+   * Called once when a write collides (e.g. the seat claim never reached the
+   * server). Return true if the seat was confirmed so the write can be retried.
+   */
+  reclaimSeat?: (trip: Trip) => Promise<boolean>
 }
 
 export async function flushTripWith(id: string, deps: FlushTripDeps) {
   let lastReason = ""
+  let triedReclaim = false
   for (let attempt = 0; attempt < FLUSH_ATTEMPTS; attempt++) {
     const trip = deps.liveTrip(id)
     if (!trip || isSeedRoster([trip])) return
@@ -48,6 +54,13 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
     }
     if (result.stale) {
       lastReason = result.message || "stale"
+      if (deps.reclaimSeat && !triedReclaim) {
+        triedReclaim = true
+        if (await deps.reclaimSeat(next)) continue
+        // Reclaim failed (seat locked/taken or still offline): don't hammer the
+        // same conflict. The dirty flag stays set and sync retries later.
+        break
+      }
       continue
     }
     if (result.ok) {

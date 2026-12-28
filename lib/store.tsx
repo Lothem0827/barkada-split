@@ -641,6 +641,12 @@ export const useBarkadaStore = create<BarkadaStore>()(
             gcash: profile.gcash,
             pin,
           })
+          if (!remote.ok) {
+            if (remote.reason === "locked") return { ok: false, message: t(lang, "seatLocked") }
+            if (remote.reason === "closed") return { ok: false, message: t(lang, "addSelfClosed") }
+            if (remote.reason === "max") return { ok: false, message: t(lang, "maxMembers") }
+            if (remote.reason === "missing") return { ok: false, message: t(lang, "joinMissing") }
+          }
           if (remote.ok && remote.trip) {
             trip = remote.trip
           }

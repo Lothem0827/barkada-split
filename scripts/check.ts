@@ -22,6 +22,7 @@ import {
 import { t, takenNicknameMessage } from "../lib/i18n.ts"
 import { classifyLinkGoogleError, interpretRemoteTripQuery, oauthErrorFromUrl } from "../lib/supabase.ts"
 import { flushTripWith } from "../lib/flush-trip.ts"
+import { isNetworkFailureReason } from "../lib/sync-failure.ts"
 import { incomingExpenseNotices } from "../lib/sync-notify.ts"
 import { buildTripPushEvents, normalizePushPrefs } from "../lib/push-notify.ts"
 import { parseTripDeepLink } from "../lib/push-links.ts"
@@ -2814,6 +2815,73 @@ console.log("ok  expense summary routes")
   const remoteClaimed: Trip = { ...local, members: [{ ...member, claimedByUid: "u-new" }] }
   assert.equal(mergeTrip(remoteReset, remoteClaimed, false).members[0]?.claimedByUid, "u-new")
   console.log("ok  remote seat-lock resets clear claimedByUid on clean copies")
+}
+
+{
+  assert.equal(isNetworkFailureReason("TypeError: Failed to fetch"), true)
+  assert.equal(isNetworkFailureReason("TypeError: Load failed"), true)
+  assert.equal(isNetworkFailureReason("NetworkError when attempting to fetch resource."), true)
+  assert.equal(isNetworkFailureReason("offline"), true)
+  assert.equal(isNetworkFailureReason("stale"), false)
+  assert.equal(isNetworkFailureReason("JWT expired"), false)
+  assert.equal(isNetworkFailureReason(""), false)
+  assert.ok(t("en", "syncOffline").length > 20)
+  assert.ok(t("tl", "syncOffline").length > 20)
+  assert.equal(t("en", "syncOffline").includes("{reason}"), false)
+  console.log("ok  transport failures are classified as offline, not seat errors")
+}
+
+{
+  const member = { id: "mel", name: "Mel", gcash: "0918", claimedByUid: "u-mel" }
+  const claimedTrip: Trip = {
+    id: "t-reclaim",
+    joinCode: "RCLM-26",
+    name: "Reclaim",
+    treasurer: "mel",
+    gcash: "0918",
+    open: false,
+    roundTo: 0,
+    members: [member],
+    expenses: [],
+    payments: [],
+  }
+  const failures: string[] = []
+  let reclaimed = false
+  let upserts = 0
+  let applied = 0
+  await flushTripWith(claimedTrip.id, {
+    liveTrip: () => claimedTrip,
+    fetchRemote: async () =>
+      reclaimed
+        ? {
+            status: "ok",
+            payload: claimedTrip,
+            updatedAt: 1,
+            updatedAtIso: "2026-01-01T00:00:00.000Z",
+          }
+        : { status: "missing" },
+    upsert: async (_next, cas) => {
+      upserts += 1
+      if (cas === null) {
+        return { ok: false, message: "duplicate key value violates unique constraint", taken: false, stale: true }
+      }
+      return { ok: true, message: "", taken: false, stale: false, trip: claimedTrip }
+    },
+    applyWritten: () => {
+      applied += 1
+    },
+    takenCodes: () => [],
+    reclaimSeat: async () => {
+      reclaimed = true
+      return true
+    },
+    onFailure: (reason) => failures.push(reason),
+  })
+  assert.equal(reclaimed, true)
+  assert.equal(upserts, 2)
+  assert.equal(applied, 1)
+  assert.deepEqual(failures, [])
+  console.log("ok  flushTrip retries after confirming a seat whose claim never reached the server")
 }
 
 console.log("\nAll checks passed.")
