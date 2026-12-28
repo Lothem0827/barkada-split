@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { BanknoteIcon, MegaphoneIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -27,6 +28,7 @@ export function NudgeBanner({
   now,
   clampMessage = false,
   bare = false,
+  indicator,
   onPay,
   onClose,
   className,
@@ -45,6 +47,8 @@ export function NudgeBanner({
   clampMessage?: boolean
   /** Render only the content (no card background/radius/ring) inside a shared card shell. */
   bare?: boolean
+  /** Pager dots shown above the Pay button in the same right-hand column. */
+  indicator?: ReactNode
   onPay: () => void
   onClose: () => void
   className?: string
@@ -118,15 +122,30 @@ export function NudgeBanner({
         </p>
       ) : null}
 
-      <div className="mt-4 flex flex-col gap-2.5">
-        <p className="text-xs font-semibold text-brand-muted">
-          {t(lang, "incomingNudgeHighlight").replace("{amt}", peso(amount))}
-        </p>
-        <TallyButton type="button" size="lg" className="h-12 w-full" onClick={onPay}>
-          <BanknoteIcon data-icon="inline-start" />
-          {t(lang, "nudgePay").replace("{amt}", peso(amount))}
-        </TallyButton>
-      </div>
+      {bare && indicator ? (
+        <div className="mt-4 flex items-stretch justify-between gap-3">
+          <p className="self-center text-xs font-semibold text-brand-muted">
+            {t(lang, "incomingNudgeHighlight").replace("{amt}", peso(amount))}
+          </p>
+          <div className="flex shrink-0 flex-col items-end justify-between gap-2 self-stretch">
+            {indicator}
+            <TallyButton type="button" size="lg" className="h-12" onClick={onPay}>
+              <BanknoteIcon data-icon="inline-start" />
+              {t(lang, "nudgePay").replace("{amt}", peso(amount))}
+            </TallyButton>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-col gap-2.5">
+          <p className="text-xs font-semibold text-brand-muted">
+            {t(lang, "incomingNudgeHighlight").replace("{amt}", peso(amount))}
+          </p>
+          <TallyButton type="button" size="lg" className="h-12 w-full" onClick={onPay}>
+            <BanknoteIcon data-icon="inline-start" />
+            {t(lang, "nudgePay").replace("{amt}", peso(amount))}
+          </TallyButton>
+        </div>
+      )}
     </section>
   )
 }

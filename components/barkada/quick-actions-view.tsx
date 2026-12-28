@@ -63,7 +63,7 @@ export function QuickActionsView() {
           {cards.length ? (
             cards.map((card) => (
               <div key={card.key} className="w-full">
-                {card.node}
+                {card.render()}
               </div>
             ))
           ) : (

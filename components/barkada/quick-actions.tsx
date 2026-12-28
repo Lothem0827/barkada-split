@@ -19,7 +19,11 @@ import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { memberName, type Trip } from "@/lib/types"
 
-export type QuickActionCard = { key: string; node: ReactNode }
+export type QuickActionCard = {
+  key: string
+  /** `indicator` is rendered above the action button on the shared-card variant. */
+  render: (indicator?: ReactNode) => ReactNode
+}
 
 /**
  * Builds the Home quick-action cards (owe summary + nudges / confirmations /
@@ -92,7 +96,7 @@ export function useQuickActions({
     if (item.kind === "nudge") {
       return {
         key: "nudge:" + (item.nudgeId || `${item.tripId}:${item.fromId ?? index}`),
-        node: (
+        render: (indicator) => (
           <NudgeBanner
             trip={trip}
             lang={lang}
@@ -104,6 +108,7 @@ export function useQuickActions({
             now={now}
             clampMessage={clampNudgeMessage}
             bare={bare}
+            indicator={indicator}
             className="w-full"
             onPay={openItem}
             onClose={() => {
@@ -119,9 +124,10 @@ export function useQuickActions({
     if (item.kind === "confirm") {
       return {
         key: "confirm:" + item.tripId + ":" + (item.fromId ?? index),
-        node: (
+        render: (indicator) => (
           <QuickActionBanner
             bare={bare}
+            indicator={indicator}
             className="w-full"
             title={t(lang, "homePayRow")
               .replace("{name}", memberName(trip, item.fromId || ""))
@@ -147,9 +153,10 @@ export function useQuickActions({
     if (item.kind === "review") {
       return {
         key: "review:" + item.tripId,
-        node: (
+        render: (indicator) => (
           <QuickActionBanner
             bare={bare}
+            indicator={indicator}
             className="w-full"
             title={
               item.fromId && item.expenseTitle
@@ -190,9 +197,10 @@ export function useQuickActions({
   if (oweSummary.count > 0) {
     cards.push({
       key: "owe-summary",
-      node: (
+      render: (indicator) => (
         <QuickActionBanner
           bare={bare}
+          indicator={indicator}
           className="w-full"
           title={t(lang, "homeOweSummary")
             .replace("{n}", String(oweSummary.count))

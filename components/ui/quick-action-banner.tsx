@@ -11,6 +11,7 @@ function QuickActionBanner({
   memberCountLabel,
   subtitle,
   action,
+  indicator,
   bare = false,
   className,
   ...props
@@ -20,6 +21,8 @@ function QuickActionBanner({
   memberCountLabel?: string
   subtitle?: string
   action?: ReactNode
+  /** Pager dots shown above the action button in the same right-hand column. */
+  indicator?: ReactNode
   /** Render only the content (no card background/radius) inside a shared card shell. */
   bare?: boolean
 }) {
@@ -61,7 +64,17 @@ function QuickActionBanner({
           <p className="font-sans text-xs leading-4 font-medium text-text-subtitle">{subtitle}</p>
         ) : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {indicator || action ? (
+        <div
+          className={cn(
+            "flex shrink-0 flex-col items-end",
+            indicator ? "gap-3 self-stretch justify-between" : null
+          )}
+        >
+          {indicator}
+          {action ? <div className="shrink-0">{action}</div> : null}
+        </div>
+      ) : null}
     </div>
   )
 }

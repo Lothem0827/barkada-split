@@ -15,7 +15,10 @@ import { activeIndexFor, stepIndex, swipeDirection } from "@/lib/swipe"
 import type { Lang } from "@/lib/types"
 import { cn } from "cn"
 
-export type QuickActionCarouselItem = { key: string; node: ReactNode }
+export type QuickActionCarouselItem = {
+  key: string
+  render: (indicator?: ReactNode) => ReactNode
+}
 
 /**
  * One full-width quick-action card with swipeable content and dot indicators.
@@ -162,6 +165,36 @@ export function QuickActionsCarousel({
 
   if (!count) return null
 
+  const dots =
+    count > 1 ? (
+      <div className="flex items-center justify-end gap-1">
+        {items.map((item, index) => {
+          const isActive = index === resolvedIndex
+          return (
+            <button
+              key={item.key}
+              type="button"
+              aria-label={t(lang, "quickActionN")
+                .replace("{n}", String(index + 1))
+                .replace("{total}", String(count))}
+              aria-current={isActive ? "true" : undefined}
+              onClick={() => goTo(index)}
+              className="group flex h-5 items-center justify-center px-0.5 outline-none"
+            >
+              <span
+                className={cn(
+                  "block h-1.5 rounded-full transition-all duration-200 motion-reduce:transition-none",
+                  isActive
+                    ? "w-5 bg-brand"
+                    : "w-1.5 bg-border group-hover:bg-muted-foreground/50 group-focus-visible:ring-3 group-focus-visible:ring-ring/50"
+                )}
+              />
+            </button>
+          )
+        })}
+      </div>
+    ) : null
+
   return (
     <div
       role="region"
@@ -171,35 +204,6 @@ export function QuickActionsCarousel({
       onKeyDown={onKeyDown}
       className="relative w-full overflow-hidden rounded-4xl bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      {count > 1 ? (
-        <div className="flex items-center justify-center gap-1 px-6 pt-3">
-          {items.map((item, index) => {
-            const isActive = index === resolvedIndex
-            return (
-              <button
-                key={item.key}
-                type="button"
-                aria-label={t(lang, "quickActionN")
-                  .replace("{n}", String(index + 1))
-                  .replace("{total}", String(count))}
-                aria-current={isActive ? "true" : undefined}
-                onClick={() => goTo(index)}
-                className="group flex h-5 items-center justify-center px-0.5 outline-none"
-              >
-                <span
-                  className={cn(
-                    "block h-1.5 rounded-full transition-all duration-200 motion-reduce:transition-none",
-                    isActive
-                      ? "w-5 bg-brand"
-                      : "w-1.5 bg-border group-hover:bg-muted-foreground/50 group-focus-visible:ring-3 group-focus-visible:ring-ring/50"
-                  )}
-                />
-              </button>
-            )
-          })}
-        </div>
-      ) : null}
-
       <div
         ref={viewportRef}
         onPointerDown={onPointerDown}
@@ -232,7 +236,7 @@ export function QuickActionsCarousel({
               inert={index !== resolvedIndex ? true : undefined}
               className="w-full shrink-0"
             >
-              {item.node}
+              {item.render(dots)}
             </div>
           ))}
         </div>
