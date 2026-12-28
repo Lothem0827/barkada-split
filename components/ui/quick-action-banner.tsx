@@ -33,12 +33,17 @@ function QuickActionBanner({
       data-slot="quick-action-banner"
       className={cn(
         "flex w-full items-center justify-between gap-10 overflow-clip p-6",
-        bare ? null : "rounded-4xl bg-background",
+        bare ? "h-full" : "rounded-4xl bg-background",
         className
       )}
       {...props}
     >
-      <div className="flex min-w-0 flex-col items-start gap-4">
+      <div
+        className={cn(
+          "flex min-w-0 flex-col items-start gap-4",
+          bare ? "h-full self-stretch justify-between" : null
+        )}
+      >
         <p className="font-sans text-sm leading-5 font-semibold whitespace-pre-wrap text-text-heading">
           {title}
         </p>

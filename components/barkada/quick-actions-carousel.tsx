@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  useEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -22,8 +21,8 @@ export type QuickActionCarouselItem = {
 
 /**
  * One full-width quick-action card with swipeable content and dot indicators.
- * The card frame stays put while the slides move under it, and its height
- * animates to the active slide.
+ * The card frame stays put while the slides move under it. Every slide fills
+ * the tallest slide's height so the card never resizes while swiping.
  */
 export function QuickActionsCarousel({
   items,
@@ -36,7 +35,6 @@ export function QuickActionsCarousel({
 }) {
   const count = items.length
   const keys = items.map((item) => item.key)
-  const keysSignature = keys.join("|")
 
   const [active, setActive] = useState<{ key: string | null; index: number }>(() => ({
     key: keys[0] ?? null,
@@ -45,7 +43,6 @@ export function QuickActionsCarousel({
   const resolvedIndex = activeIndexFor(keys, active.key, active.index)
 
   const viewportRef = useRef<HTMLDivElement>(null)
-  const slideRefs = useRef<Array<HTMLDivElement | null>>([])
   const pointerRef = useRef({
     id: -1,
     startX: 0,
@@ -68,22 +65,6 @@ export function QuickActionsCarousel({
     if (next === resolvedIndex) return
     setActive({ key: keys[next] ?? null, index: next })
   }
-
-  // Keep the viewport height matched to the active slide (animates via CSS).
-  useEffect(() => {
-    const viewport = viewportRef.current
-    const slide = slideRefs.current[resolvedIndex]
-    if (!viewport || !slide) return
-    const apply = (height: number) => {
-      viewport.style.height = `${Math.round(height)}px`
-    }
-    apply(slide.getBoundingClientRect().height)
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) apply(entry.contentRect.height)
-    })
-    observer.observe(slide)
-    return () => observer.disconnect()
-  }, [resolvedIndex, keysSignature])
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (count <= 1) return
@@ -213,7 +194,7 @@ export function QuickActionsCarousel({
         onClickCapture={onClickCapture}
         onDragStart={(event) => event.preventDefault()}
         style={{ touchAction: "pan-y" }}
-        className="relative w-full touch-pan-y overflow-hidden transition-[height] duration-200 ease-out select-none motion-reduce:transition-none"
+        className="relative w-full touch-pan-y overflow-hidden select-none"
       >
         <div
           className={cn(
@@ -230,11 +211,8 @@ export function QuickActionsCarousel({
           {items.map((item, index) => (
             <div
               key={item.key}
-              ref={(node) => {
-                slideRefs.current[index] = node
-              }}
               inert={index !== resolvedIndex ? true : undefined}
-              className="w-full shrink-0"
+              className="flex w-full shrink-0"
             >
               {item.render(dots)}
             </div>

@@ -67,7 +67,7 @@ export function NudgeBanner({
       aria-label={t(lang, "incomingNudgeTitle").replace("{name}", viewerName)}
       className={cn(
         "relative animate-in overflow-hidden p-5 fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none",
-        bare ? null : "rounded-4xl bg-card ring-1 ring-brand/15",
+        bare ? "flex h-full w-full flex-col" : "rounded-4xl bg-card ring-1 ring-brand/15",
         className
       )}
     >
@@ -123,7 +123,7 @@ export function NudgeBanner({
       ) : null}
 
       {bare && indicator ? (
-        <div className="mt-4 flex items-stretch justify-between gap-3">
+        <div className="mt-auto flex items-stretch justify-between gap-3 pt-4">
           <p className="self-center text-xs font-semibold text-brand-muted">
             {t(lang, "incomingNudgeHighlight").replace("{amt}", peso(amount))}
           </p>
