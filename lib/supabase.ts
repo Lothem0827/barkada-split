@@ -363,11 +363,15 @@ export async function verifySeatPinRemote(tripId: string, memberId: string, pin:
 export async function resetSeatLockRemote(tripId: string, memberId: string) {
   const supabase = getSupabase()
   if (!supabase) return false
-  const { error } = await supabase.rpc("reset_seat_lock", {
+  const uid = await ensureAnonymousSession()
+  if (!uid) return false
+  const { data, error } = await supabase.rpc("reset_seat_lock", {
     p_trip_id: tripId,
     p_member_id: memberId,
   })
-  return !error
+  // The RPC returns false (without an error) when the caller isn't the
+  // treasurer/creator or the trip/member is missing — don't treat that as success.
+  return !error && data === true
 }
 
 export type EmergencyTakeoverPayload = {

@@ -688,7 +688,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
           if (!active.members.some((member) => member.id === memberId)) {
             return { ok: false, message: t(state.lang, "onlyT") }
           }
-          await resetSeatLockRemote(active.id, memberId)
+          const reset = await resetSeatLockRemote(active.id, memberId)
+          if (!reset) return { ok: false, message: t(state.lang, "lockResetFailed") }
           const key = pinKey(active.id, memberId)
           const { [key]: _, ...pinHashes } = state.pinHashes
           const actor = memberOf(active, state.as)
