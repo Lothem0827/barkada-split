@@ -124,23 +124,46 @@ export function JoinView({
     }
   }, [joinCode, authUid, localTrip, router, lang])
 
-  // If the treasurer resets a seat lock while this join page is already open,
-  // refresh the preview when the user comes back to the page.
+  // If the treasurer resets a seat lock or claims a seat while this join page
+  // is already open, keep the preview fresh so the other phone updates without
+  // needing a manual reload.
   useEffect(() => {
-    const refresh = () => {
+    let cancelled = false
+    const refresh = async () => {
       if (document.visibilityState !== "visible") return
-      void fetchTripPreview(joinCode).then((result) => {
-        if (!result.ok) return
-        setTrip(asTrip(result.preview))
-      })
+      const result = await fetchTripPreview(joinCode)
+      if (cancelled || !result.ok) return
+      const next = asTrip(result.preview)
+      setTrip(next)
+      const mine = next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)
+      if (mine) {
+        useBarkadaStore.getState().openTrip(next.id)
+        router.replace("/lakad/" + next.id)
+        return
+      }
+      if (recoverId) {
+        const target = next.members.find((member) => member.id === recoverId)
+        if (target && !target.claimedByUid) {
+          setRecoverId("")
+          setSelected(target.id)
+          setGcash(profile.gcash || target.gcash || "")
+          setName(target.name)
+        }
+      }
     }
-    window.addEventListener("focus", refresh)
-    document.addEventListener("visibilitychange", refresh)
+    const onVisible = () => {
+      void refresh()
+    }
+    window.addEventListener("focus", onVisible)
+    document.addEventListener("visibilitychange", onVisible)
+    const timer = window.setInterval(onVisible, 4000)
     return () => {
-      window.removeEventListener("focus", refresh)
-      document.removeEventListener("visibilitychange", refresh)
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener("focus", onVisible)
+      document.removeEventListener("visibilitychange", onVisible)
     }
-  }, [joinCode])
+  }, [joinCode, authUid, router, recoverId, profile.gcash])
 
   const featured = useMemo(() => {
     if (!trip || !seat) return null

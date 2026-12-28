@@ -470,6 +470,18 @@ export function sanitizeTrip(raw: unknown): Trip {
       typeof entry.actorMemberId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(entry.actorMemberId)
         ? entry.actorMemberId
         : treasurer
+    const memberId =
+      entry.action === "lock_reset" &&
+      typeof entry.memberId === "string" &&
+      /^[A-Za-z0-9_-]{1,40}$/.test(entry.memberId)
+        ? entry.memberId
+        : undefined
+    const treasurerId =
+      (entry.action === "crown_passed" || entry.action === "treasurer_takeover") &&
+      typeof entry.treasurerId === "string" &&
+      /^[A-Za-z0-9_-]{1,40}$/.test(entry.treasurerId)
+        ? entry.treasurerId
+        : undefined
     seenLog[entry.id] = 1
     return [
       {
@@ -480,6 +492,8 @@ export function sanitizeTrip(raw: unknown): Trip {
         details: str(entry.details, 280, "emergency details", true),
         ts: entry.ts as number,
         ...(entry.ack === true ? { ack: true as const } : {}),
+        ...(memberId ? { memberId } : {}),
+        ...(treasurerId ? { treasurerId } : {}),
       },
     ]
   })

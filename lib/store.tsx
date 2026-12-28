@@ -718,6 +718,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             actorName: actor.name,
             details: "Reset device lock for " + targetName,
             ts: nowTs(state),
+            memberId,
           }
           set({
             state: {
@@ -1381,6 +1382,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             actorName: outgoing.name,
             details: "Passed crown to " + incoming.name,
             ts: nowTs(state),
+            treasurerId: id,
           }
           set({
             state: withTrip(state, active.id, (trip) =>
@@ -1420,6 +1422,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
             actorName: incoming.name,
             details: "Emergency takeover due to unresponsive treasurer — " + trimmed.slice(0, 180),
             ts: nowTs(state),
+            treasurerId: newMemberId,
           }
           set({
             state: withTrip(state, active.id, (trip) =>
