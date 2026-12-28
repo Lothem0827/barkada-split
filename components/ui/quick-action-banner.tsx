@@ -11,6 +11,7 @@ function QuickActionBanner({
   memberCountLabel,
   subtitle,
   action,
+  bare = false,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children" | "title"> & {
@@ -19,6 +20,8 @@ function QuickActionBanner({
   memberCountLabel?: string
   subtitle?: string
   action?: ReactNode
+  /** Render only the content (no card background/radius) inside a shared card shell. */
+  bare?: boolean
 }) {
   const roster = members ?? []
 
@@ -26,7 +29,8 @@ function QuickActionBanner({
     <div
       data-slot="quick-action-banner"
       className={cn(
-        "flex w-full items-center justify-between gap-10 overflow-clip rounded-4xl bg-background p-6",
+        "flex w-full items-center justify-between gap-10 overflow-clip p-6",
+        bare ? null : "rounded-4xl bg-background",
         className
       )}
       {...props}

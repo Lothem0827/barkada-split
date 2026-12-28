@@ -163,9 +163,16 @@ export function QuickActionsCarousel({
   if (!count) return null
 
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={label}
+      tabIndex={count > 1 ? 0 : undefined}
+      onKeyDown={onKeyDown}
+      className="relative w-full overflow-hidden rounded-4xl bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       {count > 1 ? (
-        <div className="flex items-center justify-center gap-1">
+        <div className="flex items-center justify-center gap-1 px-6 pt-3">
           {items.map((item, index) => {
             const isActive = index === resolvedIndex
             return (
@@ -195,19 +202,14 @@ export function QuickActionsCarousel({
 
       <div
         ref={viewportRef}
-        role="region"
-        aria-roledescription="carousel"
-        aria-label={label}
-        tabIndex={count > 1 ? 0 : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => finishPointer(event, false)}
         onPointerCancel={(event) => finishPointer(event, true)}
         onClickCapture={onClickCapture}
-        onKeyDown={onKeyDown}
         onDragStart={(event) => event.preventDefault()}
         style={{ touchAction: "pan-y" }}
-        className="relative w-full touch-pan-y overflow-hidden rounded-4xl transition-[height] duration-200 ease-out outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+        className="relative w-full touch-pan-y overflow-hidden transition-[height] duration-200 ease-out select-none motion-reduce:transition-none"
       >
         <div
           className={cn(

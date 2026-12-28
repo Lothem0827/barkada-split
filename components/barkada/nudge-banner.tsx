@@ -26,6 +26,7 @@ export function NudgeBanner({
   ts,
   now,
   clampMessage = false,
+  bare = false,
   onPay,
   onClose,
   className,
@@ -42,6 +43,8 @@ export function NudgeBanner({
   now: number
   /** Shorten the message to a preview (Home card); the trip banner shows it all. */
   clampMessage?: boolean
+  /** Render only the content (no card background/radius/ring) inside a shared card shell. */
+  bare?: boolean
   onPay: () => void
   onClose: () => void
   className?: string
@@ -59,7 +62,8 @@ export function NudgeBanner({
     <section
       aria-label={t(lang, "incomingNudgeTitle").replace("{name}", viewerName)}
       className={cn(
-        "relative animate-in overflow-hidden rounded-4xl bg-card p-5 ring-1 ring-brand/15 fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none",
+        "relative animate-in overflow-hidden p-5 fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none",
+        bare ? null : "rounded-4xl bg-card ring-1 ring-brand/15",
         className
       )}
     >

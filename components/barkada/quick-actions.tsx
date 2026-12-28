@@ -30,11 +30,14 @@ export function useQuickActions({
   onOpenTrip,
   onNudgeFocus,
   clampNudgeMessage = true,
+  bare = false,
 }: {
   onOpenTrip: (tripId: string, tab?: "gastos" | "hatian") => void
   /** When provided, paying a nudge lands on the focused settle card. */
   onNudgeFocus?: (tripId: string, focusKey: string) => void
   clampNudgeMessage?: boolean
+  /** Render card content without its own background/radius (for the shared carousel card). */
+  bare?: boolean
 }): QuickActionCard[] {
   const { state, now, resolveNudge } = useBarkada()
   const { lang, lakads, profile, authUid, as } = state
@@ -100,6 +103,7 @@ export function useQuickActions({
             ts={item.ts ?? now}
             now={now}
             clampMessage={clampNudgeMessage}
+            bare={bare}
             className="w-full"
             onPay={openItem}
             onClose={() => {
@@ -117,6 +121,7 @@ export function useQuickActions({
         key: "confirm:" + item.tripId + ":" + (item.fromId ?? index),
         node: (
           <QuickActionBanner
+            bare={bare}
             className="w-full"
             title={t(lang, "homePayRow")
               .replace("{name}", memberName(trip, item.fromId || ""))
@@ -144,6 +149,7 @@ export function useQuickActions({
         key: "review:" + item.tripId,
         node: (
           <QuickActionBanner
+            bare={bare}
             className="w-full"
             title={
               item.fromId && item.expenseTitle
@@ -186,6 +192,7 @@ export function useQuickActions({
       key: "owe-summary",
       node: (
         <QuickActionBanner
+          bare={bare}
           className="w-full"
           title={t(lang, "homeOweSummary")
             .replace("{n}", String(oweSummary.count))

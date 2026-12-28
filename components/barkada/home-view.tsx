@@ -79,6 +79,7 @@ export function HomeView({
     onOpenTrip: open,
     onNudgeFocus,
     clampNudgeMessage: true,
+    bare: true,
   })
 
   return (
