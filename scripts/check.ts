@@ -2793,4 +2793,27 @@ console.log("ok  expense summary routes")
   console.log("ok  sync marks trip fields, members, and photos as unsynced")
 }
 
+{
+  const member = { id: "mel", name: "Mel", gcash: "0918", claimedByUid: "u-old" }
+  const local: Trip = {
+    id: "t-claim-reset",
+    joinCode: "CLMP-26",
+    name: "Claim",
+    treasurer: "mel",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [member],
+    expenses: [],
+    payments: [],
+  }
+  const remoteReset: Trip = { ...local, members: [{ ...member, claimedByUid: null }] }
+  const clean = mergeTrip(local, remoteReset, false)
+  assert.equal(clean.members[0]?.claimedByUid || null, null)
+  assert.equal(mergeTrip(local, remoteReset, true).members[0]?.claimedByUid, "u-old")
+  const remoteClaimed: Trip = { ...local, members: [{ ...member, claimedByUid: "u-new" }] }
+  assert.equal(mergeTrip(remoteReset, remoteClaimed, false).members[0]?.claimedByUid, "u-new")
+  console.log("ok  remote seat-lock resets clear claimedByUid on clean copies")
+}
+
 console.log("\nAll checks passed.")

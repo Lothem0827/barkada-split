@@ -124,6 +124,24 @@ export function JoinView({
     }
   }, [joinCode, authUid, localTrip, router, lang])
 
+  // If the treasurer resets a seat lock while this join page is already open,
+  // refresh the preview when the user comes back to the page.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return
+      void fetchTripPreview(joinCode).then((result) => {
+        if (!result.ok) return
+        setTrip(asTrip(result.preview))
+      })
+    }
+    window.addEventListener("focus", refresh)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      window.removeEventListener("focus", refresh)
+      document.removeEventListener("visibilitychange", refresh)
+    }
+  }, [joinCode])
+
   const featured = useMemo(() => {
     if (!trip || !seat) return null
     const match = activeMembers(trip).find((member) => member.id === seat)

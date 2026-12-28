@@ -106,7 +106,11 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean): Trip {
       ...remoteMember,
       name: dirty ? localMember.name : remoteMember.name,
       gcash: localMember.gcash || remoteMember.gcash,
-      claimedByUid: localMember.claimedByUid || remoteMember.claimedByUid || null,
+      // A clean local copy accepts a remote seat-lock reset (claimedByUid removed).
+      // A dirty local copy only keeps claims it made/never saw synced.
+      claimedByUid: dirty
+        ? localMember.claimedByUid || remoteMember.claimedByUid || null
+        : remoteMember.claimedByUid || null,
       joinedAt: localMember.joinedAt ?? remoteMember.joinedAt,
       leftAt: localMember.leftAt ?? remoteMember.leftAt,
     }
