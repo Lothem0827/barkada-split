@@ -363,6 +363,39 @@ export async function claimSeatRemote(input: {
   return { ok: true as const, reason: "", trip: row.trip }
 }
 
+export async function recoverSeatWithGcashRemote(input: {
+  tripId: string
+  memberId: string
+  pin: string
+}) {
+  const supabase = getSupabase()
+  if (!supabase) return { ok: false as const, reason: "offline" as const, trip: null }
+  let { data: sessionData } = await supabase.auth.getSession()
+  if (!sessionData.session?.access_token) {
+    await ensureAnonymousSession()
+    const refreshed = await supabase.auth.getSession()
+    sessionData = refreshed.data
+  }
+  const token = sessionData.session?.access_token || ""
+  if (!token) return { ok: false as const, reason: "auth" as const, trip: null }
+  try {
+    const response = await fetch("/api/seat/recover-gcash", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(input),
+    })
+    const data = (await response.json().catch(() => null)) as
+      | { ok?: boolean; reason?: string; trip?: Trip }
+      | null
+    if (!response.ok || !data?.ok || !data.trip) {
+      return { ok: false as const, reason: data?.reason || "rpc", trip: null }
+    }
+    return { ok: true as const, reason: "", trip: data.trip }
+  } catch {
+    return { ok: false as const, reason: "offline", trip: null }
+  }
+}
+
 export async function verifySeatPinRemote(tripId: string, memberId: string, pin: string) {
   const supabase = getSupabase()
   if (!supabase) return false

@@ -628,6 +628,29 @@ export function viewerRemovedFromTrip(trip: Pick<Trip, "members">, authUid: stri
   return trip.members.some((member) => !!member.claimedByUid && member.claimedByUid === authUid && !!member.leftAt)
 }
 
+/**
+ * True when this user used to own a seat on the trip and that same seat is now
+ * actively claimed by someone else (e.g. the treasurer reset the lock and the
+ * seat was reclaimed on another phone). The displaced device must drop the
+ * trip instead of silently viewing/editing as the new owner's seat.
+ */
+export function viewerDisplacedFromTrip(
+  previous: Pick<Trip, "members">,
+  incoming: Pick<Trip, "members">,
+  authUid: string
+) {
+  if (!authUid) return false
+  const stillOwnsSeat = incoming.members.some(
+    (member) => member.claimedByUid === authUid && !member.leftAt
+  )
+  if (stillOwnsSeat) return false
+  return previous.members.some((before) => {
+    if (before.claimedByUid !== authUid || before.leftAt) return false
+    const after = incoming.members.find((member) => member.id === before.id)
+    return !!after && !after.leftAt && !!after.claimedByUid && after.claimedByUid !== authUid
+  })
+}
+
 export function resolveViewerSeat(
   state: Pick<AppState, "as" | "authUid" | "showTestTools">,
   trip: Trip

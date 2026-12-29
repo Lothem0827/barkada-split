@@ -68,7 +68,7 @@ export function makeJoinCode(name: string, taken: Iterable<string>) {
   const preferred = pad(fromName) + "-" + year
   if (!used.has(preferred)) return preferred
   for (let i = 0; i < 48; i++) {
-    const stem = fromName.slice(0, 3)
+    const stem = fromName.slice(0, 2)
     const code = pad(stem) + "-" + year
     if (!used.has(code)) return code
   }

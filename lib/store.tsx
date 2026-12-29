@@ -51,6 +51,7 @@ import {
   claimSeatRemote,
   deleteRemoteTrip,
   ensureAnonymousSession,
+  recoverSeatWithGcashRemote,
   resetSeatLockRemote,
   verifySeatPinRemote,
 } from "@/lib/supabase"
@@ -88,6 +89,7 @@ import {
   syncProfileToClaimedMembers,
   uid,
   unackedCrownPass,
+  viewerDisplacedFromTrip,
   viewerRemovedFromTrip,
   type AppState,
   type Expense,
@@ -319,6 +321,8 @@ type BarkadaStore = {
   replayOnboarding: () => ActionResult
   deleteTrip: (tripId: string) => ActionResult
   hideTripFromHome: (tripId: string) => ActionResult
+  forgetInaccessibleTrip: (tripId: string) => void
+  setJoinCode: (tripId: string, joinCode: string) => void
   resetDemo: () => ActionResult
   addExpense: (draft: ExpenseDraft) => ActionResult
   editExpense: (id: string, draft: ExpenseDraft) => ActionResult
@@ -372,11 +376,12 @@ export const useBarkadaStore = create<BarkadaStore>()(
           }),
         applyRemoteTrip: (trip, clearDirty) =>
           set((store) => {
-            if (
+            const localTrip = store.state.lakads.find((item) => item.id === trip.id)
+            const lostAccess =
               !store.state.showTestTools &&
-              viewerRemovedFromTrip(trip, store.state.authUid) &&
-              store.state.lakads.some((item) => item.id === trip.id)
-            ) {
+              (viewerRemovedFromTrip(trip, store.state.authUid) ||
+                (!!localTrip && viewerDisplacedFromTrip(localTrip, trip, store.state.authUid)))
+            if (lostAccess && localTrip) {
               const hiddenTripIds = store.state.hiddenTripIds.includes(trip.id)
                 ? store.state.hiddenTripIds
                 : [...store.state.hiddenTripIds, trip.id]
@@ -396,10 +401,10 @@ export const useBarkadaStore = create<BarkadaStore>()(
               )
               return { state: nextState }
             }
-            if (store.state.hiddenTripIds.includes(trip.id) && !store.state.lakads.some((item) => item.id === trip.id)) {
+            if (store.state.hiddenTripIds.includes(trip.id) && !localTrip) {
               return store
             }
-            if (!store.state.showTestTools && viewerRemovedFromTrip(trip, store.state.authUid)) {
+            if (lostAccess) {
               if (store.state.hiddenTripIds.includes(trip.id)) return store
               return { state: { ...store.state, hiddenTripIds: [...store.state.hiddenTripIds, trip.id] } }
             }
@@ -694,6 +699,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const pin = draft.pin?.trim() || ""
           if (pin && !isPin(pin)) return { ok: false, message: t(lang, "pinBad") }
 
+          let recoveredTrip: Trip | null = null
           if (memberId !== "new") {
             const member = trip.members.find((item) => item.id === memberId)
             if (!member) return { ok: false, message: t(lang, "obNeedClaim") }
@@ -706,23 +712,47 @@ export const useBarkadaStore = create<BarkadaStore>()(
               if (!localOk && !remoteOk && !last4Ok) {
                 return { ok: false, message: t(lang, pin ? "pinWrong" : "seatLocked") }
               }
-              trip = {
-                ...trip,
-                members: trip.members.map((item) =>
-                  item.id === memberId ? { ...item, claimedByUid: null } : item
-                ),
+              if (!localOk && !remoteOk && last4Ok) {
+                const recovered = await recoverSeatWithGcashRemote({
+                  tripId: trip.id,
+                  memberId,
+                  pin,
+                })
+                if (!recovered.ok) {
+                  return {
+                    ok: false,
+                    message: t(
+                      lang,
+                      recovered.reason === "offline"
+                        ? "joinOffline"
+                        : recovered.reason === "auth"
+                          ? "joinLookupFail"
+                          : "pinWrong"
+                    ),
+                  }
+                }
+                recoveredTrip = recovered.trip
+              } else {
+                trip = {
+                  ...trip,
+                  members: trip.members.map((item) =>
+                    item.id === memberId ? { ...item, claimedByUid: null } : item
+                  ),
+                }
               }
             }
           }
 
           const priorIds = new Set(trip.members.map((member) => member.id))
-          const remote = await claimSeatRemote({
-            tripId: trip.id,
-            memberId,
-            name: profile.name,
-            gcash: profile.gcash,
-            pin,
-          })
+          const remote = recoveredTrip
+            ? { ok: true as const, reason: "", trip: recoveredTrip }
+            : await claimSeatRemote({
+                tripId: trip.id,
+                memberId,
+                name: profile.name,
+                gcash: profile.gcash,
+                pin,
+              })
           if (!remote.ok) {
             if (remote.reason === "locked") return { ok: false, message: t(lang, "seatLocked") }
             if (remote.reason === "closed") return { ok: false, message: t(lang, "addSelfClosed") }
@@ -852,6 +882,27 @@ export const useBarkadaStore = create<BarkadaStore>()(
           set({ state: dropTrip(state, trip.id, { hiddenTripIds }) })
           return { ok: true, message: t(state.lang, "hidTrip").replace("{name}", trip.name) }
         },
+        forgetInaccessibleTrip: (tripId) => {
+          const { state } = get()
+          if (isSeedTripId(tripId) || !state.lakads.some((item) => item.id === tripId)) return
+          const hiddenTripIds = state.hiddenTripIds.includes(tripId)
+            ? state.hiddenTripIds
+            : [...state.hiddenTripIds, tripId]
+          set({ state: dropTrip(state, tripId, { hiddenTripIds }) })
+        },
+        setJoinCode: (tripId, joinCode) =>
+          set((store) => {
+            const trip = store.state.lakads.find((item) => item.id === tripId)
+            if (!trip || trip.joinCode === joinCode) return store
+            return {
+              state: {
+                ...store.state,
+                lakads: store.state.lakads.map((item) =>
+                  item.id === tripId ? { ...item, joinCode } : item
+                ),
+              },
+            }
+          }),
         resetDemo: () => {
           const { state } = get()
           const demo = seed(Date.now())

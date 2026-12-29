@@ -1,4 +1,4 @@
-const CACHE = "barkada-split-v4"
+const CACHE = "barkada-split-v5"
 const PRECACHE = [
   "/",
   "/manifest.webmanifest",
@@ -29,10 +29,23 @@ function isRscRequest(request, url) {
   return url.searchParams.has("_rsc")
 }
 
-async function putCache(request, response) {
+function rscCacheUrl(url) {
+  const key = new URL(url.toString())
+  key.searchParams.delete("_rsc")
+  return key.href
+}
+
+async function matchCached(request, url, rsc) {
+  const cache = await caches.open(CACHE)
+  if (rsc) return cache.match(rscCacheUrl(url), { ignoreVary: true })
+  return cache.match(request)
+}
+
+async function putCache(request, response, rsc = false) {
   if (!response || !response.ok) return
   const cache = await caches.open(CACHE)
-  await cache.put(request, response.clone())
+  const key = rsc ? new Request(rscCacheUrl(new URL(request.url))) : request
+  await cache.put(key, response.clone())
 }
 
 async function cacheFirst(request) {
@@ -71,13 +84,14 @@ async function matchNavigationFallback(request) {
   return caches.match("/")
 }
 
-async function networkThenCache(request, { timeoutMs, navigation }) {
-  const cached = await caches.match(request)
+async function networkThenCache(request, { timeoutMs, navigation, rsc = false }) {
+  const url = new URL(request.url)
+  const cached = await matchCached(request, url, rsc)
   try {
     const response = cached
       ? await fetchWithTimeout(request, timeoutMs)
       : await fetch(request)
-    await putCache(request, response)
+    await putCache(request, response, rsc)
     return response
   } catch {
     if (cached) return cached
@@ -119,8 +133,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   const navigation = isNavigationRequest(request)
-  if (navigation || isRscRequest(request, url)) {
-    event.respondWith(networkThenCache(request, { timeoutMs: NAV_TIMEOUT_MS, navigation }))
+  const rsc = isRscRequest(request, url)
+  if (navigation || rsc) {
+    event.respondWith(
+      networkThenCache(request, { timeoutMs: NAV_TIMEOUT_MS, navigation, rsc })
+    )
     return
   }
 

@@ -20,6 +20,12 @@ export type FlushTripDeps = {
   applyWritten: (trip: Trip, clearDirty: boolean) => void
   takenCodes: () => string[]
   onFailure: (reason: string) => void
+  /** Persist a server-resolved join code collision locally before retrying the write. */
+  onJoinCodeRenamed?: (id: string, joinCode: string) => void
+  /** True when this trip was previously synced (so a missing remote means lost access/deleted). */
+  isKnown?: (id: string) => boolean
+  /** Called when a previously synced trip is no longer readable (RLS revoked or deleted). */
+  onMissing?: (id: string) => void
   getBase?: (id: string) => TripBaseline | undefined
   sleep?: (ms: number) => Promise<void>
   /**
@@ -40,6 +46,10 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
     const trip = deps.liveTrip(id)
     if (!trip || isSeedRoster([trip])) return
     const remote = await deps.fetchRemote(id)
+    if (remote.status === "missing" && deps.isKnown?.(id)) {
+      deps.onMissing?.(id)
+      return
+    }
     if (remote.status === "error") {
       // Network/auth hiccup: stop burning attempts immediately. The dirty flag
       // stays set and the sync engine retries on a backed-off schedule.
@@ -54,9 +64,15 @@ export async function flushTripWith(id: string, deps: FlushTripDeps) {
       remote.status === "ok" ? (attempt >= FLUSH_ATTEMPTS - 1 ? false : remote.updatedAtIso || false) : null
     let result = await deps.upsert(next, cas)
     if (!result.ok && result.taken) {
-      const taken = deps.takenCodes().concat(next.joinCode)
-      const renamed = { ...next, joinCode: makeJoinCode(next.name, taken) }
-      result = await deps.upsert(renamed, cas)
+      const tried = deps.takenCodes().concat(next.joinCode)
+      for (let tries = 0; tries < 6 && !result.ok && result.taken; tries++) {
+        const code = makeJoinCode(next.name, tried)
+        tried.push(code)
+        const renamed = { ...next, joinCode: code }
+        deps.onJoinCodeRenamed?.(id, code)
+        const retried = await deps.upsert(renamed, cas)
+        result = retried.ok ? { ...retried, trip: retried.trip ?? renamed } : retried
+      }
     }
     if (result.stale) {
       lastReason = result.message || "stale"

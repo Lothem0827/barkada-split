@@ -201,7 +201,10 @@ async function flushTrip(id: string) {
       resetSyncHealth()
     },
     takenCodes: () => useBarkadaStore.getState().state.lakads.map((item) => item.joinCode),
+    onJoinCodeRenamed: (id, joinCode) => useBarkadaStore.getState().setJoinCode(id, joinCode),
     onFailure: toastSyncFailure,
+    isKnown: (id) => !!useBarkadaStore.getState().state.syncBase[id],
+    onMissing: (id) => useBarkadaStore.getState().forgetInaccessibleTrip(id),
     getBase: (tripId) => useBarkadaStore.getState().state.syncBase[tripId],
     sleep: pause,
     reclaimSeat: (trip) => reclaimSeat(trip.id),
@@ -291,9 +294,23 @@ function localNonSeedIds() {
 }
 
 async function pullKnownTrip(id: string, cancelled: () => boolean) {
+  // Only trips that were already synced before this pull started can be
+  // treated as deleted/reclaimed when the read comes back missing. A brand-new
+  // trip can finish its first insert while this read is in flight; otherwise
+  // the race below would forget the trip that just became known.
+  const knownBefore = !!useBarkadaStore.getState().state.syncBase[id]
   const remote = await fetchRemoteTrip(id)
   if (cancelled()) return
-  if (remote.status === "ok") applyIncoming(remote.payload, false)
+  if (remote.status === "ok") {
+    applyIncoming(remote.payload, false)
+    return
+  }
+  // A previously synced trip that can no longer be read was deleted or the
+  // viewer lost access (e.g. their seat was reclaimed on another phone), and
+  // RLS also blocks Realtime updates for them — drop the stale local copy.
+  if (remote.status === "missing" && knownBefore) {
+    useBarkadaStore.getState().forgetInaccessibleTrip(id)
+  }
 }
 
 async function pullHomeTrips(cancelled: () => boolean) {
