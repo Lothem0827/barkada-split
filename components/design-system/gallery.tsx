@@ -1,18 +1,22 @@
 "use client"
 
-import { AdmissionExpenseCardPanel } from "@/components/design-system/admission-expense-card"
 import { ActiveFilterPanel } from "@/components/design-system/active-filter"
+import { AlertPanel } from "@/components/design-system/alert"
 import { AmountDisplayPanel } from "@/components/design-system/amount-display"
 import { AvatarsPanel } from "@/components/design-system/avatars"
 import { BalanceReminderBannerPanel } from "@/components/design-system/balance-reminder-banner"
 import { BadgesPanel } from "@/components/design-system/badges"
 import { ButtonsPanel } from "@/components/design-system/buttons"
 import { BalanceSummaryGallery } from "@/components/design-system/balance-summary-panel"
+import { CardPanel } from "@/components/design-system/card"
 import { DetailsAccordionPanel } from "@/components/design-system/details-accordion"
+import { DrawerPanel } from "@/components/design-system/drawer"
 import { DropdownSelectPanel } from "@/components/design-system/dropdown-select"
+import { EmptyPanel } from "@/components/design-system/empty"
 import { ExpenseItemsCardPanel } from "@/components/design-system/expense-items-card"
 import { ExpenseSummaryRowPanel } from "@/components/design-system/expense-summary-row"
 import { ExpenseTicketPanel } from "@/components/design-system/expense-ticket"
+import { FormControlsPanel } from "@/components/design-system/form-controls"
 import { HeaderPanel } from "@/components/design-system/header"
 import { ItemListCardPanel } from "@/components/design-system/item-list-card"
 import { MemberCountBadgePanel } from "@/components/design-system/member-count-badge"
@@ -25,6 +29,11 @@ import { QuickActionBannerPanel } from "@/components/design-system/quick-action-
 import { Sample, titleCaseHeading } from "@/components/design-system/section"
 import { SectionHeaderLabelPanel } from "@/components/design-system/section-header-label"
 import { SelectChipPanel } from "@/components/design-system/select-chip"
+import { SelectPanel } from "@/components/design-system/select"
+import { SelectionControlsPanel } from "@/components/design-system/selection-controls"
+import { SeparatorPanel } from "@/components/design-system/separator"
+import { TabsPanel } from "@/components/design-system/tabs"
+import { ToastPanel } from "@/components/design-system/toast"
 import { FontsPanel, TokensPanel } from "@/components/design-system/tokens"
 import { TripCardPanel } from "@/components/design-system/trip-card"
 import { TripCodeBadgePanel } from "@/components/design-system/trip-code-badge"
@@ -37,19 +46,29 @@ const NAV = [
   { href: "#button", label: "Button" },
   { href: "#badge", label: "Badge" },
   { href: "#avatar", label: "Avatar" },
+  { href: "#checkbox-switch-toggle", label: "Checkbox · Switch · Toggle" },
+  { href: "#input-field", label: "Input · Textarea · Field · Label" },
+  { href: "#select", label: "Select" },
+  { href: "#dropdown-select", label: "Dropdown select" },
+  { href: "#select-chip", label: "Select chip" },
+  { href: "#active-filter", label: "Active filter" },
+  { href: "#details-accordion", label: "Details accordion" },
+  { href: "#alert", label: "Alert" },
+  { href: "#card", label: "Card" },
+  { href: "#empty", label: "Empty" },
+  { href: "#drawer", label: "Drawer" },
+  { href: "#tabs", label: "Tabs" },
+  { href: "#toast", label: "Toast" },
+  { href: "#separator", label: "Separator" },
   { href: "#amount-display", label: "Amount display" },
   { href: "#odometer-amount", label: "Odometer amount" },
   { href: "#payment-direction-indicator", label: "Payment direction indicator" },
-  { href: "#admission-expense-card", label: "Admission expense card" },
   { href: "#expense-summary-row", label: "Expense summary row" },
   { href: "#expense-ticket", label: "Expense ticket" },
   { href: "#expense-items-card", label: "Expense items card" },
   { href: "#item-list-card", label: "Item list card" },
-  { href: "#select-chip", label: "Select chip" },
-  { href: "#active-filter", label: "Active filter" },
   { href: "#trip-code-badge", label: "Trip code badge" },
   { href: "#trip-card", label: "Trip card" },
-  { href: "#details-accordion", label: "Details accordion" },
   { href: "#header", label: "Header" },
   { href: "#section-header-label", label: "Section header label" },
   { href: "#profile-menu", label: "Profile menu" },
@@ -58,7 +77,6 @@ const NAV = [
   { href: "#balance-reminder-banner", label: "Balance reminder banner" },
   { href: "#member-count-badge", label: "Member count badge" },
   { href: "#quick-action-banner", label: "Quick action banner" },
-  { href: "#dropdown-select", label: "Dropdown select" },
   { href: "#balance-summary-panel", label: "Balance summary" },
 ] as const
 
@@ -104,19 +122,29 @@ export function DesignSystemGallery() {
           <ButtonsPanel />
           <BadgesPanel />
           <AvatarsPanel />
+          <SelectionControlsPanel />
+          <FormControlsPanel />
+          <SelectPanel />
+          <DropdownSelectPanel />
+          <SelectChipPanel />
+          <ActiveFilterPanel />
+          <DetailsAccordionPanel />
+          <AlertPanel />
+          <CardPanel />
+          <EmptyPanel />
+          <DrawerPanel />
+          <TabsPanel />
+          <ToastPanel />
+          <SeparatorPanel />
           <AmountDisplayPanel />
           <OdometerAmountPanel />
           <PaymentDirectionIndicatorPanel />
-          <AdmissionExpenseCardPanel />
           <ExpenseSummaryRowPanel />
           <ExpenseTicketPanel />
           <ExpenseItemsCardPanel />
           <ItemListCardPanel />
-          <SelectChipPanel />
-          <ActiveFilterPanel />
           <TripCodeBadgePanel />
           <TripCardPanel />
-          <DetailsAccordionPanel />
           <HeaderPanel />
           <SectionHeaderLabelPanel />
           <ProfileMenuPanel />
@@ -125,7 +153,6 @@ export function DesignSystemGallery() {
           <BalanceReminderBannerPanel />
           <MemberCountBadgePanel />
           <QuickActionBannerPanel />
-          <DropdownSelectPanel />
           <BalanceSummaryGallery />
         </div>
       </main>

@@ -10,6 +10,7 @@ import {
   Section,
   StateRow,
 } from "@/components/design-system/section"
+import { Button } from "@/components/ui/button"
 import {
   ChevronIconButton,
   IconButton,
@@ -38,6 +39,32 @@ const TALLY_BUTTON_VARIANTS = [
 ] as const
 
 const TALLY_BUTTON_SIZES = ["sm", "md", "lg"] as const
+
+const BUTTON_VARIANTS = [
+  "default",
+  "outline",
+  "secondary",
+  "ghost",
+  "destructive",
+  "link",
+  "brand",
+  "inverse",
+  "brandLink",
+] as const
+
+const BUTTON_SIZES = [
+  "default",
+  "xs",
+  "sm",
+  "lg",
+  "touch",
+  "cta",
+  "dock",
+  "icon",
+  "icon-xs",
+  "icon-sm",
+  "icon-lg",
+] as const
 
 function ChevronIconDemo() {
   const [open, setOpen] = useState(false)
@@ -110,6 +137,42 @@ export function ButtonsPanel() {
             <DesignIcon name="plus" data-icon="inline-start" />
             Text
           </TallyButton>
+        </Sample>
+      </StateRow>
+      {BUTTON_VARIANTS.map((variant) => (
+        <StateRow key={variant} label={`button · ${variant}`}>
+          <Sample name="Button">
+            <Button variant={variant}>
+              <DesignIcon name="plus" data-icon="inline-start" />
+              Text
+            </Button>
+          </Sample>
+        </StateRow>
+      ))}
+      <StateRow label="button · sizes">
+        {BUTTON_SIZES.map((size) =>
+          size.startsWith("icon") ? (
+            <Sample key={size} name="Button">
+              <Button size={size} aria-label={`${size} button`}>
+                <DesignIcon name="plus" />
+              </Button>
+            </Sample>
+          ) : (
+            <Sample key={size} name="Button">
+              <Button size={size}>
+                <DesignIcon name="plus" data-icon="inline-start" />
+                Text
+              </Button>
+            </Sample>
+          )
+        )}
+      </StateRow>
+      <StateRow label="button · disabled">
+        <Sample name="Button">
+          <Button disabled>
+            <DesignIcon name="plus" data-icon="inline-start" />
+            Text
+          </Button>
         </Sample>
       </StateRow>
       <StateRow label="compose" className="flex-col items-start gap-3">

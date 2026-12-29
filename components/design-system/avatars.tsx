@@ -12,9 +12,11 @@ import {
 import { MemberAvatarStack } from "@/components/barkada/member-avatar"
 import { MemberAmountRow } from "@/components/barkada/member-share-row"
 import { avatarToneAt } from "@/lib/avatar-tones"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { InvitationMascotAvatar } from "@/components/ui/tally-avatar-compose"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 
+const AVATAR_SIZES = ["sm", "default", "lg"] as const
 const TALLY_AVATAR_SIZES = ["xs", "sm", "default", "lg"] as const
 const NO_IMAGE_NAMES = ["Ana", "Bea", "Carl", "Dina", "Ema", "Hana", "Jade"] as const
 
@@ -56,6 +58,27 @@ export function AvatarsPanel() {
           </div>
         </PreviewFrame>
       </InteractiveRow>
+      <StateRow label="avatar · sizes">
+        {AVATAR_SIZES.map((size) => (
+          <Sample key={size} name="Avatar">
+            <Avatar size={size}>
+              <AvatarFallback>SM</AvatarFallback>
+            </Avatar>
+          </Sample>
+        ))}
+      </StateRow>
+      <StateRow label="avatar · fallback">
+        <Sample name="Avatar">
+          <Avatar>
+            <AvatarFallback>C</AvatarFallback>
+          </Avatar>
+        </Sample>
+        <Sample name="Avatar">
+          <Avatar size="lg">
+            <AvatarFallback>ML</AvatarFallback>
+          </Avatar>
+        </Sample>
+      </StateRow>
       <StateRow label="no stroke">
         <PreviewFrame className="border-0 bg-surface">
           <div className="flex flex-wrap items-center gap-3">
