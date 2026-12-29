@@ -10,6 +10,13 @@
 
 # testing
 /coverage
+__pycache__/
+*.pyc
+
+# local e2e / smoke artifacts
+.cursor/e2e-artifacts/
+.cursor/*.png
+.cursor/*.log
 
 # next.js
 /.next/

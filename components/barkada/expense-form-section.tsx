@@ -1,6 +1,7 @@
 "use client"
 
-import { ChevronDownIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ReactNode } from "react"
 
 import { cn } from "cn"
@@ -32,12 +33,14 @@ export function ExpenseFormSection({
 
 export function ExpenseFormSectionHeader({
   label,
+  description,
   expanded,
   onToggle,
   selection,
   className,
 }: {
   label: string
+  description?: string
   expanded?: boolean
   onToggle?: () => void
   selection?: ReactNode
@@ -45,6 +48,7 @@ export function ExpenseFormSectionHeader({
 }) {
   const interactive = typeof onToggle === "function"
   const showSelection = expanded === false && selection
+  const showDescription = expanded === false && description
 
   return (
     <button
@@ -57,11 +61,16 @@ export function ExpenseFormSectionHeader({
         className
       )}
     >
-      <span className="w-auto shrink-0 text-base font-semibold text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="w-auto shrink-0 text-base font-semibold text-muted-foreground">{label}</span>
+        {showDescription ? (
+          <span className="truncate text-sm font-medium text-muted-foreground">{description}</span>
+        ) : null}
+      </span>
       <span className="flex w-auto shrink-0 items-center gap-2">
         {showSelection}
         {interactive ? (
-          <ChevronDownIcon
+          <DesignIcon name="expandProfileMenu"
             className={cn(
               "size-5 shrink-0 text-muted-foreground transition-transform",
               expanded === false && "-rotate-90"

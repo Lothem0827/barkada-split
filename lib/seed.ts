@@ -167,6 +167,8 @@ export function seed(now = Date.now()): AppState {
     authUid: "",
     lastSyncedAt: 0,
     dirtyIds: [],
+    syncBase: {},
+    pendingExpenseIds: {},
     pinHashes: {},
     recoveryPinHash: "",
     mockGoogleEmail: "",

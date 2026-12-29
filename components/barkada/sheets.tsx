@@ -1,14 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import { PlusIcon, XIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
-import {
-  BarkadaMemberInput,
-  type BarkadaMemberInputHandle,
-} from "@/components/barkada/barkada-member-input"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+
 import { CopyAction } from "@/components/barkada/copy-action"
+import { QrScanView } from "@/components/barkada/qr-scan-view"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -18,7 +16,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
@@ -27,156 +25,11 @@ import { estCalc, peso } from "@/lib/calc"
 import { sanitizeGcash } from "@/lib/gcash"
 import { toast } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
-import { markJustCreated, parseJoinCodeFromInput } from "@/lib/join-code"
-import { recentBarkadaNames, splitNameDraft } from "@/lib/member-names"
+import { joinPath, joinTargetFromInput } from "@/lib/join-code"
+import { splitNameDraft } from "@/lib/member-names"
 import { estMessage } from "@/lib/reminders"
 import { useBarkada } from "@/lib/store"
 import { activeMembers, type EstDraft } from "@/lib/types"
-
-export function TripSheet({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const router = useRouter()
-  const { state, createTrip } = useBarkada()
-  const { lang, profile, lakads } = state
-  const [name, setName] = useState("")
-  const [you, setYou] = useState(profile.name)
-  const [friends, setFriends] = useState<string[]>([])
-  const [gcash, setGcash] = useState(profile.gcash)
-  const [error, setError] = useState("")
-  const [isCreating, setIsCreating] = useState(false)
-  const creatingRef = useRef(false)
-  const rosterRef = useRef<BarkadaMemberInputHandle>(null)
-  const youName = you.trim() || profile.name.trim()
-  const suggestions = useMemo(
-    () => recentBarkadaNames(lakads, youName, friends),
-    [lakads, youName, friends]
-  )
-
-  return (
-    <Drawer
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setName("")
-          setFriends([])
-          setError("")
-          setIsCreating(false)
-          creatingRef.current = false
-        } else {
-          setYou(profile.name)
-          setGcash(profile.gcash)
-        }
-        onOpenChange(next)
-      }}
-      swipeDirection="down"
-      showSwipeHandle
-    >
-      <DrawerContent className="mx-auto">
-        <DrawerHeader>
-          <DrawerTitle>{t(lang, "newTrip")}</DrawerTitle>
-        </DrawerHeader>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="f-name">{t(lang, "tripName")}</FieldLabel>
-              <Input
-                id="f-name"
-                enterKeyHint="next"
-                maxLength={60}
-                value={name}
-                placeholder="La Union Sunset Run"
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            {!profile.name.trim() ? (
-              <Field>
-                <FieldLabel htmlFor="f-you">{t(lang, "yourName")}</FieldLabel>
-                <Input
-                  id="f-you"
-                  enterKeyHint="next"
-                  maxLength={24}
-                  value={you}
-                  placeholder="Carl"
-                  onChange={(event) => {
-                    setYou(event.target.value)
-                    if (error) setError("")
-                  }}
-                />
-              </Field>
-            ) : null}
-            <Field>
-              <FieldLabel htmlFor="f-others">{t(lang, "obRoster")}</FieldLabel>
-              <BarkadaMemberInput
-                key={open ? "open" : "closed"}
-                ref={rosterRef}
-                inputId="f-others"
-                lang={lang}
-                names={friends}
-                onChange={(next) => {
-                  setFriends(next)
-                  if (error) setError("")
-                }}
-                self={{
-                  name: youName,
-                  avatar: profile.avatar,
-                  label: t(lang, "obYouTreas"),
-                }}
-                suggestions={suggestions}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="f-gc">{t(lang, "gnum")}</FieldLabel>
-              <Input
-                id="f-gc"
-                type="tel"
-                inputMode="tel"
-                enterKeyHint="done"
-                className="font-mono"
-                maxLength={16}
-                value={gcash}
-                placeholder="09XX XXX XXXX"
-                onChange={(event) => setGcash(sanitizeGcash(event.target.value))}
-              />
-            </Field>
-            {error ? <FieldError>{error}</FieldError> : null}
-          </FieldGroup>
-        </div>
-        <DrawerFooter>
-          <Button
-            size="cta"
-            disabled={isCreating}
-            onClick={() => {
-              if (creatingRef.current) return
-              creatingRef.current = true
-              setIsCreating(true)
-              const extra = rosterRef.current?.commitDraft() ?? friends
-              const result = createTrip(name, youName, extra, gcash)
-              if (!result.ok) {
-                creatingRef.current = false
-                setIsCreating(false)
-                setError(result.message)
-                return
-              }
-              toast.add({ title: result.message, timeout: 1800 })
-              onOpenChange(false)
-              if (result.tripId) {
-                markJustCreated(result.tripId)
-                router.push("/lakad/" + result.tripId)
-              }
-            }}
-          >
-            {t(lang, "createTrip")}
-          </Button>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
-  )
-}
 
 export function MemberSheet({
   open,
@@ -250,7 +103,7 @@ export function MemberSheet({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
-      <DrawerContent className="mx-auto">
+      <DrawerContent className="mx-auto h-fit">
         <DrawerHeader>
           <DrawerTitle>{memberId ? t(lang, "edit") : t(lang, "addMember")}</DrawerTitle>
         </DrawerHeader>
@@ -325,55 +178,110 @@ export function JoinSheet({
   const { lang } = state
   const [code, setCode] = useState("")
   const [error, setError] = useState("")
+  const [mode, setMode] = useState<"code" | "scan">("code")
+
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setMode("code")
+      setError("")
+    }
+    onOpenChange(next)
+  }
+
+  function joinWith(raw: string, from: "code" | "scan" = "code") {
+    const target = joinTargetFromInput(raw)
+    if (!target) {
+      setError(t(lang, from === "scan" ? "joinScanInvalid" : "joinCodeNeed"))
+      return false
+    }
+    setError("")
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(15)
+    handleOpenChange(false)
+    router.push(joinPath(target.code, target.seat))
+    return true
+  }
 
   function go() {
-    const short = parseJoinCodeFromInput(code)
-    if (!short) {
-      setError(t(lang, "joinCodeNeed"))
-      return
-    }
-    onOpenChange(false)
-    router.push("/join/" + short)
+    joinWith(code, "code")
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
+    <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="down" showSwipeHandle>
       <DrawerContent className="mx-auto">
         <DrawerHeader>
-          <DrawerTitle>{t(lang, "joinViaCode")}</DrawerTitle>
-          <DrawerDescription>{t(lang, "obJoinCodeHint")}</DrawerDescription>
+          <DrawerTitle>
+            {mode === "scan" ? t(lang, "joinScanTitle") : t(lang, "joinViaCode")}
+          </DrawerTitle>
+          <DrawerDescription>
+            {mode === "scan" ? t(lang, "joinScanHint") : t(lang, "obJoinCodeHint")}
+          </DrawerDescription>
         </DrawerHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="join-code">{t(lang, "joinCodeLabel")}</FieldLabel>
-              <Input
-                id="join-code"
-                className="font-mono"
-                enterKeyHint="go"
-                autoComplete="off"
-                spellCheck={false}
-                value={code}
-                placeholder={t(lang, "joinCodePh")}
-                onChange={(event) => {
-                  setCode(event.target.value)
-                  setError("")
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    go()
-                  }
-                }}
-              />
-            </Field>
-            {error ? <FieldError>{error}</FieldError> : null}
-          </FieldGroup>
+          {mode === "scan" ? (
+            <div className="flex flex-col gap-3">
+              <QrScanView lang={lang} onScan={(raw) => joinWith(raw, "scan")} />
+              {error ? <FieldError>{error}</FieldError> : null}
+            </div>
+          ) : (
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="join-code">{t(lang, "joinCodeLabel")}</FieldLabel>
+                <Input
+                  id="join-code"
+                  className="font-mono"
+                  enterKeyHint="go"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={code}
+                  placeholder={t(lang, "joinCodePh")}
+                  onChange={(event) => {
+                    setCode(event.target.value)
+                    setError("")
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault()
+                      go()
+                    }
+                  }}
+                />
+              </Field>
+              {error ? <FieldError>{error}</FieldError> : null}
+            </FieldGroup>
+          )}
         </div>
         <DrawerFooter>
-          <Button size="cta" onClick={go}>
-            {t(lang, "obJoinIn")}
-          </Button>
+          {mode === "scan" ? (
+            <Button
+              type="button"
+              size="cta"
+              variant="outline"
+              onClick={() => {
+                setError("")
+                setMode("code")
+              }}
+            >
+              {t(lang, "joinScanEnterCode")}
+            </Button>
+          ) : (
+            <>
+              <Button size="cta" onClick={go}>
+                {t(lang, "obJoinIn")}
+              </Button>
+              <Button
+                type="button"
+                size="cta"
+                variant="outline"
+                onClick={() => {
+                  setError("")
+                  setMode("scan")
+                }}
+              >
+                <DesignIcon name="qr" data-icon="inline-start" />
+                {t(lang, "joinScanCta")}
+              </Button>
+            </>
+          )}
         </DrawerFooter>
       </DrawerContent>
     </Drawer>
@@ -484,7 +392,7 @@ export function EstimatorSheet({
                 aria-label={t(lang, "del")}
                 onClick={() => setDraft({ ...draft, rows: draft.rows.filter((_, i) => i !== index) })}
               >
-                <XIcon />
+                <DesignIcon name="close" />
               </Button>
             </div>
           ))}
@@ -493,7 +401,7 @@ export function EstimatorSheet({
             variant="outline"
             onClick={() => setDraft({ ...draft, rows: [...draft.rows, { name: "", price: "" }] })}
           >
-            <PlusIcon data-icon="inline-start" />
+            <DesignIcon name="plus" data-icon="inline-start" />
             {t(lang, "estAdd")}
           </Button>
           <FieldGroup>
@@ -567,7 +475,7 @@ export function EstimatorSheet({
                   </span>
                   <span className="font-mono">{peso(calc.buf)}</span>
                 </div>
-                <div className="flex justify-between gap-2 font-heading text-xl font-extrabold">
+                <div className="flex justify-between gap-2 font-heading text-xl font-bold">
                   <span>{t(lang, "estPer")}</span>
                   <span className="font-mono">{peso(calc.per)}</span>
                 </div>

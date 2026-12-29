@@ -17,7 +17,7 @@ import { fmtAgo, peso } from "@/lib/calc"
 import { t } from "@/lib/i18n"
 import { canCancelSent, canConfirmPayment, canRevertConfirmed } from "@/lib/payments"
 import { useBarkada } from "@/lib/store"
-import { memberName, type Payment } from "@/lib/types"
+import { isRemovedViewer, memberName, type Payment } from "@/lib/types"
 
 export function HatianActionSheet({
   payment,
@@ -34,10 +34,11 @@ export function HatianActionSheet({
   if (!trip || !payment) return null
 
   const { lang, as } = state
+  const readOnly = isRemovedViewer(state, trip)
   const current = payment
-  const showConfirm = canConfirmPayment(as, trip, current)
-  const showCancel = canCancelSent(as, trip, current)
-  const showRevert = canRevertConfirmed(as, trip, current)
+  const showConfirm = !readOnly && canConfirmPayment(as, trip, current)
+  const showCancel = !readOnly && canCancelSent(as, trip, current)
+  const showRevert = !readOnly && canRevertConfirmed(as, trip, current)
   const showUndo = showCancel || showRevert
 
   function close() {

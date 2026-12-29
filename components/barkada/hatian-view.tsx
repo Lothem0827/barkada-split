@@ -1,14 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import {
-  BellIcon,
-  CopyIcon,
-  CrownIcon,
-  PartyPopperIcon,
-} from "lucide-react"
+import { CopyIcon, CrownIcon, HourglassIcon, PartyPopperIcon } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
+import { DesignIcon } from "@/components/design-system/icons"
 import { HatianActionSheet } from "@/components/barkada/hatian-action-sheet"
 import { PaymentHistoryCard } from "@/components/barkada/payment-history-card"
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
@@ -19,16 +15,22 @@ import {
 } from "@/components/barkada/settlement-card"
 import { MascotAvatar } from "@/components/barkada/tali-strip"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
+import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Drawer,
   DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Textarea } from "@/components/ui/textarea"
+import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { toast } from "@/components/ui/toast"
 import {
   balances,
@@ -41,6 +43,7 @@ import {
 import { signTaliNudge } from "@/lib/companion-ai"
 import { sulkMeta, t, type CopyKey } from "@/lib/i18n"
 import {
+  canCancelSent,
   canConfirmTransfer,
   canMarkTransferSent,
   canNudgeTransfer,
@@ -49,12 +52,19 @@ import {
 import { reminder } from "@/lib/reminders"
 import { useBarkada } from "@/lib/store"
 import {
+  DAY,
   PERSONAS,
+  activeMembers,
   hasCooldownNudge,
+  isRemovedViewer,
   isTreasurer,
   memberName,
+  nudgeCooldownForTrip,
+  nudgeCooldownRemainingMs,
   pairSeenZonedCount,
+  sulkStartForTrip,
   type Lang,
+  type Nudge,
   type Persona,
   type Transfer,
   type Trip,
@@ -85,12 +95,15 @@ export function HatianView({
   onOpenWrapped: () => void
 }) {
   const store = useBarkada()
-  const { state, trip, now, markPaid, confirmPayment, sendNudge } = store
-  const treasurer = trip ? isTreasurer(state, trip) : false
+  const { state, trip, now, markPaid, confirmPayment, undoPayment, sendNudge } = store
+  const offset = state.offset || 0
+  const readOnly = !!trip && isRemovedViewer(state, trip)
+  const treasurer = trip && !readOnly ? isTreasurer(state, trip) : false
   const [hatianScope, setHatianScope] = useState<HatianScope>(treasurer ? "all" : "mine")
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [expandedMathId, setExpandedMathId] = useState<string | null>(null)
   const [nudgeKey, setNudgeKey] = useState<string | null>(null)
+  const [cooldownKey, setCooldownKey] = useState<string | null>(null)
   const [cardPersona, setCardPersona] = useState<Record<string, Persona>>({})
   const [settleFilter, setSettleFilter] = useState<SettleFilter>("all")
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all")
@@ -117,6 +130,8 @@ export function HatianView({
   useEffect(() => {
     if (!focusKey) return
     setNudgeKey(null)
+    setCooldownKey(null)
+    setSettleFilter("all")
     setHatianScope((scope) => {
       if (scope === "all") return scope
       const [from, to] = focusKey.split(">")
@@ -131,6 +146,8 @@ export function HatianView({
   }, [focusKey, onFocused, state.as])
 
   if (!trip) return null
+  const cooldownMs = nudgeCooldownForTrip(trip)
+  const sulkStartDays = sulkStartForTrip(trip)
   const { lang, as, persona } = state
   const list = transfers(trip)
   const mine = list.filter((row) => row.from === as || row.to === as)
@@ -153,20 +170,48 @@ export function HatianView({
   const visible = scopeList.filter((row) => {
     const pending = sent.find((payment) => payment.from === row.from && payment.to === row.to)
     const days = daysOwed(trip, row.from, now)
-    const overdue = sulkMeta(lang, days).level >= 3
+    const overdue = sulkMeta(lang, days, sulkStartDays).level >= 3
     if (settleFilter === "needsConfirm") return !!pending
     if (settleFilter === "overdue") return overdue && !pending
     return true
   })
+  const settleCounts: Record<SettleFilter, number> = {
+    all: scopeList.length,
+    needsConfirm: scopeList.filter((row) =>
+      sent.some((payment) => payment.from === row.from && payment.to === row.to)
+    ).length,
+    overdue: scopeList.filter((row) => {
+      const pending = sent.some(
+        (payment) => payment.from === row.from && payment.to === row.to
+      )
+      return !pending && sulkMeta(lang, daysOwed(trip, row.from, now), sulkStartDays).level >= 3
+    }).length,
+  }
+  const settleEmpty: Record<Exclude<SettleFilter, "all">, CopyKey> = {
+    needsConfirm: "filterEmptyNeedsConfirm",
+    overdue: "filterEmptyOverdue",
+  }
 
   const history = done.filter((payment) => {
     if (historyFilter === "onTime") return !payment.daysLate
     if (historyFilter === "delayed") return !!payment.daysLate
     return true
   })
+  const historyCounts: Record<HistoryFilter, number> = {
+    all: done.length,
+    onTime: done.filter((payment) => !payment.daysLate).length,
+    delayed: done.filter((payment) => !!payment.daysLate).length,
+  }
+  const historyEmpty: Record<Exclude<HistoryFilter, "all">, CopyKey> = {
+    onTime: "filterEmptyOnTime",
+    delayed: "filterEmptyDelayed",
+  }
 
   const nudgeRow = nudgeKey
     ? list.find((row) => keyOf(row) === nudgeKey) ?? null
+    : null
+  const cooldownRow = cooldownKey
+    ? list.find((row) => keyOf(row) === cooldownKey) ?? null
     : null
 
   return (
@@ -200,6 +245,15 @@ export function HatianView({
           title={t(lang, "settle")}
           onFilter={() => setSettleFilterOpen(true)}
         />
+        {settleFilter !== "all" ? (
+          <div className="flex w-full flex-wrap items-center gap-2 px-2">
+            <ActiveFilterChip
+              label={t(lang, settleFilter === "needsConfirm" ? "filterNeedsConfirm" : "filterOverdue")}
+              clearLabel={t(lang, "filterClear")}
+              onClear={() => setSettleFilter("all")}
+            />
+          </div>
+        ) : null}
 
         {visible.length ? (
           <div className="flex w-full flex-col gap-2">
@@ -210,22 +264,20 @@ export function HatianView({
               )
               const role = hatianViewerRole(as, trip.treasurer, row.from, row.to)
               const days = daysOwed(trip, row.from, now)
-              const meta = sulkMeta(lang, days)
+              const meta = sulkMeta(lang, days, sulkStartDays)
               const fromName = memberName(trip, row.from)
               const toName = memberName(trip, row.to)
               const showConfirm =
-                !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
+                !readOnly && !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
               const showMarkPaid =
-                !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
+                !readOnly && !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
+              const showIvePaid = showMarkPaid && role === "debtor"
+              const showMarkPaidBehalf =
+                showMarkPaid && (role === "creditor" || role === "treasurer_overseeing")
+              const showUndo = !readOnly && !!pending && canCancelSent(as, trip, pending)
+              const showWaiting = !readOnly && !!pending && role === "debtor"
               const showNudge =
-                canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
-              const nudgeLocked = hasCooldownNudge(
-                trip.nudges,
-                row.from,
-                row.to,
-                trip.treasurer,
-                now
-              )
+                !readOnly && canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
               const showSulk = meta.level >= 3 && !pending
               const portrait: SettlementPortrait = showConfirm
                 ? "celebration"
@@ -234,9 +286,11 @@ export function HatianView({
                   : "current"
               const cta: SettlementCta = showConfirm
                 ? "confirm"
-                : showMarkPaid
-                  ? "markPaid"
-                  : "none"
+                : showIvePaid
+                  ? "ivePaid"
+                  : showMarkPaidBehalf
+                    ? "markPaid"
+                    : "none"
               const subtitle =
                 role === "debtor"
                   ? t(lang, "youPay").replace("{name}", toName)
@@ -258,29 +312,67 @@ export function HatianView({
                   amountCents={row.pay}
                   portrait={portrait}
                   days={days}
+                  sulkStartDays={sulkStartDays}
                   sulkName={fromName}
                   showSulk={showSulk}
                   cta={cta}
                   expanded={expanded}
                   showNudge={showNudge}
-                  nudgeLocked={nudgeLocked}
                   payBusy={payBusy}
+                  waitingText={
+                    showWaiting
+                      ? t(lang, "sentWait").replace("{name}", toName)
+                      : undefined
+                  }
+                  undoLabel={
+                    showUndo
+                      ? role === "debtor"
+                        ? t(lang, "cancel")
+                        : t(lang, "notPaidYetUndo")
+                      : undefined
+                  }
                   onToggleExpand={() =>
                     setExpandedMathId((current) => (current === mathId ? null : mathId))
                   }
-                  onNudge={() => setNudgeKey(key)}
+                  onNudge={() => {
+                    const remaining = nudgeCooldownRemainingMs(
+                      trip.nudges,
+                      row.from,
+                      row.to,
+                      trip.treasurer,
+                      now,
+                      cooldownMs
+                    )
+                    if (remaining > 0) {
+                      setNudgeKey(null)
+                      setCooldownKey(key)
+                      return
+                    }
+                    setCooldownKey(null)
+                    setNudgeKey(key)
+                  }}
                   onConfirm={
-                    pending
+                    pending && showConfirm
                       ? () => runPay(() => confirmPayment(pending.id))
                       : undefined
                   }
-                  onMarkPaid={() =>
+                  onMarkPaid={() => {
+                    if (readOnly) return
                     runPay(() => markPaid(row.from, row.to, row.amount))
+                  }}
+                  onUndo={
+                    pending && showUndo
+                      ? () => runPay(() => undoPayment(pending.id))
+                      : undefined
                   }
                   cardRef={(node) => {
                     cardRefs.current[key] = node
                   }}
-                  className={focusKey === key ? "ring-2 ring-ring ring-offset-2" : undefined}
+                  className={
+                    focusKey === key
+                      ? "rounded-4xl ring-2 ring-brand ring-offset-2 ring-offset-surface"
+                      : undefined
+                  }
                 >
                   {expanded ? (
                     <MathBreakdown trip={trip} row={row} lang={lang} viewerId={as} />
@@ -289,6 +381,13 @@ export function HatianView({
               )
             })}
           </div>
+        ) : settleFilter !== "all" && scopeList.length > 0 ? (
+          <FilteredEmpty
+            message={t(lang, settleEmpty[settleFilter])}
+            showAllLabel={t(lang, "filterShowAll")}
+            onShowAll={() => setSettleFilter("all")}
+            className="w-full"
+          />
         ) : list.length && hatianScope === "mine" ? (
           <Empty className="w-full border">
             <EmptyHeader>
@@ -326,25 +425,43 @@ export function HatianView({
             title={t(lang, "payments")}
             onFilter={() => setHistoryFilterOpen(true)}
           />
-          <div className="flex w-full flex-col gap-2">
-            {history.map((payment) => {
-              const fromName = memberName(trip, payment.from)
-              const toName = memberName(trip, payment.to)
-              const meta = payment.daysLate
-                ? t(lang, "daysBeforePaying").replace("{n}", String(payment.daysLate))
-                : t(lang, "paidOnTime")
-              return (
-                <PaymentHistoryCard
-                  key={payment.id}
-                  fromName={fromName}
-                  toName={toName}
-                  meta={`${fmtDate(payment.ts)} · ${meta}`}
-                  amountCents={payment.amount}
-                  onClick={() => setSelectedPaymentId(payment.id)}
-                />
-              )
-            })}
-          </div>
+          {historyFilter !== "all" ? (
+            <div className="flex w-full flex-wrap items-center gap-2 px-2">
+              <ActiveFilterChip
+                label={t(lang, historyFilter === "onTime" ? "filterOnTime" : "filterDelayed")}
+                clearLabel={t(lang, "filterClear")}
+                onClear={() => setHistoryFilter("all")}
+              />
+            </div>
+          ) : null}
+          {history.length ? (
+            <div className="flex w-full flex-col gap-2">
+              {history.map((payment) => {
+                const fromName = memberName(trip, payment.from)
+                const toName = memberName(trip, payment.to)
+                const meta = payment.daysLate
+                  ? t(lang, "daysBeforePaying").replace("{n}", String(payment.daysLate))
+                  : t(lang, "paidOnTime")
+                return (
+                  <PaymentHistoryCard
+                    key={payment.id}
+                    fromName={fromName}
+                    toName={toName}
+                    meta={`${fmtDate(payment.ts)} · ${meta}`}
+                    amountCents={payment.amount}
+                    onClick={() => setSelectedPaymentId(payment.id)}
+                  />
+                )
+              })}
+            </div>
+          ) : (
+            <FilteredEmpty
+              message={t(lang, historyEmpty[historyFilter as Exclude<HistoryFilter, "all">])}
+              showAllLabel={t(lang, "filterShowAll")}
+              onShowAll={() => setHistoryFilter("all")}
+              className="w-full"
+            />
+          )}
         </section>
       ) : null}
 
@@ -357,7 +474,7 @@ export function HatianView({
       />
 
       <Drawer open={settleFilterOpen} onOpenChange={setSettleFilterOpen} swipeDirection="down" showSwipeHandle>
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>
@@ -378,7 +495,7 @@ export function HatianView({
                   setSettleFilterOpen(false)
                 }}
               >
-                {t(lang, key)}
+                {`${t(lang, key)} (${settleCounts[value]})`}
               </Button>
             ))}
           </div>
@@ -386,7 +503,7 @@ export function HatianView({
       </Drawer>
 
       <Drawer open={historyFilterOpen} onOpenChange={setHistoryFilterOpen} swipeDirection="down" showSwipeHandle>
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>
@@ -407,12 +524,34 @@ export function HatianView({
                   setHistoryFilterOpen(false)
                 }}
               >
-                {t(lang, key)}
+                {`${t(lang, key)} (${historyCounts[value]})`}
               </Button>
             ))}
           </div>
         </DrawerContent>
       </Drawer>
+
+      <NudgeCooldownSheet
+        key={cooldownKey ?? "cooldown-closed"}
+        open={!!cooldownRow}
+        lang={lang}
+        nudges={trip.nudges}
+        debtorId={cooldownRow?.from ?? ""}
+        creditorId={cooldownRow?.to ?? ""}
+        treasurerId={trip.treasurer}
+        cooldownMs={cooldownMs}
+        offset={offset}
+        now={now}
+        onOpenChange={(open) => {
+          if (!open) setCooldownKey(null)
+        }}
+        onNudgeNow={() => {
+          if (!cooldownRow) return
+          const key = keyOf(cooldownRow)
+          setCooldownKey(null)
+          setNudgeKey(key)
+        }}
+      />
 
       <Drawer
         open={!!nudgeRow}
@@ -422,79 +561,155 @@ export function HatianView({
         swipeDirection="down"
         showSwipeHandle
       >
-        <DrawerContent className="mx-auto">
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "nudge")}</DrawerTitle>
+            <DrawerDescription>{t(lang, "nudgeSheetBody")}</DrawerDescription>
           </DrawerHeader>
           {nudgeRow ? (
-            <div className="px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-              <NudgeComposer
-                trip={trip}
-                row={nudgeRow}
-                lang={lang}
-                tone={personaOf(keyOf(nudgeRow))}
-                preview={signTaliNudge(
-                  reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
-                    fromTreasurer:
-                      hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                      "treasurer_overseeing",
-                  })
-                )}
-                nudgeLocked={hasCooldownNudge(
-                  trip.nudges,
+            <NudgeComposer
+              key={keyOf(nudgeRow)}
+              trip={trip}
+              row={nudgeRow}
+              lang={lang}
+              tone={personaOf(keyOf(nudgeRow))}
+              preview={signTaliNudge(
+                reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
+                  fromTreasurer:
+                    hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                    "treasurer_overseeing",
+                })
+              )}
+              nudgeLocked={hasCooldownNudge(
+                trip.nudges,
+                nudgeRow.from,
+                nudgeRow.to,
+                trip.treasurer,
+                now,
+                cooldownMs
+              )}
+              fromTreasurer={
+                hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
+                "treasurer_overseeing"
+              }
+              seenCount={pairSeenZonedCount(
+                trip.nudges,
+                nudgeRow.from,
+                nudgeRow.to,
+                trip.treasurer
+              )}
+              onTone={(next) =>
+                setCardPersona((prev) => ({ ...prev, [keyOf(nudgeRow)]: next }))
+              }
+              onNudge={(message) => {
+                const result = sendNudge(
                   nudgeRow.from,
                   nudgeRow.to,
-                  trip.treasurer,
-                  now
-                )}
-                fromTreasurer={
-                  hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                  "treasurer_overseeing"
-                }
-                seenCount={pairSeenZonedCount(
-                  trip.nudges,
-                  nudgeRow.from,
-                  nudgeRow.to,
-                  trip.treasurer
-                )}
-                onTone={(next) =>
-                  setCardPersona((prev) => ({ ...prev, [keyOf(nudgeRow)]: next }))
-                }
-                onNudge={() => {
-                  const result = sendNudge(
-                    nudgeRow.from,
-                    nudgeRow.to,
-                    nudgeRow.amount,
-                    personaOf(keyOf(nudgeRow)),
-                    signTaliNudge(
-                      reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
-                        fromTreasurer:
-                          hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                          "treasurer_overseeing",
-                      })
-                    )
-                  )
-                  toast.add({ title: result.message, timeout: 1800 })
-                  setNudgeKey(null)
-                }}
-                onCopy={() =>
-                  onCopy(
-                    signTaliNudge(
-                      reminder(trip, nudgeRow, personaOf(keyOf(nudgeRow)), "tl", now, {
-                        fromTreasurer:
-                          hatianViewerRole(as, trip.treasurer, nudgeRow.from, nudgeRow.to) ===
-                          "treasurer_overseeing",
-                      })
-                    ),
-                    t(lang, "msgCopied")
-                  )
-                }
-              />
-            </div>
+                  nudgeRow.amount,
+                  personaOf(keyOf(nudgeRow)),
+                  message
+                )
+                toast.add({ title: result.message, timeout: 1800 })
+                setNudgeKey(null)
+              }}
+              onCopy={(message) => onCopy(message, t(lang, "msgCopied"))}
+            />
           ) : null}
         </DrawerContent>
       </Drawer>
     </div>
+  )
+}
+
+function formatNudgeCooldown(ms: number) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const minutes = Math.floor((totalSec % 3600) / 60)
+  const seconds = totalSec % 60
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+}
+
+function NudgeCooldownSheet({
+  open,
+  lang,
+  nudges,
+  debtorId,
+  creditorId,
+  treasurerId,
+  cooldownMs,
+  offset,
+  now,
+  onOpenChange,
+  onNudgeNow,
+}: {
+  open: boolean
+  lang: Lang
+  nudges: Nudge[] | undefined
+  debtorId: string
+  creditorId: string
+  treasurerId: string
+  cooldownMs: number
+  offset: number
+  now: number
+  onOpenChange: (open: boolean) => void
+  onNudgeNow: () => void
+}) {
+  const [liveRemaining, setLiveRemaining] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const id = window.setInterval(() => {
+      setLiveRemaining(
+        nudgeCooldownRemainingMs(
+          nudges,
+          debtorId,
+          creditorId,
+          treasurerId,
+          Date.now() + offset * DAY,
+          cooldownMs
+        )
+      )
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [open, nudges, debtorId, creditorId, treasurerId, cooldownMs, offset])
+
+  const remaining = open
+    ? (liveRemaining ??
+      nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now, cooldownMs))
+    : 0
+  const ready = remaining <= 0
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down" showSwipeHandle>
+      <DrawerContent className="mx-auto h-fit">
+        <DrawerHeader className="items-center gap-1 pb-2 text-center">
+          <span className="mb-2 flex size-12 items-center justify-center rounded-2xl bg-brand/10 text-brand-muted">
+            <HourglassIcon className="size-6" aria-hidden />
+          </span>
+          <DrawerTitle>{t(lang, "nudgeCooldownTitle")}</DrawerTitle>
+          <DrawerDescription>{t(lang, "nudgeCooldownBody")}</DrawerDescription>
+        </DrawerHeader>
+        <div className="flex flex-col gap-4 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+          <p
+            className="rounded-2xl bg-muted px-4 py-4 text-center font-heading text-4xl font-bold tabular-nums text-foreground"
+            aria-live="polite"
+          >
+            {formatNudgeCooldown(remaining)}
+          </p>
+          {ready ? (
+            <Button type="button" size="cta" onClick={onNudgeNow}>
+              <DesignIcon name="nudge" data-icon="inline-start" />
+              {t(lang, "nudgeNow")}
+            </Button>
+          ) : (
+            <Button type="button" size="cta" variant="outline" onClick={() => onOpenChange(false)}>
+              {t(lang, "nudgeLater")}
+            </Button>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
   )
 }
 
@@ -520,60 +735,107 @@ function NudgeComposer({
   fromTreasurer: boolean
   seenCount: number
   onTone: (persona: Persona) => void
-  onNudge: () => void
-  onCopy: () => boolean | void | Promise<boolean | void>
+  onNudge: (message: string) => void
+  onCopy: (message: string) => boolean | void | Promise<boolean | void>
 }) {
   const fromName = memberName(trip, row.from)
   const toName = memberName(trip, row.to)
+  const toneIndex = Math.max(
+    0,
+    activeMembers(trip).findIndex((member) => member.id === row.from)
+  )
+  // Keep edits scoped to the generated message they started from, so picking
+  // another tone swaps in that tone's fresh parinig.
+  const [draft, setDraft] = useState<{ base: string; text: string } | null>(null)
+  const message = draft && draft.base === preview ? draft.text : preview
+  const outgoing = message.trim() ? message : preview
+
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold">
-          {fromTreasurer ? (
-            <span className="inline-flex items-center gap-1">
-              <CrownIcon className="size-3.5" />
-              {t(lang, "treasAssistNudge")}
-            </span>
-          ) : (
-            t(lang, "tonePill").replace("{persona}", t(lang, PERSONA_COPY[tone]))
-          )}
-        </p>
-        {nudgeLocked ? (
-          <Badge variant="secondary">
-            <BellIcon className="size-3.5" />
-            {t(lang, "nudgedPending")}
-          </Badge>
-        ) : seenCount > 0 ? (
-          <Badge variant="secondary">{t(lang, "seenZoner").replace("{n}", String(seenCount))}</Badge>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <MascotAvatar />
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {PERSONAS.map((item) => (
-            <Button
-              key={item.id}
-              type="button"
-              size="xs"
-              variant={tone === item.id ? "default" : "outline"}
-              className="min-h-[34px] rounded-full px-2.5 text-xs font-bold"
-              onClick={() => onTone(item.id)}
-            >
-              {t(lang, PERSONA_COPY[item.id])}
-            </Button>
-          ))}
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+        <div className="flex items-center gap-3 rounded-2xl bg-muted p-3">
+          <TallyAvatar name={fromName} toneIndex={toneIndex} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-2xs font-bold tracking-wide text-brand-muted uppercase">
+              {trip.name}
+            </p>
+            <p className="truncate font-heading text-base font-bold text-foreground">
+              {t(lang, "nudgeInApp").replace("{name}", fromName)}
+            </p>
+          </div>
+          <span className="shrink-0 font-heading text-lg font-bold text-foreground tabular-nums">
+            {peso(row.amount)}
+          </span>
         </div>
+
+        {fromTreasurer ? (
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-muted">
+            <CrownIcon className="size-3.5" aria-hidden />
+            {t(lang, "treasAssistNudge")}
+          </p>
+        ) : null}
+
+        <div className="flex items-start gap-2.5">
+          <MascotAvatar />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <p className="text-sm leading-none font-medium">{t(lang, "nudgeToneLabel")}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {PERSONAS.map((item) => {
+                const active = tone === item.id
+                return (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    size="xs"
+                    variant={active ? "default" : "outline"}
+                    aria-pressed={active}
+                    className="h-8 rounded-full px-3 text-xs font-semibold"
+                    onClick={() => onTone(item.id)}
+                  >
+                    {t(lang, PERSONA_COPY[item.id])}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        <Field>
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor="nudge-message">{t(lang, "nudgeMessageLabel")}</FieldLabel>
+            {nudgeLocked ? (
+              <Badge variant="secondary">
+                <DesignIcon name="nudge" className="size-3.5" aria-hidden />
+                {t(lang, "nudgedPending")}
+              </Badge>
+            ) : seenCount > 0 ? (
+              <Badge variant="secondary">
+                {t(lang, "seenZoner").replace("{n}", String(seenCount))}
+              </Badge>
+            ) : null}
+          </div>
+          <Textarea
+            id="nudge-message"
+            rows={5}
+            maxLength={600}
+            value={message}
+            className="min-h-32 leading-relaxed"
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft({ base: preview, text: value })
+            }}
+          />
+        </Field>
       </div>
-      <p className="rounded-lg border bg-muted/40 p-3 text-sm whitespace-pre-wrap wrap-break-word">{preview}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
+
+      <DrawerFooter>
         <Button
           type="button"
-          variant="secondary"
-          className="min-h-[42px] w-full"
+          size="cta"
           disabled={nudgeLocked}
-          onClick={onNudge}
+          onClick={() => onNudge(outgoing)}
         >
-          <BellIcon data-icon="inline-start" />
+          <DesignIcon name="nudge" data-icon="inline-start" />
           {nudgeLocked
             ? t(lang, "nudgedPending")
             : fromTreasurer
@@ -581,16 +843,16 @@ function NudgeComposer({
               : t(lang, "taliNudge")}
         </Button>
         <CopyAction
-          variant="secondary"
-          className="min-h-[42px] w-full"
+          variant="outline"
+          size="cta"
           copiedLabel={t(lang, "copyDone")}
-          onCopy={onCopy}
+          onCopy={() => onCopy(outgoing)}
         >
           <CopyIcon data-icon="inline-start" />
           {t(lang, "copyForGc")}
         </CopyAction>
-      </div>
-    </div>
+      </DrawerFooter>
+    </>
   )
 }
 

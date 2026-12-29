@@ -1,7 +1,8 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ComponentProps } from "react"
-import { Link2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "cn"
@@ -22,7 +23,7 @@ export function InviteButton({
       )}
       {...props}
     >
-      <Link2Icon className="size-4" data-icon="inline-start" />
+      <DesignIcon name="link" className="size-4" data-icon="inline-start" />
       {children}
     </Button>
   )

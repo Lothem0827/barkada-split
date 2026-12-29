@@ -2,16 +2,24 @@ import { isKeepablePhotoUrl } from "@/lib/image-utils"
 import { joinCodeFromId, normalizeJoinCode } from "@/lib/join-code"
 import {
   ACTIVITY_LOG_CAP,
+  EXPENSE_PHOTO_CAP,
+  NUDGE_COOLDOWN_MS,
+  SULK_START_DEFAULT_DAYS,
   isActivityCategory,
+  sanitizeNudgeCooldown,
+  sanitizeSulkStartDays,
   isEmergencyAction,
   isNudgeStatus,
   PERSONA_IDS,
   uiLang,
   type ActivityLogItem,
+  type CrownPass,
   type EmergencyLogEntry,
   type CustomKind,
   type Expense,
   type ExpenseEditProposal,
+  type ExpenseEditRejection,
+  type ExpensePhoto,
   type Item,
   type Lang,
   type Member,
@@ -21,6 +29,7 @@ import {
   type PersonDiscount,
   type Persona,
   type RoundTo,
+  type SeatRequest,
   type SplitFields,
   type SplitMethod,
   type TreatGift,
@@ -38,12 +47,34 @@ function b64d(text: string) {
 }
 
 function stripHeavyPhotos(trip: Trip): Trip {
-  const keep = (url?: string | null) => url && !url.startsWith("data:") && url.length <= 2000
+  const keep = (url?: string | null) => !!url && !url.startsWith("data:") && url.length <= 2000
   const next: Trip = {
     ...trip,
     expenses: trip.expenses.map((expense) => {
+      const photos = (expense.photos || [])
+        .filter((photo) => keep(photo.url))
+        .map((photo) => {
+          if (!photo.thumbUrl || keep(photo.thumbUrl)) return photo
+          const rest = { ...photo }
+          delete rest.thumbUrl
+          return rest
+        })
+      const thumb = photos.find((photo) => photo.id === expense.photoThumbId) || photos[0]
+      if (thumb) {
+        return {
+          ...expense,
+          photos,
+          photoThumbId: thumb.id,
+          photoUrl: thumb.url,
+          photoType: thumb.type,
+        }
+      }
       if (keep(expense.photoUrl)) return expense
-      const { photoUrl: _url, photoType: _type, ...rest } = expense
+      const rest = { ...expense }
+      delete rest.photoUrl
+      delete rest.photoType
+      delete rest.photos
+      delete rest.photoThumbId
       return rest
     }),
   }
@@ -52,6 +83,14 @@ function stripHeavyPhotos(trip: Trip): Trip {
     const wrapped = next.wrappedPhotos.filter((url) => keep(url))
     if (wrapped.length) next.wrappedPhotos = wrapped
     else delete next.wrappedPhotos
+  }
+  if (next.photoThumbs) {
+    const thumbs: Record<string, string> = {}
+    for (const [full, thumb] of Object.entries(next.photoThumbs)) {
+      if (keep(full) && keep(thumb)) thumbs[full!] = thumb
+    }
+    if (Object.keys(thumbs).length) next.photoThumbs = thumbs
+    else delete next.photoThumbs
   }
   return next
 }
@@ -239,6 +278,56 @@ function readProposal(raw: unknown, has: (id: string) => boolean): ExpenseEditPr
   }
 }
 
+function readRejection(raw: unknown, has: (id: string) => boolean): ExpenseEditRejection | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const row = raw as Record<string, unknown>
+  if (typeof row.editedBy !== "string" || !has(row.editedBy)) return null
+  if (typeof row.rejectedBy !== "string" || !has(row.rejectedBy)) return null
+  if (row.reviewerRole !== "treasurer" && row.reviewerRole !== "creator") return null
+  if (!Number.isSafeInteger(row.ts) || (row.ts as number) < 0) return null
+  const out: ExpenseEditRejection = {
+    editedBy: row.editedBy,
+    rejectedBy: row.rejectedBy,
+    reviewerRole: row.reviewerRole,
+    ts: row.ts as number,
+  }
+  if (Number.isSafeInteger(row.dismissedAt) && (row.dismissedAt as number) >= 0) {
+    out.dismissedAt = row.dismissedAt as number
+  }
+  return out
+}
+
+function readExpensePhotos(expense: Record<string, unknown>): ExpensePhoto[] {
+  const photos: ExpensePhoto[] = []
+  const seen = new Set<string>()
+  const raw = Array.isArray(expense.photos) ? expense.photos : []
+  raw.forEach((row, index) => {
+    if (photos.length >= EXPENSE_PHOTO_CAP || !row || typeof row !== "object") return
+    const item = row as Record<string, unknown>
+    if (!isKeepablePhotoUrl(item.url)) return
+    const id =
+      typeof item.id === "string" && item.id.trim()
+        ? item.id.trim().slice(0, 40)
+        : "p" + String(index + 1)
+    if (seen.has(id)) return
+    seen.add(id)
+    photos.push({
+      id,
+      url: item.url,
+      ...(isKeepablePhotoUrl(item.thumbUrl) ? { thumbUrl: item.thumbUrl } : {}),
+      type: item.type === "receipt" ? "receipt" : "memory",
+    })
+  })
+  if (!photos.length && isKeepablePhotoUrl(expense.photoUrl)) {
+    photos.push({
+      id: "legacy",
+      url: expense.photoUrl,
+      type: expense.photoType === "receipt" ? "receipt" : "memory",
+    })
+  }
+  return photos
+}
+
 export function sanitizeTrip(raw: unknown): Trip {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) bad("not a trip")
   const o = raw as Record<string, unknown>
@@ -332,6 +421,8 @@ export function sanitizeTrip(raw: unknown): Trip {
     }
     const proposal = readProposal(expense.pendingEdit, has)
     if (proposal) out.pendingEdit = proposal
+    const rejectedEdit = readRejection(expense.rejectedEdit, has)
+    if (rejectedEdit) out.rejectedEdit = rejectedEdit
     if (Array.isArray(expense.edits)) {
       out.edits = expense.edits.slice(0, 50).map((note) => {
         if (!note || typeof note !== "object") bad("edit note")
@@ -343,9 +434,14 @@ export function sanitizeTrip(raw: unknown): Trip {
         }
       })
     }
-    if (isKeepablePhotoUrl(expense.photoUrl)) {
-      out.photoUrl = expense.photoUrl
-      if (expense.photoType === "receipt" || expense.photoType === "memory") out.photoType = expense.photoType
+    const photos = readExpensePhotos(expense)
+    if (photos.length) {
+      const thumbId = typeof expense.photoThumbId === "string" ? expense.photoThumbId : ""
+      const thumb = photos.find((photo) => photo.id === thumbId) || photos[0]
+      out.photos = photos
+      out.photoThumbId = thumb.id
+      out.photoUrl = thumb.url
+      out.photoType = thumb.type
     }
     Object.assign(out, readSplit(expense, has, true))
     if (out.splitVersion === 2 && out.method === "custom" && !out.customKind) bad("custom split")
@@ -404,6 +500,10 @@ export function sanitizeTrip(raw: unknown): Trip {
   })
 
   const roundTo = ([0, 100, 500] as RoundTo[]).includes(o.roundTo as RoundTo) ? (o.roundTo as RoundTo) : 0
+  const nudgeCooldownMs =
+    o.nudgeCooldownMs === undefined ? NUDGE_COOLDOWN_MS : sanitizeNudgeCooldown(o.nudgeCooldownMs)
+  const sulkStartDays =
+    o.sulkStartDays === undefined ? SULK_START_DEFAULT_DAYS : sanitizeSulkStartDays(o.sulkStartDays)
 
   const seenLog = Object.create(null) as Record<string, 1>
   const rawLog = Array.isArray(o.emergencyLog) ? o.emergencyLog : []
@@ -418,6 +518,18 @@ export function sanitizeTrip(raw: unknown): Trip {
       typeof entry.actorMemberId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(entry.actorMemberId)
         ? entry.actorMemberId
         : treasurer
+    const memberId =
+      entry.action === "lock_reset" &&
+      typeof entry.memberId === "string" &&
+      /^[A-Za-z0-9_-]{1,40}$/.test(entry.memberId)
+        ? entry.memberId
+        : undefined
+    const treasurerId =
+      (entry.action === "crown_passed" || entry.action === "treasurer_takeover") &&
+      typeof entry.treasurerId === "string" &&
+      /^[A-Za-z0-9_-]{1,40}$/.test(entry.treasurerId)
+        ? entry.treasurerId
+        : undefined
     seenLog[entry.id] = 1
     return [
       {
@@ -428,6 +540,8 @@ export function sanitizeTrip(raw: unknown): Trip {
         details: str(entry.details, 280, "emergency details", true),
         ts: entry.ts as number,
         ...(entry.ack === true ? { ack: true as const } : {}),
+        ...(memberId ? { memberId } : {}),
+        ...(treasurerId ? { treasurerId } : {}),
       },
     ]
   })
@@ -470,11 +584,98 @@ export function sanitizeTrip(raw: unknown): Trip {
     .sort((a, b) => b.ts - a.ts)
     .slice(0, ACTIVITY_LOG_CAP)
 
+  const seenSeatRequest = Object.create(null) as Record<string, 1>
+  const rawSeatRequests = Array.isArray(o.seatRequests) ? o.seatRequests : []
+  if (rawSeatRequests.length > 100) bad("too many seat requests")
+  const seatRequests: SeatRequest[] = rawSeatRequests.flatMap((row) => {
+    if (!row || typeof row !== "object") return []
+    const request = row as Record<string, unknown>
+    if (typeof request.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(request.id) || seenSeatRequest[request.id]) return []
+    const status =
+      request.status === "pending" || request.status === "approved" || request.status === "rejected"
+        ? request.status
+        : null
+    const kind = request.kind === "join" ? "join" : "rejoin"
+    const requesterUid =
+      typeof request.requesterUid === "string" ? request.requesterUid.trim().slice(0, 64) : ""
+    const removedMemberId =
+      typeof request.removedMemberId === "string" && has(request.removedMemberId) ? request.removedMemberId : ""
+    const memberId =
+      typeof request.memberId === "string" && has(request.memberId) ? request.memberId : ""
+    if (!status || !requesterUid) return []
+    if (kind === "rejoin" && !removedMemberId) return []
+    if (!Number.isSafeInteger(request.ts) || (request.ts as number) < 0) return []
+    const resolvedAt =
+      Number.isSafeInteger(request.resolvedAt) && (request.resolvedAt as number) >= 0
+        ? (request.resolvedAt as number)
+        : undefined
+    const name = cleanText(request.name, 40) || "?"
+    const gcash = typeof request.gcash === "string" ? request.gcash.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 30) : ""
+    seenSeatRequest[request.id] = 1
+    return [
+      {
+        id: request.id,
+        kind,
+        status,
+        requesterUid,
+        ...(removedMemberId ? { removedMemberId } : {}),
+        ...(memberId ? { memberId } : {}),
+        name,
+        gcash,
+        ts: request.ts as number,
+        ...(resolvedAt !== undefined ? { resolvedAt } : {}),
+      },
+    ]
+  })
+
+  let crownPass: CrownPass | undefined
+  if (o.crownPass && typeof o.crownPass === "object" && !Array.isArray(o.crownPass)) {
+    const raw = o.crownPass as Record<string, unknown>
+    const status =
+      raw.status === "pending" ||
+      raw.status === "approved" ||
+      raw.status === "rejected" ||
+      raw.status === "cancelled"
+        ? raw.status
+        : null
+    const fromMemberId = typeof raw.fromMemberId === "string" && has(raw.fromMemberId) ? raw.fromMemberId : ""
+    const toMemberId = typeof raw.toMemberId === "string" && has(raw.toMemberId) ? raw.toMemberId : ""
+    const passId = typeof raw.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(raw.id) ? raw.id : ""
+    const ts = Number.isSafeInteger(raw.ts) && (raw.ts as number) >= 0 ? (raw.ts as number) : -1
+    if (status && fromMemberId && toMemberId && fromMemberId !== toMemberId && passId && ts >= 0) {
+      const decidedAt =
+        Number.isSafeInteger(raw.decidedAt) && (raw.decidedAt as number) >= 0
+          ? (raw.decidedAt as number)
+          : undefined
+      const decidedBy =
+        typeof raw.decidedBy === "string" && has(raw.decidedBy) ? raw.decidedBy : undefined
+      crownPass = {
+        id: passId,
+        fromMemberId,
+        toMemberId,
+        ts,
+        status,
+        ...(decidedAt !== undefined ? { decidedAt } : {}),
+        ...(decidedBy ? { decidedBy } : {}),
+      }
+    }
+  }
+
   const id = idOf(o.id, "trip id")
   const name = str(o.name, 60, "trip name") || "Lakad"
   const rawCode = typeof o.joinCode === "string" ? normalizeJoinCode(o.joinCode) : ""
   const joinCode = /^[A-Z]{4}-\d{2}$/.test(rawCode) ? rawCode : joinCodeFromId(id, name)
   const wrappedPhotos = Array.isArray(o.wrappedPhotos) ? o.wrappedPhotos.filter(isKeepablePhotoUrl).slice(0, 4) : []
+  const photoThumbs: Record<string, string> = {}
+  if (o.photoThumbs && typeof o.photoThumbs === "object" && !Array.isArray(o.photoThumbs)) {
+    Object.entries(o.photoThumbs as Record<string, unknown>)
+      .slice(0, 200)
+      .forEach(([full, thumb]) => {
+        if (full.startsWith("https://") && isKeepablePhotoUrl(full) && isKeepablePhotoUrl(thumb)) {
+          photoThumbs[full] = thumb
+        }
+      })
+  }
 
   return {
     id,
@@ -483,17 +684,23 @@ export function sanitizeTrip(raw: unknown): Trip {
     treasurer,
     gcash: str(o.gcash, 30, "trip gcash", true),
     open: !!o.open,
+    ...(o.requireJoinApproval === true ? { requireJoinApproval: true } : {}),
     roundTo,
+    ...(nudgeCooldownMs !== NUDGE_COOLDOWN_MS ? { nudgeCooldownMs } : {}),
+    ...(sulkStartDays !== SULK_START_DEFAULT_DAYS ? { sulkStartDays } : {}),
     members,
     expenses,
     payments,
     ...(nudges.length ? { nudges } : {}),
+    ...(seatRequests.length ? { seatRequests } : {}),
+    ...(crownPass ? { crownPass } : {}),
     ...(deletedExpenseIds.length ? { deletedExpenseIds } : {}),
     ...(deletedPaymentIds.length ? { deletedPaymentIds } : {}),
     ...(emergencyLog.length ? { emergencyLog } : {}),
     ...(activityLog.length ? { activityLog } : {}),
     ...(isKeepablePhotoUrl(o.coverPhotoUrl) ? { coverPhotoUrl: o.coverPhotoUrl } : {}),
     ...(wrappedPhotos.length ? { wrappedPhotos } : {}),
+    ...(Object.keys(photoThumbs).length ? { photoThumbs } : {}),
   }
 }
 

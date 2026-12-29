@@ -5,8 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-display);
-  --font-display: var(--font-display);
+  --font-heading: var(--font-sans);
+  --font-display: var(--font-sans);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -91,6 +91,9 @@
   --text-trip-tab: 0.5625rem;
   --text-trip-tab--line-height: 0.875rem;
   --size-invite-qr: 9.375rem;
+  --size-stamp: 9.5rem;
+  --size-stamp-photo: 7.25rem;
+  --spacing-ticket-end: 2.625rem;
   --aspect-invite-recipient: 386 / 250;
   --color-settle-arrow: var(--settle-arrow);
   --radius-settle-tabs: 1.125rem;
@@ -100,6 +103,7 @@
   --color-surface-neutral: var(--surface-neutral);
   --color-brand-strong: var(--brand-strong);
   --color-button-primary: var(--button-primary);
+  --color-stamp-frame: var(--stamp-frame);
   --color-meter-pending: var(--meter-pending);
   --color-meter-short: var(--meter-short);
   --color-meter-brand: var(--meter-brand);
@@ -158,9 +162,20 @@
   --text-3xs--line-height: 1;
   --text-2xs: 0.625rem;
   --text-2xs--line-height: 1;
+  --text-story-hero: 3.5rem;
+  --text-story-hero--line-height: 0.95;
+  --text-story-amount: 3.25rem;
+  --text-story-amount--line-height: 1;
   --radius-header: 0.875rem;
   --radius-avatar: 1rem;
   --radius-icon-button: 1rem;
+  --radius-story: 2.5rem;
+  --container-story: 24.375rem;
+  --aspect-story: 9 / 16;
+  --aspect-post: 4 / 5;
+  --color-wrapped-forest: var(--wrapped-forest);
+  --color-wrapped-ribbon: var(--wrapped-ribbon);
+  --duration-story: 5s;
 }
 
 :root {
@@ -203,6 +218,7 @@
   --surface-neutral: #f3f4f6;
   --brand-strong: #008236;
   --button-primary: #00a63e;
+  --stamp-frame: #d8f999;
   --meter-pending: #fcc800;
   --meter-short: #ff6467;
   --meter-brand: #9ae600;
@@ -271,6 +287,8 @@
   --paper: oklch(0.985 0.012 90);
   --paper-ink: oklch(0.22 0.02 70);
   --paper-line: oklch(0.82 0.02 85);
+  --wrapped-forest: #06351c;
+  --wrapped-ribbon: #b8f06a;
   --activity-unlock: oklch(0.97 0.02 290);
   --activity-unlock-foreground: oklch(0.5 0.2 290);
   --activity-lock: oklch(0.97 0.02 250);
@@ -322,6 +340,7 @@
   --surface-neutral: #f3f4f6;
   --brand-strong: #008236;
   --button-primary: #00a63e;
+  --stamp-frame: #d8f999;
   --meter-pending: #fcc800;
   --meter-short: #ff6467;
   --meter-brand: #9ae600;
@@ -390,6 +409,8 @@
   --paper: oklch(0.94 0.02 90);
   --paper-ink: oklch(0.22 0.02 70);
   --paper-line: oklch(0.78 0.03 85);
+  --wrapped-forest: #042414;
+  --wrapped-ribbon: #b8f06a;
   --activity-unlock: oklch(0.3 0.06 290);
   --activity-unlock-foreground: oklch(0.78 0.12 290);
   --activity-lock: oklch(0.3 0.05 250);
@@ -408,6 +429,7 @@
   }
   html {
     @apply bg-surface font-sans;
+    font-size: 15px;
     min-height: 100dvh;
     min-height: -webkit-fill-available;
   }
@@ -428,6 +450,22 @@
 }
 
 /* Paper New UI uses Geist recipes; Mint Grotesk only via font-display / font-heading. */
+/* 20px+ → Geist Sans Semibold */
+.text-xl,
+.text-2xl,
+.text-3xl,
+.text-4xl,
+.text-5xl,
+.text-6xl,
+.text-7xl,
+.text-8xl,
+.text-9xl,
+.text-welcome,
+.text-amount {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  font-synthesis: none;
+}
 
 @utility no-scrollbar {
   -ms-overflow-style: none;
@@ -442,6 +480,67 @@
     ellipse 48.75% 50% at 50% 50%,
     var(--color-hero-glow) 0%,
     var(--background) 100%
+  );
+}
+
+@utility pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+@utility pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@utility wrapped-stripes-intro {
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent 0 0.7rem,
+    color-mix(in oklch, var(--stamp-frame) 88%, white) 0.7rem 1.15rem,
+    color-mix(in oklch, var(--button-primary) 70%, var(--stamp-frame)) 1.15rem 1.55rem,
+    transparent 1.55rem 2.4rem
+  );
+}
+
+@utility wrapped-stripes-paper {
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent 0 0.7rem,
+    color-mix(in oklch, var(--stamp-frame) 92%, white) 0.7rem 1.15rem,
+    color-mix(in oklch, var(--button-primary) 78%, white) 1.15rem 1.55rem,
+    transparent 1.55rem 2.4rem
+  );
+}
+
+@utility wrapped-verdict-wash {
+  background-image: linear-gradient(
+    165deg,
+    var(--alert-warning) 0%,
+    var(--alert-success) 58%,
+    var(--stamp-frame) 100%
+  );
+}
+
+@utility wrapped-story-progress {
+  transform-origin: left center;
+  animation: wrapped-story-progress var(--duration-story) linear forwards;
+}
+
+@utility wrapped-story-progress-paused {
+  animation-play-state: paused;
+}
+
+@utility wrapped-award-ribbon {
+  background-image: linear-gradient(to bottom, var(--stamp-frame), var(--wrapped-ribbon), var(--button-primary));
+}
+
+@utility ticket-dash {
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--color-divider-light) 0,
+    var(--color-divider-light) 0.875rem,
+    transparent 0.875rem,
+    transparent 1.75rem
   );
 }
 
@@ -493,6 +592,20 @@
       transform: scale(1);
     }
   }
+  @keyframes expense-stack-in {
+    0% {
+      opacity: 0;
+      transform: scale(1.18);
+    }
+    55% {
+      opacity: 1;
+      transform: scale(0.985);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
   @keyframes chip-flash {
     0%,
     100% {
@@ -504,21 +617,173 @@
         color-mix(in oklch, var(--destructive) 70%, transparent);
     }
   }
+  @keyframes wrapped-story-progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
   .chip-enter {
     animation: chip-enter 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .expense-stack-in {
+    transform-origin: center top;
+    animation: expense-stack-in 420ms cubic-bezier(0.22, 1.1, 0.36, 1) both;
+  }
+  .odometer-digit {
+    display: inline-block;
+    height: 1em;
+    width: 0.62em;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+  .odometer-cell {
+    height: 1em;
+    line-height: 1;
+  }
+  .odometer-reel {
+    animation: odometer-roll 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes odometer-roll {
+    from {
+      transform: var(--odometer-from);
+    }
+    to {
+      transform: var(--odometer-to);
+    }
   }
   .chip-flash {
     overflow: visible;
     animation: chip-flash 180ms ease-out 2;
   }
   @media (prefers-reduced-motion: reduce) {
+    .wrapped-story-progress {
+      animation: none;
+      transform: scaleX(1);
+    }
     .chip-enter {
       animation: none;
+    }
+    .expense-stack-in {
+      animation: none;
+    }
+    .odometer-reel {
+      animation: none;
+      transform: var(--odometer-to);
     }
     .chip-flash {
       animation: none;
       box-shadow: 0 0 0 3px
         color-mix(in oklch, var(--destructive) 70%, transparent);
     }
+  }
+}
+
+/* Home ↔ trip Expense page navigation (React <ViewTransition> + transitionTypes) */
+@keyframes expense-page-in {
+  from {
+    transform: translateY(100dvh);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes expense-page-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(var(--expense-exit-distance, 100dvh));
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* The screen underneath holds still while the other page slides over it. */
+::view-transition-group(.page-hold) {
+  animation: none;
+  z-index: 0;
+}
+
+::view-transition-old(.page-hold),
+::view-transition-new(.page-hold) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Expense page rises from the bottom edge. */
+::view-transition-group(.expense-page-enter) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-new(.expense-page-enter) {
+  animation: expense-page-in 320ms ease-in both;
+}
+
+/* Expense page drops back down to the bottom edge, uncovering Home. */
+::view-transition-group(.expense-page-exit) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-old(.expense-page-exit) {
+  animation: expense-page-out 320ms ease-in both;
+}
+
+@keyframes side-page-in {
+  from {
+    transform: translateX(100vw);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes side-page-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+/* Settings / Preferences slide in from the right and leave back to the right. */
+::view-transition-group(.side-page-enter) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-new(.side-page-enter) {
+  animation: side-page-in 320ms ease-in both;
+}
+
+::view-transition-group(.side-page-exit) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-old(.side-page-exit) {
+  animation: side-page-out 320ms ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

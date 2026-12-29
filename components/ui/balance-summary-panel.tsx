@@ -1,4 +1,5 @@
-import { ArrowLeftRightIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ComponentProps } from "react"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
@@ -99,7 +100,7 @@ function BalanceSummaryPanel({
             className="h-auto min-h-0 gap-1.5 px-0 text-base"
             onClick={onSettle}
           >
-            <ArrowLeftRightIcon className="size-3.5" data-icon="inline-start" />
+            <DesignIcon name="settlement" className="size-3.5" data-icon="inline-start" />
             Settle balance now
           </Button>
         </div>

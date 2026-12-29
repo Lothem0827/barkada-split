@@ -1,17 +1,47 @@
-import { balances, transfers, wrappedStats } from "@/lib/calc"
+import { balances, transfers } from "@/lib/calc"
 import { pendingQueueCount, type MascotMood } from "@/lib/companion-ai"
-import { activeMembers, nameKey, newestUnreadNudge, type Member, type Tab, type Trip } from "@/lib/types"
+import {
+  activeMembers,
+  hatianKeyForNudge,
+  memberName,
+  nameKey,
+  newestUnreadNudge,
+  type Member,
+  type Tab,
+  type Trip,
+} from "@/lib/types"
 
 export type HomeIds = { authUid: string; profileName: string; as?: string }
 
 export type AttentionItem = {
-  kind: "nudge" | "confirm" | "review"
+  kind: "nudge" | "confirm" | "review" | "seat" | "crown"
   tripId: string
   tripName: string
-  tab: Extract<Tab, "gastos" | "hatian">
+  tab?: Extract<Tab, "gastos" | "hatian">
   fromId?: string
   amount?: number
   count?: number
+  expenseTitle?: string
+  editOnly?: boolean
+  /** Nudge id so Home can mark it seen without opening the trip. */
+  nudgeId?: string
+  /** Settle pair key (`from>to`) so Pay lands on the right card. */
+  focusKey?: string
+  /** Nudge details so Home can render the full banner. */
+  toId?: string
+  message?: string
+  ts?: number
+  /** Seat request or crown pass id for inline approve/reject actions. */
+  requestId?: string
+  requestName?: string
+}
+
+const ATTENTION_RANK: Record<AttentionItem["kind"], number> = {
+  nudge: 0,
+  crown: 1,
+  seat: 2,
+  confirm: 3,
+  review: 4,
 }
 
 export function homeSeat(trip: Trip, ids: HomeIds): Member | null {
@@ -44,45 +74,6 @@ export function isActiveTrip(trip: Trip) {
   return !isSettledTrip(trip)
 }
 
-/** Trips carry no createdAt: latest stamp across expenses, payments, and activity. */
-export function tripStamp(trip: Trip) {
-  const stamps = [
-    ...trip.expenses.map((expense) => expense.ts),
-    ...trip.payments.map((payment) => payment.ts),
-    ...(trip.activityLog ?? []).map((item) => item.ts),
-  ]
-  return stamps.length ? Math.max(...stamps) : 0
-}
-
-export function latestTrips(lakads: Trip[]) {
-  return [...lakads].sort((a, b) => tripStamp(b) - tripStamp(a))
-}
-
-/** Props for TripCard on home and /trips, so both screens stay in sync. */
-export function tripCardModel(trip: Trip, ids: HomeIds, now: number) {
-  const seat = homeSeat(trip, ids)
-  const myNet = seat ? balances(trip)[seat.id] || 0 : 0
-  const members = activeMembers(trip)
-  const nets = balances(trip)
-  const settledMembers = members.filter(
-    (member) => (nets[member.id] || 0) === 0
-  ).length
-  const settledPercent = members.length
-    ? Math.round((settledMembers / members.length) * 100)
-    : 0
-  return {
-    title: trip.name,
-    joinCode: trip.joinCode,
-    settledPercent,
-    settledLabel: `${settledPercent}% settled`,
-    balanceLabel:
-      myNet > 0 ? "You’re owed" : myNet < 0 ? "You owed" : "Settled",
-    balanceCents: myNet,
-    totalLabel: "Total expense",
-    totalCents: wrappedStats(trip, now).total,
-  }
-}
-
 export function homeTotals(lakads: Trip[], ids: HomeIds) {
   let totalOwedToMe = 0
   let totalIOwe = 0
@@ -102,10 +93,69 @@ export function homeMood(totals: { totalOwedToMe: number; totalIOwe: number }): 
   return "fiesta"
 }
 
-export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {  const items: AttentionItem[] = []
+export type OwedByTrip = {
+  tripId: string
+  tripName: string
+  totalOwedToMe: number
+  debtors: { fromId: string; toId: string; name: string; amount: number; focusKey: string }[]
+}
+
+export function owedByTrip(lakads: Trip[], ids: HomeIds): OwedByTrip[] {
+  const groups: OwedByTrip[] = []
   for (const trip of lakads) {
     const seat = homeSeat(trip, ids)
     if (!seat) continue
+    const rows = transfers(trip).filter((row) => row.to === seat.id && row.amount > 0)
+    if (!rows.length) continue
+    groups.push({
+      tripId: trip.id,
+      tripName: trip.name,
+      totalOwedToMe: rows.reduce((sum, row) => sum + row.amount, 0),
+      debtors: rows.map((row) => ({
+        fromId: row.from,
+        toId: row.to,
+        name: memberName(trip, row.from),
+        amount: row.amount,
+        focusKey: row.from + ">" + row.to,
+      })),
+    })
+  }
+  return groups
+}
+
+export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
+  const items: AttentionItem[] = []
+  for (const trip of lakads) {
+    const seat = homeSeat(trip, ids)
+    if (!seat) continue
+    const pass = trip.crownPass
+    if (pass?.status === "pending" && pass.toMemberId === seat.id) {
+      items.push({
+        kind: "crown",
+        tripId: trip.id,
+        tripName: trip.name,
+        tab: "gastos",
+        fromId: pass.fromMemberId,
+        requestId: pass.id,
+        ts: pass.ts,
+      })
+    }
+    if (seat.id === trip.treasurer) {
+      const active = activeMembers(trip)
+      for (const request of trip.seatRequests || []) {
+        if (request.status !== "pending") continue
+        if (active.some((member) => member.claimedByUid === request.requesterUid)) continue
+        items.push({
+          kind: "seat",
+          tripId: trip.id,
+          tripName: trip.name,
+          tab: "gastos",
+          requestId: request.id,
+          requestName: request.name,
+          ts: request.ts,
+        })
+      }
+    }
     const nudge = newestUnreadNudge(trip.nudges, seat.id)
     if (nudge) {
       items.push({
@@ -115,6 +165,11 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {  
         tab: "hatian",
         fromId: nudge.from,
         amount: nudge.amount,
+        nudgeId: nudge.id,
+        focusKey: hatianKeyForNudge(trip, nudge, transfers(trip)),
+        toId: seat.id,
+        message: nudge.message,
+        ts: nudge.ts,
       })
     }
     for (const payment of trip.payments) {
@@ -126,13 +181,32 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {  
         tab: "hatian",
         fromId: payment.from,
         amount: payment.amount,
+        focusKey: payment.from + ">" + payment.to,
       })
     }
-    if (seat.id !== trip.treasurer) continue
-    const count = pendingQueueCount(trip, seat.id)
+    const pendingNew =
+      seat.id === trip.treasurer
+        ? trip.expenses.filter((expense) => expense.status === "pending").length
+        : 0
+    const proposals = trip.expenses.filter((expense) => {
+      if (expense.status !== "approved" || !expense.pendingEdit) return false
+      return seat.id === trip.treasurer || expense.addedBy === seat.id
+    })
+    const count = seat.id === trip.treasurer ? pendingQueueCount(trip, seat.id) : proposals.length
     if (count > 0) {
-      items.push({ kind: "review", tripId: trip.id, tripName: trip.name, tab: "gastos", count })
+      const onlyProposal = pendingNew === 0 && proposals.length === 1 ? proposals[0] : undefined
+      items.push({
+        kind: "review",
+        tripId: trip.id,
+        tripName: trip.name,
+        tab: "gastos",
+        count,
+        fromId: onlyProposal?.pendingEdit?.editedBy,
+        expenseTitle: onlyProposal?.title,
+        editOnly: pendingNew === 0 && proposals.length > 0,
+      })
     }
   }
-  return items
+  // A nudge is a person asking for money, so it leads the queue.
+  return items.sort((a, b) => ATTENTION_RANK[a.kind] - ATTENTION_RANK[b.kind])
 }

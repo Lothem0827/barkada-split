@@ -78,15 +78,16 @@ export function bindSeat(
 export function profileFromClaimedSeats(trips: Trip[], uidValue: string, current: Profile): Profile {
   if (current.name.trim()) return current
   if (!uidValue) return current
-  for (const trip of trips) {
-    const mine = trip.members.find((member) => member.claimedByUid && member.claimedByUid === uidValue)
-    if (mine) {
-      return sanitizeProfile({
-        ...current,
-        name: mine.name,
-        gcash: current.gcash || mine.gcash,
-      })
-    }
+  const seats = trips.flatMap((trip) =>
+    trip.members.filter((member) => member.claimedByUid && member.claimedByUid === uidValue)
+  )
+  const mine = seats.find((member) => !member.leftAt) || seats[0]
+  if (mine) {
+    return sanitizeProfile({
+      ...current,
+      name: mine.name,
+      gcash: current.gcash || mine.gcash,
+    })
   }
   return current
 }

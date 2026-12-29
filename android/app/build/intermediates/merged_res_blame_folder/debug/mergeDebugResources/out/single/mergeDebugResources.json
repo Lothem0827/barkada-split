@@ -1,0 +1,74 @@
+[
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_semibold.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_semibold.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_mono_regular.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_mono_regular.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_mono_semibold.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_mono_semibold.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/xml_file_paths.xml.flat",
+        "source": "day.tallyto.app-main-61:/xml/file_paths.xml"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_tally_empty_mascot.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/tally_empty_mascot.png"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist.xml.flat",
+        "source": "day.tallyto.app-main-61:/font/geist.xml"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_tally_mascot.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/tally_mascot.png"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_medium.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_medium.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_settle_overdue.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/settle_overdue.png"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_regular.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_regular.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_settle_current.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/settle_current.png"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_settle_celebration.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/settle_celebration.png"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_mint_grotesk_extrabold.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/mint_grotesk_extrabold.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_ic_launcher.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/ic_launcher.png"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_mint_grotesk_bold.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/mint_grotesk_bold.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_bold.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_bold.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/font_geist_mono_medium.ttf.flat",
+        "source": "day.tallyto.app-main-61:/font/geist_mono_medium.ttf"
+    },
+    {
+        "merged": "day.tallyto.app-debug-59:/drawable_tally_empty.png.flat",
+        "source": "day.tallyto.app-main-61:/drawable/tally_empty.png"
+    }
+]

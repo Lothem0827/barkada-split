@@ -1,3 +1,5 @@
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { Sample, Section, StateRow } from "@/components/design-system/section"
 import { TripCodeBadge } from "@/components/ui/trip-code-badge"
 
@@ -9,7 +11,11 @@ export function TripCodeBadgePanel() {
       <StateRow label="variants">
         {TRIP_CODE_BADGE_VARIANTS.map((variant) => (
           <Sample key={variant} name="TripCodeBadge">
-            <TripCodeBadge variant={variant} text="SIAG-26" />
+            <TripCodeBadge
+              variant={variant}
+              text="SIAG-26"
+              icon={<DesignIcon name="link" />}
+            />
           </Sample>
         ))}
       </StateRow>

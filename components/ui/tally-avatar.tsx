@@ -6,13 +6,12 @@ import { initial } from "@/lib/types"
 import { cn } from "cn"
 
 const tallyAvatarVariants = cva(
-  "inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-sans font-extrabold text-brand-foreground select-none",
+  "inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-sans font-bold text-brand-foreground select-none",
   {
     variants: {
       size: {
         xs: "size-4 rounded-full text-3xs",
         sm: "size-5 rounded-full text-2xs",
-        md: "size-8 rounded-md text-sm",
         default: "size-10 rounded-xl text-sm",
         lg: "size-12 rounded-avatar text-base",
       },
@@ -49,9 +48,8 @@ function TallyAvatar({
       data-stroke={stroke ? "true" : "false"}
       aria-hidden
       className={cn(
-        tallyAvatarVariants({ size, stroke }),
-        src ? null : toneIndex == null ? avatarToneForName(name) : avatarToneAt(toneIndex),
-        className
+        tallyAvatarVariants({ size, stroke, className }),
+        src ? null : toneIndex == null ? avatarToneForName(name) : avatarToneAt(toneIndex)
       )}
       {...props}
     >

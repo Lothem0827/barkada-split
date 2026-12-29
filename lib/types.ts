@@ -49,7 +49,42 @@ export const PERSONAS: { id: Persona; key: Persona }[] = [
 
 export const PERSONA_IDS: Persona[] = PERSONAS.map((p) => p.id)
 export const NUDGE_STATUSES: NudgeStatus[] = ["unread", "read", "seen_zoned"]
-export const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000
+export const NUDGE_COOLDOWN_MAX_MS = 5 * 60 * 1000
+export const NUDGE_COOLDOWN_MS = NUDGE_COOLDOWN_MAX_MS
+export const NUDGE_COOLDOWN_OPTIONS_MS = [60_000, 2 * 60_000, 3 * 60_000, 4 * 60_000, 5 * 60_000] as const
+
+export function sanitizeNudgeCooldown(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return NUDGE_COOLDOWN_MS
+  const minutes = Math.round(value / 60_000)
+  const clamped = Math.min(NUDGE_COOLDOWN_MAX_MS / 60_000, Math.max(1, minutes))
+  return clamped * 60_000
+}
+
+export function nudgeCooldownForTrip(trip: Pick<Trip, "nudgeCooldownMs">): number {
+  return sanitizeNudgeCooldown(trip.nudgeCooldownMs ?? NUDGE_COOLDOWN_MS)
+}
+export const SULK_START_DEFAULT_DAYS = 7
+export const SULK_START_OPTIONS_DAYS = [3, 7, 14, 30] as const
+
+export function sanitizeSulkStartDays(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return SULK_START_DEFAULT_DAYS
+  return SULK_START_OPTIONS_DAYS.reduce((best, option) =>
+    Math.abs(option - value) < Math.abs(best - value) ? option : best
+  )
+}
+
+export function sulkStartForTrip(trip: Pick<Trip, "sulkStartDays">): number {
+  return sanitizeSulkStartDays(trip.sulkStartDays ?? SULK_START_DEFAULT_DAYS)
+}
+
+export function sulkLevel(days: number, startDays: number = SULK_START_DEFAULT_DAYS): number {
+  const start = sanitizeSulkStartDays(startDays)
+  if (days <= 1) return 0
+  if (days * 2 < start) return 1
+  if (days < start) return 2
+  if (days < 2 * start) return 3
+  return 4
+}
 export const NUDGE_STATUS_RANK: Record<NudgeStatus, number> = {
   unread: 0,
   read: 1,
@@ -66,6 +101,39 @@ export type Member = {
   joinedAt?: number
   leftAt?: number
 }
+
+export type SeatRequestStatus = "pending" | "approved" | "rejected"
+
+export type SeatRequestKind = "rejoin" | "join"
+
+export type SeatRequest = {
+  id: string
+  /** Older payloads omitted kind and were rejoin requests. */
+  kind: SeatRequestKind
+  status: SeatRequestStatus
+  requesterUid: string
+  removedMemberId?: string
+  /** Existing unclaimed seat for a join request; omitted for a new member. */
+  memberId?: string
+  name: string
+  gcash: string
+  ts: number
+  resolvedAt?: number
+}
+
+export type CrownPassStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+export type CrownPass = {
+  id: string
+  fromMemberId: string
+  toMemberId: string
+  ts: number
+  status: CrownPassStatus
+  decidedAt?: number
+  decidedBy?: string
+}
+
+export type CrownPassState = "none" | "queued" | "sent" | CrownPassStatus
 
 export type Item = {
   name: string
@@ -91,6 +159,25 @@ export type ExpenseEditProposal = {
   ts: number
 } & SplitFields
 
+export type ExpenseEditRejection = {
+  editedBy: string
+  rejectedBy: string
+  reviewerRole: "treasurer" | "creator"
+  ts: number
+  dismissedAt?: number
+}
+
+export type ExpensePhotoType = "memory" | "receipt"
+
+export type ExpensePhoto = {
+  id: string
+  url: string
+  thumbUrl?: string
+  type: ExpensePhotoType
+}
+
+export const EXPENSE_PHOTO_CAP = 6
+
 export type Expense = {
   id: string
   title: string
@@ -104,12 +191,15 @@ export type Expense = {
   status: ExpenseStatus
   rejectionReason?: string
   pendingEdit?: ExpenseEditProposal | null
+  rejectedEdit?: ExpenseEditRejection | null
   auditNote?: string
   ts: number
   at?: number
   edits?: EditNote[]
   photoUrl?: string | null
-  photoType?: "memory" | "receipt"
+  photoType?: ExpensePhotoType
+  photos?: ExpensePhoto[]
+  photoThumbId?: string
 } & SplitFields
 
 export type Payment = {
@@ -146,6 +236,9 @@ export type EmergencyLogEntry = {
   details: string
   ts: number
   ack?: boolean
+  /** Target member for a lock_reset or a treasurer handoff/takeover. */
+  memberId?: string
+  treasurerId?: string
 }
 
 export const ACTIVITY_CATEGORIES = ["gastos", "bayad", "admin"] as const
@@ -171,17 +264,52 @@ export type Trip = {
   /** leftover for old saved trips; never use as the payee number */
   gcash: string
   open: boolean
+  /** Require treasurer approval before a new joiner can claim a seat or add a name. */
+  requireJoinApproval?: boolean
   roundTo: RoundTo
+  /** Per-trip nudge cooldown in ms (1–5 minutes; missing = 5 minute default). */
+  nudgeCooldownMs?: number
+  /** Day an unpaid balance reaches Sulking (missing = 7 day default). */
+  sulkStartDays?: number
   members: Member[]
   expenses: Expense[]
   payments: Payment[]
   nudges?: Nudge[]
+  seatRequests?: SeatRequest[]
+  crownPass?: CrownPass
   deletedExpenseIds?: string[]
   deletedPaymentIds?: string[]
   emergencyLog?: EmergencyLogEntry[]
   activityLog?: ActivityLogItem[]
   coverPhotoUrl?: string | null
   wrappedPhotos?: string[]
+  /** Map of full photo URL -> smaller thumbnail URL (wrapped/cover photos and shared photos). */
+  photoThumbs?: Record<string, string>
+}
+
+export type MemberBaseline = {
+  id: string
+  name: string
+  gcash: string
+  claimedByUid?: string | null
+  joinedAt?: number
+  leftAt?: number
+}
+
+/** Last server snapshot for the small metadata/member fields, used for 3-way merges. */
+export type TripBaseline = {
+  joinCode: string
+  name: string
+  treasurer: string
+  gcash: string
+  open: boolean
+  requireJoinApproval: boolean
+  roundTo: RoundTo
+  nudgeCooldownMs: number
+  sulkStartDays: number
+  members: MemberBaseline[]
+  coverPhotoSig: string
+  wrappedPhotosSig: string
 }
 
 export type Profile = {
@@ -206,6 +334,8 @@ export type AppState = {
   authUid: string
   lastSyncedAt: number
   dirtyIds: string[]
+  syncBase: Record<string, TripBaseline>
+  pendingExpenseIds: Record<string, string[]>
   pinHashes: Record<string, string>
   recoveryPinHash: string
   mockGoogleEmail: string
@@ -241,7 +371,9 @@ export type ExpenseDraft = {
   receipt: string
   note: string
   photoUrl?: string
-  photoType?: "memory" | "receipt"
+  photoType?: ExpensePhotoType
+  photos?: ExpensePhoto[]
+  photoThumbId?: string
   participants: string[]
   customKind: CustomKind
   custom: Record<string, string>
@@ -360,19 +492,33 @@ export function nudgeMatchesPair(nudge: Nudge, debtorId: string, creditorId: str
   return nudge.to === debtorId && (nudge.from === creditorId || nudge.from === treasurerId)
 }
 
+export function nudgeCooldownRemainingMs(
+  nudges: Nudge[] | undefined,
+  debtorId: string,
+  creditorId: string,
+  treasurerId: string,
+  now: number,
+  cooldownMs: number = NUDGE_COOLDOWN_MS
+) {
+  const cooldown = sanitizeNudgeCooldown(cooldownMs)
+  let remaining = 0
+  for (const nudge of nudges || []) {
+    if (nudge.read || !nudgeMatchesPair(nudge, debtorId, creditorId, treasurerId)) continue
+    const left = cooldown - (now - nudge.ts)
+    if (left > remaining) remaining = left
+  }
+  return remaining > 0 ? remaining : 0
+}
+
 export function hasCooldownNudge(
   nudges: Nudge[] | undefined,
   debtorId: string,
   creditorId: string,
   treasurerId: string,
-  now: number
+  now: number,
+  cooldownMs: number = NUDGE_COOLDOWN_MS
 ) {
-  return (nudges || []).some(
-    (nudge) =>
-      !nudge.read &&
-      nudgeMatchesPair(nudge, debtorId, creditorId, treasurerId) &&
-      now - nudge.ts < NUDGE_COOLDOWN_MS
-  )
+  return nudgeCooldownRemainingMs(nudges, debtorId, creditorId, treasurerId, now, cooldownMs) > 0
 }
 
 export function resolvePairNudges(
@@ -483,6 +629,8 @@ export function emptyState(lang: Lang = "en"): AppState {
     authUid: "",
     lastSyncedAt: 0,
     dirtyIds: [],
+    syncBase: {},
+    pendingExpenseIds: {},
     pinHashes: {},
     recoveryPinHash: "",
     mockGoogleEmail: "",
@@ -545,6 +693,80 @@ export function claimedSeatMatch(member: Member, authUid: string, as: string) {
   return !!as && member.id === as
 }
 
+export function viewerHasActiveClaimedSeat(trip: Pick<Trip, "members">, authUid: string) {
+  return !!authUid && trip.members.some((member) => member.claimedByUid === authUid && !member.leftAt)
+}
+
+/** True when the signed-in user's claimed seat was removed and they have no active seat. */
+export function viewerRemovedFromTrip(trip: Pick<Trip, "members">, authUid: string) {
+  if (!authUid || viewerHasActiveClaimedSeat(trip, authUid)) return false
+  return trip.members.some((member) => !!member.claimedByUid && member.claimedByUid === authUid && !!member.leftAt)
+}
+
+/** Removed viewers keep a frozen read-only copy of the trip (demo trips never lock). */
+export function isRemovedViewer(
+  state: Pick<AppState, "showTestTools" | "authUid">,
+  trip: Pick<Trip, "members">
+) {
+  return !state.showTestTools && viewerRemovedFromTrip(trip, state.authUid)
+}
+
+export function crownPassState(
+  trip: Pick<Trip, "id" | "crownPass">,
+  dirtyIds: string[],
+  _online = true
+): CrownPassState {
+  const pass = trip.crownPass
+  if (!pass) return "none"
+  if (pass.status !== "pending") return pass.status
+  return dirtyIds.includes(trip.id) ? "queued" : "sent"
+}
+
+export function isCrownPassPendingFor(trip: Pick<Trip, "crownPass" | "treasurer">, memberId: string) {
+  return !!trip.crownPass && trip.crownPass.status === "pending" && trip.crownPass.toMemberId === memberId
+}
+
+/**
+ * True when this user used to own a seat on the trip and that same seat is now
+ * actively claimed by someone else (e.g. the treasurer reset the lock and the
+ * seat was reclaimed on another phone). The displaced device must drop the
+ * trip instead of silently viewing/editing as the new owner's seat.
+ */
+export function viewerDisplacedFromTrip(
+  previous: Pick<Trip, "members">,
+  incoming: Pick<Trip, "members">,
+  authUid: string
+) {
+  if (!authUid) return false
+  const stillOwnsSeat = incoming.members.some(
+    (member) => member.claimedByUid === authUid && !member.leftAt
+  )
+  if (stillOwnsSeat) return false
+  return previous.members.some((before) => {
+    if (before.claimedByUid !== authUid || before.leftAt) return false
+    const after = incoming.members.find((member) => member.id === before.id)
+    return !!after && !after.leftAt && !!after.claimedByUid && after.claimedByUid !== authUid
+  })
+}
+
+export function resolveViewerSeat(
+  state: Pick<AppState, "as" | "authUid" | "showTestTools">,
+  trip: Trip
+) {
+  const claimed = state.authUid
+    ? trip.members.find((member) => member.claimedByUid === state.authUid && !member.leftAt) ||
+      trip.members.find((member) => member.claimedByUid === state.authUid)
+    : undefined
+  const asIsMember = trip.members.some((member) => member.id === state.as)
+  if (state.showTestTools) {
+    if (asIsMember) return state.as
+    return claimed?.id || trip.treasurer
+  }
+  if (claimed) return claimed.id
+  if (asIsMember) return state.as
+  return trip.treasurer
+}
+
 export function syncProfileToClaimedMembers(
   lakads: Trip[],
   profile: Profile,
@@ -556,7 +778,7 @@ export function syncProfileToClaimedMembers(
   const next = lakads.map((trip) => {
     let touched = false
     const members = trip.members.map((member) => {
-      if (!claimedSeatMatch(member, ids.authUid, ids.as)) return member
+      if (member.leftAt || !claimedSeatMatch(member, ids.authUid, ids.as)) return member
       const colliding = name && nameKey(name) !== nameKey(member.name) ? findTakenMember(trip.members, name, member.id) : null
       const nextName = name && !colliding ? name : member.name
       const nextGcash = gcash || member.gcash
@@ -630,11 +852,24 @@ export function gcashOf(trip: Trip, id: string) {
   return memberOf(trip, id).gcash || ""
 }
 
-export function isTreasurer(state: AppState, trip: Trip) {
+export function isTreasurer(state: Pick<AppState, "as">, trip: Trip) {
   return state.as === trip.treasurer
 }
 
-export function canEditExpense(state: AppState, trip: Trip, expense: Expense) {
+export function isActiveMember(trip: Trip, memberId: string) {
+  return activeMembers(trip).some((member) => member.id === memberId)
+}
+
+export function canEditExpense(state: Pick<AppState, "as">, trip: Trip, expense: Expense) {
+  if (!isActiveMember(trip, state.as) && !isTreasurer(state, trip)) return false
+  if (expense.status === "approved" && expense.pendingEdit) return false
+  if (isTreasurer(state, trip)) return true
+  if (expense.status === "approved") return isActiveMember(trip, state.as)
+  return expense.addedBy === state.as
+}
+
+export function canReviewExpenseEdit(state: Pick<AppState, "as">, trip: Trip, expense: Expense) {
+  if (expense.status !== "approved" || !expense.pendingEdit) return false
   return isTreasurer(state, trip) || expense.addedBy === state.as
 }
 
@@ -747,9 +982,57 @@ export function editExpenseDraft(trip: Trip, expense: Expense, viewerId?: string
       : [{ id: source.payer, amount: "" }],
     discounts,
     keepLegacy: legacy,
-    ...(expense.photoUrl
-      ? { photoUrl: expense.photoUrl, photoType: expense.photoType === "receipt" ? "receipt" as const : "memory" as const }
-      : {}),
+    ...photoDraftFields(expense),
+  }
+}
+
+export function photosOf(
+  expense: Pick<Expense, "photos" | "photoUrl" | "photoType"> | Pick<ExpenseDraft, "photos" | "photoUrl" | "photoType">
+): ExpensePhoto[] {
+  if (Array.isArray(expense.photos) && expense.photos.length) {
+    return expense.photos
+      .filter((photo) => photo && typeof photo.url === "string" && photo.url)
+      .slice(0, EXPENSE_PHOTO_CAP)
+      .map((photo) => ({
+        id: photo.id || "legacy",
+        url: photo.url,
+        ...(typeof photo.thumbUrl === "string" && photo.thumbUrl ? { thumbUrl: photo.thumbUrl } : {}),
+        type: photo.type === "receipt" ? "receipt" : "memory",
+      }))
+  }
+  if (expense.photoUrl) {
+    return [
+      {
+        id: "legacy",
+        url: expense.photoUrl,
+        type: expense.photoType === "receipt" ? "receipt" : "memory",
+      },
+    ]
+  }
+  return []
+}
+
+export function thumbnailOf(
+  expense: Pick<Expense, "photos" | "photoUrl" | "photoType" | "photoThumbId"> | Pick<ExpenseDraft, "photos" | "photoUrl" | "photoType" | "photoThumbId">
+): ExpensePhoto | null {
+  const photos = photosOf(expense)
+  if (!photos.length) return null
+  return photos.find((photo) => photo.id === expense.photoThumbId) ?? photos[0]
+}
+
+export function photoDraftFields(
+  expense:
+    | Pick<Expense, "photos" | "photoUrl" | "photoType" | "photoThumbId">
+    | Pick<ExpenseDraft, "photos" | "photoUrl" | "photoType" | "photoThumbId">
+): Pick<ExpenseDraft, "photos" | "photoThumbId" | "photoUrl" | "photoType"> {
+  const photos = photosOf(expense)
+  const thumb = thumbnailOf({ ...expense, photos })
+  if (!thumb) return {}
+  return {
+    photos,
+    photoThumbId: thumb.id,
+    photoUrl: thumb.url,
+    photoType: thumb.type,
   }
 }
 

@@ -1,41 +1,40 @@
 "use client"
 
-import { ActionsDockPanel } from "@/components/design-system/actions-dock"
-import { AdmissionExpenseCardPanel } from "@/components/design-system/admission-expense-card"
-import { AmountCardPanel } from "@/components/design-system/amount-card"
-import { AmountHeroInnerPanel } from "@/components/design-system/amount-hero-inner"
-import { ExpenseFieldPanel } from "@/components/design-system/expense-field"
-import { ExpenseSummarySheetPanel } from "@/components/design-system/expense-summary-sheet"
-import { MemberAmountRowPanel } from "@/components/design-system/member-amount-row"
+import { ActiveFilterPanel } from "@/components/design-system/active-filter"
+import { AlertPanel } from "@/components/design-system/alert"
 import { AmountDisplayPanel } from "@/components/design-system/amount-display"
 import { AvatarsPanel } from "@/components/design-system/avatars"
 import { BalanceReminderBannerPanel } from "@/components/design-system/balance-reminder-banner"
 import { BadgesPanel } from "@/components/design-system/badges"
 import { ButtonsPanel } from "@/components/design-system/buttons"
-import { ChipIconButtonPanel } from "@/components/design-system/chip-icon-button"
 import { BalanceSummaryGallery } from "@/components/design-system/balance-summary-panel"
-import { BottomNavigationBarPanel } from "@/components/design-system/bottom-navigation-bar"
+import { CardPanel } from "@/components/design-system/card"
 import { DetailsAccordionPanel } from "@/components/design-system/details-accordion"
+import { DrawerPanel } from "@/components/design-system/drawer"
 import { DropdownSelectPanel } from "@/components/design-system/dropdown-select"
+import { EmptyPanel } from "@/components/design-system/empty"
 import { ExpenseItemsCardPanel } from "@/components/design-system/expense-items-card"
-import { ExpenseRowPanel } from "@/components/design-system/expense-row"
 import { ExpenseSummaryRowPanel } from "@/components/design-system/expense-summary-row"
+import { ExpenseTicketPanel } from "@/components/design-system/expense-ticket"
+import { FormControlsPanel } from "@/components/design-system/form-controls"
 import { HeaderPanel } from "@/components/design-system/header"
 import { ItemListCardPanel } from "@/components/design-system/item-list-card"
 import { MemberCountBadgePanel } from "@/components/design-system/member-count-badge"
-import { NotificationRowPanel } from "@/components/design-system/notification-row"
+import { OdometerAmountPanel } from "@/components/design-system/odometer-amount"
 import { DESIGN_ICONS, DesignIcon } from "@/components/design-system/icons"
 import { PaymentDirectionIndicatorPanel } from "@/components/design-system/payment-direction-indicator"
 import { PendingMembersBannerPanel } from "@/components/design-system/pending-members-banner"
 import { ProfileMenuPanel } from "@/components/design-system/profile-menu"
 import { QuickActionBannerPanel } from "@/components/design-system/quick-action-banner"
 import { Sample, titleCaseHeading } from "@/components/design-system/section"
-import { SeeAllButtonPanel } from "@/components/design-system/see-all-button"
 import { SectionHeaderLabelPanel } from "@/components/design-system/section-header-label"
 import { SelectChipPanel } from "@/components/design-system/select-chip"
-import { GreetingBlockPanel } from "@/components/design-system/greeting-block"
+import { SelectPanel } from "@/components/design-system/select"
+import { SelectionControlsPanel } from "@/components/design-system/selection-controls"
+import { SeparatorPanel } from "@/components/design-system/separator"
+import { TabsPanel } from "@/components/design-system/tabs"
+import { ToastPanel } from "@/components/design-system/toast"
 import { FontsPanel, TokensPanel } from "@/components/design-system/tokens"
-import { TripArcPanel } from "@/components/design-system/trip-arc"
 import { TripCardPanel } from "@/components/design-system/trip-card"
 import { TripCodeBadgePanel } from "@/components/design-system/trip-code-badge"
 import { TripTabsPanel } from "@/components/design-system/trip-tabs"
@@ -45,40 +44,39 @@ const NAV = [
   { href: "#fonts", label: "Fonts" },
   { href: "#icons", label: "Icons" },
   { href: "#button", label: "Button" },
-  { href: "#chip-icon-button", label: "Chip icon button" },
   { href: "#badge", label: "Badge" },
   { href: "#avatar", label: "Avatar" },
-  { href: "#greeting-block", label: "Greeting block" },
+  { href: "#checkbox-switch-toggle", label: "Checkbox · Switch · Toggle" },
+  { href: "#input-field", label: "Input · Textarea · Field · Label" },
+  { href: "#select", label: "Select" },
+  { href: "#dropdown-select", label: "Dropdown select" },
+  { href: "#select-chip", label: "Select chip" },
+  { href: "#active-filter", label: "Active filter" },
+  { href: "#details-accordion", label: "Details accordion" },
+  { href: "#alert", label: "Alert" },
+  { href: "#card", label: "Card" },
+  { href: "#empty", label: "Empty" },
+  { href: "#drawer", label: "Drawer" },
+  { href: "#tabs", label: "Tabs" },
+  { href: "#toast", label: "Toast" },
+  { href: "#separator", label: "Separator" },
   { href: "#amount-display", label: "Amount display" },
+  { href: "#odometer-amount", label: "Odometer amount" },
   { href: "#payment-direction-indicator", label: "Payment direction indicator" },
-  { href: "#admission-expense-card", label: "Admission expense card" },
-  { href: "#expense-row", label: "Expense row" },
-  { href: "#expense-field", label: "Expense field" },
-  { href: "#amount-card", label: "Amount card" },
-  { href: "#member-amount-row", label: "Member amount row" },
-  { href: "#expense-summary-sheet", label: "Expense summary sheet" },
   { href: "#expense-summary-row", label: "Expense summary row" },
+  { href: "#expense-ticket", label: "Expense ticket" },
   { href: "#expense-items-card", label: "Expense items card" },
   { href: "#item-list-card", label: "Item list card" },
-  { href: "#select-chip", label: "Select chip" },
   { href: "#trip-code-badge", label: "Trip code badge" },
-  { href: "#trip-arc", label: "Trip arc" },
   { href: "#trip-card", label: "Trip card" },
-  { href: "#notification-row", label: "Notification row" },
-  { href: "#details-accordion", label: "Details accordion" },
   { href: "#header", label: "Header" },
-  { href: "#see-all-button", label: "See all button" },
   { href: "#section-header-label", label: "Section header label" },
   { href: "#profile-menu", label: "Profile menu" },
   { href: "#trip-tabs", label: "Trip tabs" },
-  { href: "#bottom-navigation-bar", label: "Bottom navigation bar" },
-  { href: "#actions-dock", label: "Actions dock" },
   { href: "#pending-members-banner", label: "Pending members banner" },
   { href: "#balance-reminder-banner", label: "Balance reminder banner" },
   { href: "#member-count-badge", label: "Member count badge" },
   { href: "#quick-action-banner", label: "Quick action banner" },
-  { href: "#dropdown-select", label: "Dropdown select" },
-  { href: "#amount-hero-inner", label: "Amount hero inner" },
   { href: "#balance-summary-panel", label: "Balance summary" },
 ] as const
 
@@ -115,47 +113,46 @@ export function DesignSystemGallery() {
               {DESIGN_ICONS.map((icon) => (
                 <Sample key={icon.name} name="DesignIcon">
                   <div className="flex size-10 items-center justify-center">
-                    <DesignIcon name={icon.name} size="medium" />
+                    <DesignIcon name={icon.name} size={26} />
                   </div>
                 </Sample>
               ))}
             </div>
           </section>
           <ButtonsPanel />
-          <ChipIconButtonPanel />
           <BadgesPanel />
           <AvatarsPanel />
-          <GreetingBlockPanel />
+          <SelectionControlsPanel />
+          <FormControlsPanel />
+          <SelectPanel />
+          <DropdownSelectPanel />
+          <SelectChipPanel />
+          <ActiveFilterPanel />
+          <DetailsAccordionPanel />
+          <AlertPanel />
+          <CardPanel />
+          <EmptyPanel />
+          <DrawerPanel />
+          <TabsPanel />
+          <ToastPanel />
+          <SeparatorPanel />
           <AmountDisplayPanel />
+          <OdometerAmountPanel />
           <PaymentDirectionIndicatorPanel />
-          <AdmissionExpenseCardPanel />
-          <ExpenseRowPanel />
-          <ExpenseFieldPanel />
-          <AmountCardPanel />
-          <MemberAmountRowPanel />
-          <ExpenseSummarySheetPanel />
           <ExpenseSummaryRowPanel />
+          <ExpenseTicketPanel />
           <ExpenseItemsCardPanel />
           <ItemListCardPanel />
-          <SelectChipPanel />
           <TripCodeBadgePanel />
-          <TripArcPanel />
           <TripCardPanel />
-          <NotificationRowPanel />
-          <DetailsAccordionPanel />
           <HeaderPanel />
-          <SeeAllButtonPanel />
           <SectionHeaderLabelPanel />
           <ProfileMenuPanel />
           <TripTabsPanel />
-          <BottomNavigationBarPanel />
-          <ActionsDockPanel />
           <PendingMembersBannerPanel />
           <BalanceReminderBannerPanel />
           <MemberCountBadgePanel />
           <QuickActionBannerPanel />
-          <DropdownSelectPanel />
-          <AmountHeroInnerPanel />
           <BalanceSummaryGallery />
         </div>
       </main>

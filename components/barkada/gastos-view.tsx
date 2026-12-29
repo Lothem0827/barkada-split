@@ -1,30 +1,44 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useEffect, useRef, useState } from "react"
+import { ReceiptIcon } from "lucide-react"
 
-import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
-import { DesignIcon } from "@/components/design-system/icons"
-import { AmountHeroInner, type AmountHeroInnerVariant } from "@/components/ui/amount-hero-inner"
+import { ArmButton } from "@/components/barkada/arm-button"
+import { BalanceReminderBanner } from "@/components/barkada/balance-reminder-banner"
+import { ExpenseItem } from "@/components/barkada/expense-item"
+import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
+import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
+import { ViewAsBar } from "@/components/barkada/profile-sheet"
+import { TripQuickActions } from "@/components/barkada/quick-actions"
+import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
+import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { ExpenseRow } from "@/components/ui/expense-row"
-import { ExpenseSummarySheet } from "@/components/ui/expense-summary-sheet"
-import { QuickActionBanner } from "@/components/ui/quick-action-banner"
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
+import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
-import { SeeAllButton } from "@/components/ui/see-all-button"
-import { TallyButton } from "@/components/ui/tally-button"
-import { balances, payersOf, peso, sharesOf, totalOf, wrappedStats } from "@/lib/calc"
+import { TripFilterButton } from "@/components/ui/tally-button-compose"
+import { payersOf, totalOf } from "@/lib/calc"
+import { expenseThumbUrl } from "@/lib/image-utils"
+import { visibleEditRejection } from "@/lib/expense-edit"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
 import {
   activeMembers,
   canEditExpense,
+  canReviewExpenseEdit,
+  isRemovedViewer,
   isTreasurer,
   memberName,
   type Expense,
@@ -45,16 +59,7 @@ function payerLabel(trip: Trip, expense: Expense) {
   return memberName(trip, expense.payer)
 }
 
-function expenseDetail(trip: Trip, expense: Expense, lang: Parameters<typeof t>[0]) {
-  return `${payerLabel(trip, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`
-}
-
-const RETURN_REASONS = [
-  "reasonWrong",
-  "reasonSplit",
-  "reasonDuplicate",
-  "reasonCancel",
-] as const
+type ExpenseFilter = "all" | "pending" | "approved"
 
 export function GastosView({
   onEdit,
@@ -63,10 +68,13 @@ export function GastosView({
   onReject,
   onApproveEdit,
   onRejectEdit,
+  onDismissEditRejection,
   onDelete,
   onInvite,
-  onOpenWrapped: _onOpenWrapped,
+  onOpenExpense,
   onSettle,
+  onActivity,
+  unreadActivity = 0,
   hiddenExpenseId,
 }: {
   onEdit: (id: string) => void
@@ -75,158 +83,249 @@ export function GastosView({
   onReject: (id: string, reason: string) => void
   onApproveEdit: (id: string) => void
   onRejectEdit: (id: string) => void
+  onDismissEditRejection?: (id: string) => void
   onDelete: (id: string) => void
   onInvite: () => void
-  onOpenWrapped: () => void
-  onSettle: () => void
+  onOpenExpense: (id: string) => void
+  onSettle: (focusKey?: string) => void
+  onActivity?: () => void
+  unreadActivity?: number
   hiddenExpenseId?: string | null
 }) {
-  const router = useRouter()
   const { state, trip, now } = useBarkada()
-  const [filter, setFilter] = useState<"all" | "pending" | "approved">("all")
+  const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
-  const [summaryId, setSummaryId] = useState<string | null>(null)
-  const [rejectId, setRejectId] = useState<string | null>(null)
-  const [rejectIds, setRejectIds] = useState<string[] | null>(null)
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const listRef = useRef<HTMLElement | null>(null)
+  const knownIds = useRef<Set<string> | null>(null)
+  const [freshId, setFreshId] = useState<string | null>(null)
+  const expenses = trip?.expenses
+
+  useEffect(() => {
+    if (!expenses) return
+    const ids = new Set(expenses.map((expense) => expense.id))
+    const seen = knownIds.current
+    knownIds.current = ids
+    if (!seen) return
+    const added = expenses.find((expense) => !seen.has(expense.id))
+    if (!added) return
+    const start = window.setTimeout(() => setFreshId(added.id), 0)
+    const clear = window.setTimeout(() => setFreshId(null), 700)
+    return () => {
+      window.clearTimeout(start)
+      window.clearTimeout(clear)
+    }
+  }, [expenses])
 
   if (!trip) return null
   const active = trip
   const { lang, as } = state
-  const treasurer = isTreasurer(state, active)
+  const readOnly = isRemovedViewer(state, active)
+  const treasurer = !readOnly && isTreasurer(state, active)
   const newest = (a: Expense, b: Expense) => b.ts - a.ts
-  const visible = active.expenses.filter((expense) => expense.id !== hiddenExpenseId)
-  const pending = visible.filter((expense) => expense.status === "pending").slice().sort(newest)
-  const proposals = treasurer
-    ? visible
-        .filter((expense) => expense.status === "approved" && expense.pendingEdit)
-        .slice()
-        .sort(newest)
-    : []
-  const approved = visible
-    .filter((expense) => expense.status === "approved" && !expense.pendingEdit)
+  const visible = active.expenses.filter(
+    (expense) => expense.id !== hiddenExpenseId
+  )
+  const pending = visible
+    .filter((expense) => expense.status === "pending")
     .slice()
     .sort(newest)
+  const proposals = visible
+    .filter((expense) => expense.status === "approved" && expense.pendingEdit)
+    .slice()
+    .sort(newest)
+  const rejected = visible
+    .filter((expense) => expense.status === "rejected")
+    .slice()
+    .sort(newest)
+  const proposalIds = new Set(proposals.map((expense) => expense.id))
+  const approved = visible
+    .filter(
+      (expense) => expense.status === "approved" && !proposalIds.has(expense.id)
+    )
+    .slice()
+    .sort(newest)
+  const allItems = [...pending, ...proposals, ...rejected, ...approved]
   const filtered =
     filter === "pending"
-      ? [...pending, ...proposals]
+      ? [...pending, ...proposals, ...rejected]
       : filter === "approved"
         ? approved
-        : approved
-  const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
-  const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
-  const members = activeMembers(active)
-  const nets = balances(active)
-  const myNet = nets[as] || 0
-  const settledCount = members.filter((member) => (nets[member.id] || 0) === 0).length
-  const settledPercent = members.length ? Math.round((settledCount / members.length) * 100) : 0
-  const totalCents = wrappedStats(active, now).total
-  const heroVariant: AmountHeroInnerVariant =
-    myNet > 0 ? "owed" : myNet < 0 ? "owe" : "total"
-  const inlinePending = filter === "pending" && pending.length > 0
-  const summaryExpense = summaryId
-    ? active.expenses.find((expense) => expense.id === summaryId)
-    : undefined
-  const rejectTargets = rejectIds ?? (rejectId ? [rejectId] : [])
-
-  function canAct(expense: Expense) {
-    return expense.status === "pending" && treasurer
+        : allItems
+  const filterCounts: Record<ExpenseFilter, number> = {
+    all: allItems.length,
+    pending: pending.length + proposals.length + rejected.length,
+    approved: approved.length,
   }
+  const filterEmpty: Record<Exclude<ExpenseFilter, "all">, CopyKey> = {
+    pending: "filterEmptyPending",
+    approved: "filterEmptyApproved",
+  }
+  const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
+  const showInvite = waiting.length > 0 && !isSeedTripId(active.id) && !readOnly
+  const actionRows = filtered.filter(
+    (expense) =>
+      expense.status !== "approved" || expense.pendingEdit || visibleEditRejection(expense, as)
+  )
+  const cardRows = filtered.filter(
+    (expense) =>
+      expense.status === "approved" && !expense.pendingEdit && !visibleEditRejection(expense, as)
+  )
+  const pendingSyncIds = new Set(state.pendingExpenseIds[active.id] || [])
+  const menuExpense = menuId
+    ? active.expenses.find((expense) => expense.id === menuId)
+    : undefined
+  const menuProps = menuExpense ? itemProps(menuExpense) : null
 
-  function openList(tab?: "pending" | "approved") {
-    const query = tab ? "?tab=" + tab : ""
-    router.push("/lakad/" + active.id + "/expenses" + query)
+  function itemProps(expense: Expense) {
+    const mine = expense.addedBy === as
+    const proposal = !readOnly && expense.status === "approved" && !!expense.pendingEdit
+    const canReview = proposal && canReviewExpenseEdit(state, active, expense)
+    const recoverable = !readOnly && expense.status === "rejected" && (mine || treasurer)
+    return {
+      trip: active,
+      expense,
+      proposalActions: canReview,
+      pendingSync: pendingSyncIds.has(expense.id),
+      onApprove:
+        !readOnly && expense.status === "pending" && treasurer
+          ? () => onApprove(expense.id)
+          : undefined,
+      onReject:
+        !readOnly && expense.status === "pending" && treasurer
+          ? (reason: string) => onReject(expense.id, reason)
+          : undefined,
+      onApproveEdit:
+        canReview ? () => onApproveEdit(expense.id) : undefined,
+      onRejectEdit:
+        canReview ? () => onRejectEdit(expense.id) : undefined,
+      onDismissEditRejection:
+        !readOnly && visibleEditRejection(expense, as) && onDismissEditRejection
+          ? () => onDismissEditRejection(expense.id)
+          : undefined,
+      onOpen: () => onOpenExpense(expense.id),
+      onEdit: proposal
+        ? undefined
+        : !readOnly && canEditExpense(state, active, expense)
+          ? () => onEdit(expense.id)
+          : undefined,
+      onDelete: readOnly || proposal
+        ? undefined
+        : expense.status === "rejected"
+          ? recoverable
+            ? () => onDelete(expense.id)
+            : undefined
+          : expense.status === "pending"
+            ? mine || treasurer
+              ? () => onDelete(expense.id)
+              : undefined
+            : treasurer
+              ? () => onDelete(expense.id)
+              : undefined,
+    }
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      {inlinePending ? null : (
-        <AmountHeroInner
-          className="px-2"
-          variant={heroVariant}
-          amountCents={heroVariant === "total" ? totalCents : myNet}
-          sideCents={heroVariant === "total" ? myNet : totalCents}
-          settledPercent={settledPercent}
-          settledCount={settledCount}
-          memberCount={members.length}
-          onSelect={() =>
-            setFilter((current) =>
-              current === "all" ? "pending" : current === "pending" ? "approved" : "all"
-            )
-          }
-          onAction={onSettle}
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2 px-0">
+        <BalanceReminderBanner trip={active} viewerId={as} now={now} />
+        <ExpenseSummaryCard
+          trip={active}
+          viewerId={as}
+          lang={lang}
+          now={now}
+          onSettle={onSettle}
+          onActivity={onActivity}
+          unreadActivity={unreadActivity}
         />
-      )}
+      </div>
+      <div className="flex flex-col gap-2 px-0">
+        <TripQuickActions
+          tripId={active.id}
+          onSettle={onSettle}
+          inviteCount={showInvite ? waiting.length : 0}
+          onInvite={onInvite}
+          onReview={() => {
+            setFilter("pending")
+            listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }}
+        />
+        {state.showTestTools ? <ViewAsBar className="px-2" /> : null}
+      </div>
 
-      {showInvite ? (
-        <PendingMembersBanner lang={lang} count={waiting.length} onInvite={onInvite} />
-      ) : null}
-
-      {pending.length ? (
-        <section className="flex flex-col gap-3">
-          <SectionHeaderLabel
-            label={t(lang, "homeQuickActions")}
-            action={<SeeAllButton onClick={() => openList("pending")} />}
-          />
-          <div className="no-scrollbar -mr-4 flex snap-x snap-mandatory gap-2 overflow-x-auto">
-            <QuickActionBanner
-              className="w-home-card shrink-0"
-              kindLabel={t(lang, "approvalKind")}
-              icon="review"
-              iconClassName="text-button-primary"
-              remainingCount={pending.length}
-              totalCount={Math.max(pending.length, visible.length)}
-              title={t(lang, "pendingQueue").replace("{n}", String(pending.length))}
-              subtitle={t(lang, "reviewThisExpense")}
-              onAction={() => setFilter("pending")}
+      <section ref={listRef} className="flex flex-col gap-2">
+        <SectionHeaderLabel
+          label={`${t(lang, "gastos")} (${filtered.length})`}
+          action={<TripFilterButton onClick={() => setFilterOpen(true)} />}
+        />
+        {filter !== "all" ? (
+          <div className="flex flex-wrap items-center gap-2 px-2">
+            <ActiveFilterChip
+              label={t(lang, filter === "pending" ? "pending" : "filterApproved")}
+              clearLabel={t(lang, "filterClear")}
+              onClear={() => setFilter("all")}
             />
           </div>
-        </section>
-      ) : null}
+        ) : null}
 
-      <section className="flex flex-col gap-3">
-        <SectionHeaderLabel
-          label={
-            <button
-              type="button"
-              className="inline-flex items-center gap-1"
-              onClick={() => setFilterOpen(true)}
-            >
-              {t(lang, "allExpenses").replace("{n}", String(filtered.length))}
-              <DesignIcon name="chevronDown" aria-hidden className="size-4 text-text-heading" />
-            </button>
-          }
-          action={<SeeAllButton onClick={() => openList()} />}
-        />
-        <div className="flex flex-col gap-2">
-          {filtered.map((expense, index) => {
-            const pendingActions = canAct(expense) && (inlinePending ? index === 0 : false)
-            return (
-              <ExpenseRow
+        {filtered.length ? (
+          <div className="flex flex-col gap-2">
+            {actionRows.map((expense) => (
+              <ExpenseItem
                 key={expense.id}
-                title={expense.title}
-                detail={expenseDetail(active, expense, lang)}
-                amount={peso(totalOf(expense))}
-                src={expense.photoUrl ?? undefined}
-                pending={pendingActions}
-                rejectLabel={t(lang, "reject")}
-                approveLabel={t(lang, "approve")}
-                onApprove={pendingActions ? () => onApprove(expense.id) : undefined}
-                onReject={pendingActions ? () => setRejectId(expense.id) : undefined}
-                onClick={() => {
-                  if (expense.pendingEdit && treasurer) {
-                    onApproveEdit(expense.id)
-                    return
-                  }
-                  setSummaryId(expense.id)
-                }}
+                {...itemProps(expense)}
+                justAdded={expense.id === freshId}
+                onOpen={() => onOpenExpense(expense.id)}
               />
-            )
-          })}
-        </div>
+            ))}
+            {cardRows.length ? (
+              <ExpenseItemsCard>
+                {cardRows.map((expense) => {
+                  const actions = itemProps(expense)
+                  const hasMenu = !!(actions.onEdit || actions.onDelete)
+                  return (
+                    <ExpenseSummaryRow
+                      key={expense.id}
+                      className={expense.id === freshId ? "expense-stack-in" : undefined}
+                      title={expense.title}
+                      detail={`${payerLabel(active, expense)} ${t(lang, "paidBy")} • ${t(lang, METHOD_KEY[expense.method])}`}
+                      badge={pendingSyncIds.has(expense.id) ? <ExpenseSyncBadge lang={lang} /> : undefined}
+                      cents={totalOf(expense)}
+                      src={expenseThumbUrl(expense)}
+                      onOpen={() => onOpenExpense(expense.id)}
+                      onMore={hasMenu ? () => setMenuId(expense.id) : undefined}
+                    />
+                  )
+                })}
+              </ExpenseItemsCard>
+            ) : null}
+          </div>
+        ) : filter !== "all" ? (
+          <FilteredEmpty
+            icon={<ReceiptIcon />}
+            message={t(lang, filterEmpty[filter])}
+            showAllLabel={t(lang, "filterShowAll")}
+            onShowAll={() => setFilter("all")}
+          />
+        ) : (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ReceiptIcon />
+              </EmptyMedia>
+              <EmptyTitle>{t(lang, "emptyGastos")}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        )}
       </section>
 
-      <Drawer open={filterOpen} onOpenChange={setFilterOpen} swipeDirection="down" showSwipeHandle>
-        <DrawerContent className="mx-auto">
+      <Drawer
+        open={filterOpen}
+        onOpenChange={setFilterOpen}
+        swipeDirection="down"
+        showSwipeHandle
+      >
+        <DrawerContent className="mx-auto h-fit">
           <DrawerHeader>
             <DrawerTitle>{t(lang, "filterBy")}</DrawerTitle>
           </DrawerHeader>
@@ -238,102 +337,60 @@ export function GastosView({
                 ["approved", "filterApproved"],
               ] as const
             ).map(([value, key]) => (
-              <TallyButton
+              <Button
                 key={value}
-                variant={filter === value ? "primary" : "neutral"}
-                size="lg"
+                variant={filter === value ? "default" : "outline"}
+                size="cta"
                 onClick={() => {
                   setFilter(value)
                   setFilterOpen(false)
                 }}
               >
-                {t(lang, key)}
-              </TallyButton>
+                {`${t(lang, key)} (${filterCounts[value]})`}
+              </Button>
             ))}
           </div>
         </DrawerContent>
       </Drawer>
 
-      <Drawer
-        open={!!summaryExpense}
-        onOpenChange={(open) => {
-          if (!open) setSummaryId(null)
-        }}
-        swipeDirection="down"
-        showSwipeHandle
-      >
-        <DrawerContent className="mx-auto rounded-t-4xl">
-          {summaryExpense ? (
-            <ExpenseSummarySheet
-              title={summaryExpense.title}
-              amountCents={totalOf(summaryExpense)}
-              photos={summaryExpense.photoUrl ? [summaryExpense.photoUrl] : []}
-              payerName={payerLabel(active, summaryExpense)}
-              methodLabel={t(lang, METHOD_KEY[summaryExpense.method])}
-              shares={Object.entries(sharesOf(active, summaryExpense))
-                .filter(([, cents]) => cents > 0)
-                .map(([id, cents]) => ({
-                  id,
-                  name: memberName(active, id),
-                  cents,
-                }))}
-              frontedByLabel={t(lang, "frontedBy")}
-              splitMethodLabel={t(lang, "splitMethodLabel")}
-              totalLabel={t(lang, "totalExpense")}
-              editLabel={t(lang, "edit")}
-              deleteLabel={t(lang, "del")}
-              onDelete={
-                treasurer || summaryExpense.addedBy === as
-                  ? () => {
-                      setSummaryId(null)
-                      onDelete(summaryExpense.id)
-                    }
-                  : undefined
-              }
-              onEdit={
-                canEditExpense(state, active, summaryExpense)
-                  ? () => {
-                      setSummaryId(null)
-                      onEdit(summaryExpense.id)
-                    }
-                  : undefined
-              }
-            />
-          ) : null}
-        </DrawerContent>
-      </Drawer>
-
-      {rejectTargets.length ? (
+      {menuExpense && menuProps ? (
         <Drawer
           open
           onOpenChange={(open) => {
-            if (!open) {
-              setRejectId(null)
-              setRejectIds(null)
-            }
+            if (!open) setMenuId(null)
           }}
           swipeDirection="down"
           showSwipeHandle
         >
           <DrawerContent className="mx-auto">
             <DrawerHeader>
-              <DrawerTitle>{t(lang, "returnReject")}</DrawerTitle>
+              <DrawerTitle>{menuExpense.title}</DrawerTitle>
             </DrawerHeader>
-            <div className="flex flex-col gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-              {RETURN_REASONS.map((reason) => (
-                <TallyButton
-                  key={reason}
-                  variant="neutral"
-                  size="lg"
+            <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+              {menuProps.onEdit ? (
+                <Button
+                  size="cta"
+                  variant="outline"
                   onClick={() => {
-                    rejectTargets.forEach((id) => onReject(id, reason))
-                    setRejectId(null)
-                    setRejectIds(null)
+                    setMenuId(null)
+                    menuProps.onEdit?.()
                   }}
                 >
-                  {t(lang, reason)}
-                </TallyButton>
-              ))}
+                  {t(lang, "edit")}
+                </Button>
+              ) : null}
+              {menuProps.onDelete ? (
+                <ArmButton
+                  className="w-full"
+                  label={t(lang, "del")}
+                  armedLabel={t(lang, "sureDel")}
+                  cancelLabel={t(lang, "cancel")}
+                  onConfirm={() => {
+                    setMenuId(null)
+                    menuProps.onDelete?.()
+                  }}
+                />
+              ) : null}
             </div>
           </DrawerContent>
         </Drawer>
@@ -341,5 +398,3 @@ export function GastosView({
     </div>
   )
 }
-
-export { expenseDetail, payerLabel, METHOD_KEY }

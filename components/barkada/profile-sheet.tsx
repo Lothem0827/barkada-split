@@ -1,18 +1,13 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { DesignIcon } from "@/components/design-system/icons"
+
+import { ViewTransition, useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  InfoIcon,
-  LogOutIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  SaveIcon,
-} from "lucide-react"
+import { ChevronRightIcon, InfoIcon } from "lucide-react"
 
 import { GcashMark, GoogleMark } from "@/components/barkada/brand-mark"
+import { NotificationSettings } from "@/components/barkada/notification-settings"
 import { PersonaOption } from "@/components/barkada/persona-option"
 import { PreferenceField } from "@/components/barkada/preference-field"
 import { PreferenceSection } from "@/components/barkada/preference-section"
@@ -25,6 +20,7 @@ import { sanitizeGcash } from "@/lib/gcash"
 import { linkGoogleCopyKey, t, type CopyKey } from "@/lib/i18n"
 import { sampleReminder } from "@/lib/reminders"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
+import { SLIDE_FROM_RIGHT, SLIDE_TO_RIGHT } from "@/lib/view-transitions"
 import {
   getAuthUser,
   isSupabaseConfigured,
@@ -98,10 +94,10 @@ export function ProfilePill({ onClick }: { onClick: () => void }) {
       aria-label={t(state.lang, "openProfile")}
       className="flex shrink-0 items-center gap-1 rounded-xl bg-card py-1 pr-2 pl-1 transition active:scale-95"
     >
-      <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-extrabold text-brand-foreground">
+      <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-brand-foreground">
         {mark}
       </span>
-      <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
+      <DesignIcon name="expandProfileMenu" className="size-4 text-muted-foreground" aria-hidden />
     </button>
   )
 }
@@ -167,11 +163,7 @@ export function ProfileSheet() {
   }, [profile])
 
   function close() {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back()
-      return
-    }
-    router.replace("/")
+    router.replace("/", { transitionTypes: [SLIDE_TO_RIGHT] })
   }
 
   function notify(message: string) {
@@ -240,8 +232,13 @@ export function ProfileSheet() {
     .join(" ")
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
-      <PreferencesHeader lang={lang} title={t(lang, "profileTitle")} onClose={close} />
+    <ViewTransition
+      enter={{ [SLIDE_FROM_RIGHT]: "side-page-enter", default: "none" }}
+      exit={{ [SLIDE_TO_RIGHT]: "side-page-exit", default: "none" }}
+      default="none"
+    >
+      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-muted">
+        <PreferencesHeader lang={lang} title={t(lang, "profileTitle")} onClose={close} />
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-4">
         <div className="flex flex-col gap-5">
@@ -316,7 +313,7 @@ export function ProfileSheet() {
                 className="h-auto gap-1.5 p-0"
                 onClick={() => notify(t(lang, "addPaymentSoon"))}
               >
-                <PlusIcon className="size-4.5" aria-hidden />
+                <DesignIcon name="plus" className="size-4.5" aria-hidden />
                 {t(lang, "addPaymentMethod")}
               </Button>
             }
@@ -335,6 +332,8 @@ export function ProfileSheet() {
               />
             </PreferenceField>
           </PreferenceSection>
+
+          <NotificationSettings lang={lang} />
 
           <PreferenceSection
             title={t(lang, "accountSection")}
@@ -369,7 +368,7 @@ export function ProfileSheet() {
                     disabled={busy}
                     onClick={() => setSignOutArmed(true)}
                   >
-                    <LogOutIcon className="size-4.5" aria-hidden />
+                    <DesignIcon name="signout" className="size-4.5" aria-hidden />
                     {t(lang, "signOut")}
                   </Button>
                 )
@@ -425,15 +424,16 @@ export function ProfileSheet() {
       <div className="shrink-0 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
         <div className="flex w-full gap-2">
           <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
-            <RotateCcwIcon className="size-4" aria-hidden />
+            <DesignIcon name="reset" className="size-4" aria-hidden />
             {t(lang, "resetPrefs")}
           </Button>
           <Button type="button" variant="brand" size="dock" onClick={saveAll}>
-            <SaveIcon className="size-4" aria-hidden />
+            <DesignIcon name="save" className="size-4" aria-hidden />
             {t(lang, "save")}
           </Button>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewTransition>
   )
 }

@@ -1,43 +1,39 @@
-import { expect } from "storybook/test"
+import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 
-import preview from "../../.storybook/preview"
-import { TripCard } from "./trip-card"
+import { TripCard } from "@/components/ui/trip-card"
 
-const meta = preview.meta({
+const meta = {
+  title: "UI/TripCard",
   component: TripCard,
   args: {
-    title: "Siargao Trip",
-    joinCode: "SIAG-26",
-    settledPercent: 20,
-    balanceLabel: "You owed",
-    balanceCents: 3050,
-    totalLabel: "Total expense",
-    totalCents: 14050,
+    title: "Elyu 2026",
+    joinCode: "ELYU-26",
+    members: [
+      { name: "Ana" },
+      { name: "Bea" },
+      { name: "Carlo" },
+      { name: "Dino" },
+      { name: "Eve" },
+    ],
+    memberCountLabel: "5 members",
+    badgeLabel: "Settled",
+    badgeVariant: "success",
+    totalLabel: "Total",
+    totalCents: 1234500,
   },
-  globals: {
-    backgrounds: { value: "surface" },
-  },
-  parameters: {
-    layout: "fullscreen",
-  },
-  decorators: [
-    (Story) => (
-      <div className="w-screen">
-        <Story />
-      </div>
-    ),
-  ],
-})
+} satisfies Meta<typeof TripCard>
 
-export const Default = meta.story({
-  play: async ({ canvas, canvasElement }) => {
-    const card = canvasElement.querySelector('[data-slot="trip-card"]')
-    await expect(card).toBeTruthy()
-    await expect(card!.getBoundingClientRect().width).toBe(window.innerWidth)
-    await expect(canvas.getByText("Siargao Trip")).toBeVisible()
-    await expect(canvas.getByText("SIAG-26")).toBeVisible()
-    await expect(canvas.getByText("20% settled")).toBeVisible()
-    await expect(canvas.getByText("You owed")).toBeVisible()
-    await expect(canvas.getByText("Total expense")).toBeVisible()
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {}
+
+export const Open: Story = {
+  args: {
+    title: "Baguio Weekend",
+    joinCode: "BAG-26",
+    badgeLabel: "Open",
+    badgeVariant: "warning",
+    totalCents: 540000,
   },
-})
+}

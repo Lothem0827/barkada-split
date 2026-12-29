@@ -10,13 +10,15 @@ export function SulkMeter({
   lang,
   variant = "compact",
   name,
+  startDays,
 }: {
   days: number
   lang: Lang
   variant?: "compact" | "bar"
   name?: string
+  startDays?: number
 }) {
-  const meta = sulkMeta(lang, days)
+  const meta = sulkMeta(lang, days, startDays)
 
   if (variant === "bar") {
     return (

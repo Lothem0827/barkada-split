@@ -1,6 +1,6 @@
 "use client"
 
-import { EllipsisVerticalIcon, LockIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { InviteButton } from "@/components/barkada/invite-button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -79,11 +79,11 @@ export function FriendRow({
               aria-label={t(lang, "resetLock")}
               onClick={onLock}
             >
-              <LockIcon className="size-4" />
+              <DesignIcon name="memberAccessLock" className="size-4" />
             </Button>
           ) : (
             <span className="flex size-6 items-center justify-center rounded-lg bg-card text-foreground">
-              <LockIcon className="size-4" aria-hidden />
+              <DesignIcon name="memberAccessLock" className="size-4" aria-hidden />
             </span>
           )
         ) : null}
@@ -96,7 +96,7 @@ export function FriendRow({
             aria-label={name}
             onClick={onMenu}
           >
-            <EllipsisVerticalIcon className="size-6" />
+            <DesignIcon name="moreExpenseActions" className="size-6" />
           </Button>
         ) : null}
       </div>

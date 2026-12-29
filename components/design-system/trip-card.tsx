@@ -6,39 +6,28 @@ import {
 } from "@/components/design-system/section"
 import { TripCard } from "@/components/ui/trip-card"
 
+const DEMO_MEMBERS = [
+  { name: "Ana" },
+  { name: "Ben" },
+  { name: "Cara" },
+  { name: "Dex" },
+]
+
 export function TripCardPanel() {
   return (
-    <Section
-      id="trip-card"
-      title="Trip card"
-      description="trip-code-badge · muted"
-    >
-      <StateRow label="owed">
+    <Section id="trip-card" title="Trip card" description="home trip summary">
+      <StateRow label="default">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="TripCard" className="w-full">
             <TripCard
-              title="Siargao Trip"
+              title="Beach Trip"
               joinCode="SIAG-26"
-              settledPercent={20}
-              balanceLabel="You owed"
-              balanceCents={3050}
-              totalLabel="Total expense"
-              totalCents={14050}
-            />
-          </Sample>
-        </PreviewFrame>
-      </StateRow>
-      <StateRow label="owe">
-        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="TripCard" className="w-full">
-            <TripCard
-              title="Siargao Trip"
-              joinCode="SIAG-26"
-              settledPercent={20}
-              balanceLabel="You owed"
-              balanceCents={-1000}
-              totalLabel="Total expense"
-              totalCents={14050}
+              members={DEMO_MEMBERS}
+              memberCountLabel="4 friends"
+              badgeLabel="Settled"
+              badgeVariant="success"
+              totalLabel="Total exp"
+              totalCents={10_000}
             />
           </Sample>
         </PreviewFrame>

@@ -6,14 +6,19 @@ import { GhostIcon, GiftIcon, LandmarkIcon, SmileIcon, ZapIcon } from "lucide-re
 import { Button } from "@/components/ui/button"
 import { dayStr, fmtDate, fmtDays, peso, wrappedStats } from "@/lib/calc"
 import { cycleWrappedRoast, getWrappedVerdict, wrappedRoastSeed } from "@/lib/companion-ai"
-import { getTripCoverPhoto, memoryPhotosOf, type MemoryPhoto } from "@/lib/image-utils"
+import { DeferredImage } from "@/components/ui/deferred-image"
+import { getTripCoverPhoto, getTripCoverThumbUrl, memoryPhotosOf, type MemoryPhoto } from "@/lib/image-utils"
 import { t } from "@/lib/i18n"
 import { activeMembers, memberName, type Lang, type Trip } from "@/lib/types"
 
 function Polaroid({ photo, big = false }: { photo: MemoryPhoto; big?: boolean }) {
   return (
     <div className={`bg-white p-1 shadow-sm ${big ? "-rotate-1" : "rotate-2"}`}>
-      <img src={photo.url} alt="" className={`w-full object-cover ${big ? "h-28" : "h-12"}`} />
+      <DeferredImage
+        src={photo.thumbUrl || photo.url}
+        alt=""
+        className={`w-full object-cover ${big ? "h-28" : "h-12"}`}
+      />
       {photo.caption ? (
         <p className="mt-0.5 truncate px-0.5 text-center text-[9px] text-neutral-700">{photo.caption}</p>
       ) : null}
@@ -94,9 +99,10 @@ export function WrappedCard({
   const pinnedWrapped = (trip.wrappedPhotos || []).filter(Boolean)
   const shots = memoryPhotosOf(trip).slice(0, 4)
   const coverUrl = getTripCoverPhoto(trip)
+  const coverThumb = getTripCoverThumbUrl(trip)
   const hero: MemoryPhoto | undefined =
     !pinnedWrapped.length && coverUrl
-      ? shots.find((shot) => shot.url === coverUrl) || { url: coverUrl }
+      ? shots.find((shot) => shot.url === coverUrl) || { url: coverUrl, thumbUrl: coverThumb ?? undefined }
       : shots[0]
   const rest = shots.filter((shot) => shot.url !== hero?.url).slice(0, 3)
 
@@ -104,7 +110,7 @@ export function WrappedCard({
     <article className="receipt relative shrink-0 overflow-hidden bg-paper px-4 pt-6 pb-5 font-mono text-paper-ink shadow-sm">
       <div className="text-center">
         <div className="text-[10px] tracking-[0.12em] opacity-70">★ {t(lang, "presents")} ★</div>
-        <div className="font-heading mt-1 text-4xl leading-none font-extrabold tracking-tight">
+        <div className="font-heading mt-1 text-4xl leading-none font-bold tracking-tight">
           LAKAD
           <br />
           WRAPPED
@@ -184,7 +190,11 @@ export function WrappedCard({
             size="xs"
             variant="outline"
             className="mx-auto mt-2 flex border-paper-line bg-transparent text-paper-ink hover:bg-paper-ink/5"
-            onClick={() => setSeed(cycleWrappedRoast(trip.id))}
+            data-story-stop=""
+            onClick={(event) => {
+              event.stopPropagation()
+              setSeed(cycleWrappedRoast(trip.id))
+            }}
           >
             {t(lang, "taliRegenerate")}
           </Button>
@@ -196,7 +206,7 @@ export function WrappedCard({
         aria-hidden="true"
       />
       <div className="text-center text-[10px] tracking-wide">{t(lang, "thanks")}</div>
-      <div className="font-heading mt-1.5 text-center text-sm font-extrabold opacity-45">
+      <div className="font-heading mt-1.5 text-center text-sm font-bold opacity-45">
         {t(lang, "watermark")}
       </div>
     </article>

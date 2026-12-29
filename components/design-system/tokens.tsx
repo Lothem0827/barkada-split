@@ -236,7 +236,7 @@ export function FontsPanel() {
         <p className="font-mono text-2xs text-muted-foreground">font-mono</p>
       </StateRow>
       <StateRow label="Display" className="flex-col items-stretch">
-        <p className="font-display text-2xl font-bold">Mint Grotesk — The quick brown fox</p>
+        <p className="font-display text-2xl font-semibold">Geist Sans — The quick brown fox</p>
         <p className="font-mono text-2xs text-muted-foreground">font-display</p>
       </StateRow>
     </Section>

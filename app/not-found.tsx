@@ -1,9 +1,10 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 
-import { CompassIcon, HouseIcon } from "lucide-react"
+import { CompassIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -27,7 +28,7 @@ export default function NotFound() {
     <div className="min-h-dvh bg-background">
       <div className="flex min-h-dvh w-full flex-col justify-center gap-6 bg-background px-6">
         <div className="flex flex-col gap-2">
-          <p className="font-heading text-3xl font-extrabold tracking-tight wrap-break-word">
+          <p className="font-heading text-3xl font-bold tracking-tight wrap-break-word">
             <CompassIcon className="mb-1 inline size-7 align-[-4px]" /> This trip isn&apos;t on the map
             (404)
           </p>
@@ -52,7 +53,7 @@ export default function NotFound() {
             Join trip
           </Button>
           <Button size="cta" variant="outline" onClick={() => router.push("/")}>
-            <HouseIcon data-icon="inline-start" />
+            <DesignIcon name="home" data-icon="inline-start" />
             Back home
           </Button>
         </div>

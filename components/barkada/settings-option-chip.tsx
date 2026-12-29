@@ -1,5 +1,6 @@
+import { DesignIcon } from "@/components/design-system/icons"
 import type { ReactNode } from "react"
-import { CheckIcon } from "lucide-react"
+
 import { cn } from "cn"
 
 export function SettingsOptionChip({
@@ -30,7 +31,7 @@ export function SettingsOptionChip({
     >
       {leading}
       <span>{label}</span>
-      {selected ? <CheckIcon className="size-3.5" aria-hidden /> : null}
+      {selected ? <DesignIcon name="check" className="size-3.5" aria-hidden /> : null}
     </button>
   )
 }

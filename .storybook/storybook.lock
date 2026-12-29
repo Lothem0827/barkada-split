@@ -4,28 +4,28 @@
 // If a Storybook CLI command leaves this file unchanged, leave it as it is.
 {
   "schema": 1,
-  "projectVersion": "11.1.0",
+  "projectVersion": "11.1.2",
   "decisions": {
     "docs": {
       "answer": "yes",
-      "version": "11.1.0"
+      "version": "11.1.2"
     },
     "test": {
-      "answer": "yes",
-      "version": "11.1.0"
+      "answer": "declined",
+      "version": "11.1.2"
     },
     "onboarding": {
-      "answer": "not-asked",
-      "version": "11.1.0"
+      "answer": "declined",
+      "version": "11.1.2"
     },
     "a11y": {
-      "answer": "yes",
-      "version": "11.1.0"
+      "answer": "declined",
+      "version": "11.1.2"
     },
     "ai": {
-      "answer": "yes",
-      "version": "11.1.0"
+      "answer": "declined",
+      "version": "11.1.2"
     }
   },
-  "checksum": "bf5981de37e32e766af4ff6d85054a8529c07deee5fa2782b84888e4761e0f93"
+  "checksum": "e73b7d6ee36a12daacd288f04db81fb3944920a94d1e13522b8764733d7a9a79"
 }

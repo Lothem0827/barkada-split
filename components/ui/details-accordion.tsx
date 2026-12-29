@@ -42,6 +42,7 @@ function DetailsAccordion({
       >
         <DesignIcon
           name="expandProfileMenu"
+          size={10}
           className="size-2.5"
         />
       </span>

@@ -1,54 +1,44 @@
 "use client"
 
-import { GreetingBlock } from "@/components/ui/greeting-block"
-import { IconButton } from "@/components/ui/icon-button"
+import {
+  appHeaderClassName,
+  appHeaderContentMinClassName,
+} from "@/components/barkada/app-header"
+import { ProfileMenuButton } from "@/components/ui/profile-menu-button"
+import { SyncStatusPill } from "@/components/barkada/sync-status"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { cn } from "cn"
 
 export function DashboardHeader({
-  name,
+  title,
+  initial: mark,
   onProfile,
-  onNotifications,
-  onTrips,
   className,
 }: {
-  name: string
+  title: string
+  initial: string
   onProfile: () => void
-  onNotifications: () => void
-  onTrips: () => void
   className?: string
 }) {
   const { state } = useBarkada()
 
   return (
-    <header
-      data-slot="dashboard-header"
-      className={cn(
-        "flex w-full items-center justify-between gap-2 p-4",
-        className
-      )}
-    >
-      <button
-        type="button"
-        onClick={onProfile}
-        aria-label={t(state.lang, "openProfile")}
-        className="min-w-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    <header className={cn(appHeaderClassName, "bg-transparent", className)}>
+      <h1
+        className={cn(
+          appHeaderContentMinClassName,
+          "flex min-w-0 flex-1 items-center font-heading text-3xl font-bold text-foreground wrap-break-word"
+        )}
       >
-        <GreetingBlock greeting={t(state.lang, "homeMorning")} name={name} />
-      </button>
-      <div className="flex shrink-0 items-center gap-1">
-        <IconButton
-          icon="nudge"
-          onClick={onNotifications}
-          aria-label={t(state.lang, "notificationsTitle")}
-        />
-        <IconButton
-          icon="activity"
-          onClick={onTrips}
-          aria-label={t(state.lang, "tripsTitle")}
-        />
-      </div>
+        {title}
+      </h1>
+      <SyncStatusPill className="mr-2 shrink-0" />
+      <ProfileMenuButton
+        initial={mark}
+        aria-label={t(state.lang, "openProfile")}
+        onClick={onProfile}
+      />
     </header>
   )
 }

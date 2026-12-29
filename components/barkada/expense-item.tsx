@@ -1,14 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useState } from "react"
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ClockIcon,
-  PencilIcon,
-  TriangleAlertIcon,
-  Undo2Icon,
-} from "lucide-react"
+import { ClockIcon, TriangleAlertIcon } from "lucide-react"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
 import { ArmButton } from "@/components/barkada/arm-button"
@@ -16,10 +11,16 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { MoreExpenseActionsButton } from "@/components/ui/icon-button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
+import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
+import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
+import { DeferredImage } from "@/components/ui/deferred-image"
 import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds } from "@/lib/calc"
+import { visibleEditRejection } from "@/lib/expense-edit"
+import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { memberName, type Expense, type Lang, type Trip } from "@/lib/types"
+import { memberName, photosOf, thumbnailOf, type Expense, type Lang, type Trip } from "@/lib/types"
+import { cn } from "cn"
 
 const METHOD_KEY: Record<Expense["method"], CopyKey> = {
   even: "even",
@@ -127,8 +128,12 @@ export function ExpenseItem({
   onReject,
   onApproveEdit,
   onRejectEdit,
+  onDismissEditRejection,
   onEdit,
   onDelete,
+  onOpen,
+  justAdded = false,
+  pendingSync = false,
 }: {
   trip: Trip
   expense: Expense
@@ -137,8 +142,12 @@ export function ExpenseItem({
   onReject?: (reason: string) => void
   onApproveEdit?: () => void
   onRejectEdit?: () => void
+  onDismissEditRejection?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onOpen?: () => void
+  justAdded?: boolean
+  pendingSync?: boolean
 }) {
   const { state } = useBarkada()
   const { lang, as } = state
@@ -146,9 +155,13 @@ export function ExpenseItem({
   const [returning, setReturning] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
+  const [photoIndex, setPhotoIndex] = useState(0)
+  const photos = photosOf(expense)
+  const thumbUrl = expenseThumbUrl(expense)
   const shares = sharesOf(trip, expense)
   const pending = expense.status === "pending"
   const rejected = expense.status === "rejected"
+  const editRejection = visibleEditRejection(expense, as)
   const mine = expense.addedBy === as
   const hasMenu = !!(onEdit || onDelete)
   const hasItems = expense.items.length > 0
@@ -157,26 +170,49 @@ export function ExpenseItem({
   return (
     <>
       <article
-        className={
+        role={onOpen ? "button" : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        onClick={onOpen}
+        onKeyDown={
+          onOpen
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  onOpen()
+                }
+              }
+            : undefined
+        }
+        className={cn(
           rejected
             ? "rounded-4xl border border-amber-600 bg-amber-50 p-6 ring-2 ring-amber-500/80 dark:bg-amber-500/10"
             : pending
               ? "rounded-4xl bg-card p-6 ring-2 ring-dashed ring-amber-500/80"
-              : "rounded-4xl bg-card p-6"
-        }
+              : "rounded-4xl bg-card p-6",
+          onOpen && "cursor-pointer",
+          justAdded && "expense-stack-in"
+        )}
       >
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              {expense.photoUrl ? (
+              {thumbUrl ? (
                 <button
                   type="button"
                   className="size-12 shrink-0 overflow-hidden rounded-2xl bg-mascot-peach"
-                  onClick={() => setPhotoOpen(true)}
-                  aria-label={expense.title}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    const thumbId = thumbnailOf(expense)?.id
+                    const thumbIndex = Math.max(
+                      0,
+                      photos.findIndex((photo) => photo.id === thumbId)
+                    )
+                    setPhotoIndex(thumbIndex)
+                    setPhotoOpen(true)
+                  }}
+                  aria-label={t(lang, "viewPhotos")}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={expense.photoUrl} alt="" className="size-full object-cover" />
+                  <DeferredImage src={thumbUrl} alt="" className="size-full object-cover" />
                 </button>
               ) : null}
               <div className="flex min-w-0 flex-col gap-1.5">
@@ -185,10 +221,13 @@ export function ExpenseItem({
                   type="button"
                   className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground"
                   aria-expanded={expanded}
-                  onClick={() => setExpanded((value) => !value)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setExpanded((value) => !value)
+                  }}
                 >
                   {splitLabel(expense, lang)}
-                  <ChevronDownIcon
+                  <DesignIcon name="expandProfileMenu"
                     className={`size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
                   />
                 </button>
@@ -203,11 +242,16 @@ export function ExpenseItem({
               {hasMenu ? (
                 <MoreExpenseActionsButton
                   aria-label={expense.title}
-                  onClick={() => setMenuOpen(true)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setMenuOpen(true)
+                  }}
                 />
               ) : null}
             </div>
           </div>
+
+          {pendingSync ? <ExpenseSyncBadge lang={lang} className="self-start" /> : null}
 
           {pending ? (
             mine ? (
@@ -232,10 +276,14 @@ export function ExpenseItem({
           {expense.pendingEdit ? (
             <div className="flex flex-col gap-2 rounded-xl border border-amber-500/70 bg-amber-500/10 p-3">
               <Badge variant="secondary" className="h-auto whitespace-normal">
-                <PencilIcon className="size-3.5 shrink-0" />
+                <DesignIcon name="editExpense" className="size-3.5 shrink-0" />
                 {proposalActions
                   ? t(lang, "editProposed").replace("{name}", memberName(trip, expense.pendingEdit.editedBy))
-                  : t(lang, "editWaiting").replace("{name}", memberName(trip, trip.treasurer))}
+                  : expense.addedBy === trip.treasurer
+                    ? t(lang, "editWaiting").replace("{name}", memberName(trip, trip.treasurer))
+                    : t(lang, "editWaitingBoth")
+                        .replace("{creator}", memberName(trip, expense.addedBy))
+                        .replace("{treasurer}", memberName(trip, trip.treasurer))}
               </Badge>
               <ul className="flex flex-col gap-1 text-sm">
                 {proposalLines(trip, expense, lang).map((line, index) => (
@@ -244,6 +292,41 @@ export function ExpenseItem({
                   </li>
                 ))}
               </ul>
+            </div>
+          ) : null}
+
+          {editRejection ? (
+            <div
+              className="flex flex-col gap-2 rounded-xl border border-amber-500/70 bg-amber-500/10 p-3"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <Badge variant="secondary" className="h-auto whitespace-normal">
+                <TriangleAlertIcon className="size-3.5 shrink-0" />
+                {editRejection.reviewerRole === "treasurer"
+                  ? t(lang, "editRejectedByTreasurer").replace(
+                      "{name}",
+                      memberName(trip, editRejection.rejectedBy)
+                    )
+                  : t(lang, "editRejectedByCreator").replace(
+                      "{name}",
+                      memberName(trip, editRejection.rejectedBy)
+                    )}
+              </Badge>
+              {onDismissEditRejection ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={thumbClass}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDismissEditRejection()
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  {t(lang, "ok")}
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
@@ -283,20 +366,26 @@ export function ExpenseItem({
           ) : null}
 
           {proposalActions && onApproveEdit && onRejectEdit ? (
-            <div className="grid grid-cols-2 gap-2">
+            <div
+              className="grid grid-cols-2 gap-2"
+              onClick={(event) => event.stopPropagation()}
+            >
               <Button className={thumbClass} onClick={onApproveEdit}>
-                <CheckIcon data-icon="inline-start" />
+                <DesignIcon name="check" data-icon="inline-start" />
                 {t(lang, "approveEdit")}
               </Button>
               <Button variant="outline" className={thumbClass} onClick={onRejectEdit}>
-                <Undo2Icon data-icon="inline-start" />
+                <DesignIcon name="reply" data-icon="inline-start" />
                 {t(lang, "rejectEdit")}
               </Button>
             </div>
           ) : null}
           {pending && onApprove && onReject ? (
             returning ? (
-              <div className="flex flex-wrap gap-2">
+              <div
+                className="flex flex-wrap gap-2"
+                onClick={(event) => event.stopPropagation()}
+              >
                 {RETURN_REASONS.map((reason) => (
                   <Button
                     key={reason}
@@ -312,12 +401,15 @@ export function ExpenseItem({
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              <div
+                className="grid grid-cols-2 gap-2"
+                onClick={(event) => event.stopPropagation()}
+              >
                 <Button className={thumbClass} onClick={onApprove}>
                   {t(lang, "approve")}
                 </Button>
                 <Button variant="outline" className={thumbClass} onClick={() => setReturning(true)}>
-                  <Undo2Icon data-icon="inline-start" />
+                  <DesignIcon name="reply" data-icon="inline-start" />
                   {t(lang, "returnReject")}
                 </Button>
               </div>
@@ -369,21 +461,16 @@ export function ExpenseItem({
           </DrawerContent>
         </Drawer>
       ) : null}
-      {photoOpen && expense.photoUrl ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={expense.title}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-5 text-white"
-          onClick={() => setPhotoOpen(false)}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={expense.photoUrl} alt={expense.title} className="max-h-[75dvh] max-w-full object-contain" />
-          <p className="mt-3 text-center text-base font-semibold">{expense.title}</p>
-          <p className="text-sm opacity-80">
-            {payerLabel(trip, expense)} · {peso(totalOf(expense))}
-          </p>
-        </div>
+      {photoOpen && photos.length ? (
+        <ExpensePhotoViewer
+          photos={photos}
+          index={photoIndex}
+          title={expense.title}
+          subtitle={`${payerLabel(trip, expense)} · ${peso(totalOf(expense))}`}
+          lang={lang}
+          onClose={() => setPhotoOpen(false)}
+          onIndexChange={setPhotoIndex}
+        />
       ) : null}
     </>
   )

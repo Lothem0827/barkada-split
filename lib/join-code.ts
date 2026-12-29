@@ -20,6 +20,28 @@ export function parseJoinCodeFromInput(value: string) {
   return isJoinCode(code) ? code : null
 }
 
+/** Join code plus the optional pre-selected seat from a pasted or scanned invite link. */
+export function joinTargetFromInput(value: string) {
+  const text = String(value || "").trim()
+  const code = parseJoinCodeFromInput(text)
+  if (!code) return null
+  let seat: string | undefined
+  const seatMatch = text.match(/[?&]seat=([^&\s#]+)/i)
+  if (seatMatch?.[1]) {
+    try {
+      seat = decodeURIComponent(seatMatch[1])
+    } catch {
+      seat = seatMatch[1]
+    }
+  }
+  return { code, seat }
+}
+
+export function joinPath(code: string, seat?: string | null) {
+  const normalized = normalizeJoinCode(code)
+  return "/join/" + normalized + (seat ? "?seat=" + encodeURIComponent(seat) : "")
+}
+
 export function joinCodeFromId(id: string, name = "") {
   const fromName = name.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4)
   const fromId = id.toUpperCase().replace(/[^A-Z]/g, "")
@@ -46,7 +68,7 @@ export function makeJoinCode(name: string, taken: Iterable<string>) {
   const preferred = pad(fromName) + "-" + year
   if (!used.has(preferred)) return preferred
   for (let i = 0; i < 48; i++) {
-    const stem = fromName.slice(0, 3)
+    const stem = fromName.slice(0, 2)
     const code = pad(stem) + "-" + year
     if (!used.has(code)) return code
   }
