@@ -21,7 +21,7 @@ function GreetingBlock({
       <div className="flex items-center justify-end rounded-xl bg-background p-1">
         <TallyAvatar
           name={name}
-          size="md"
+          size="default"
           className="bg-brand text-brand-foreground"
         />
       </div>

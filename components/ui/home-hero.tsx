@@ -113,15 +113,6 @@ function HomeHero({
                 <DropdownSelect
                   {...triggerProps}
                   data-slot="dropdown-select"
-                  icon
-                  size="lg"
-                  tone={
-                    status === "owe"
-                      ? "destructive"
-                      : status === "owed"
-                        ? "success"
-                        : "neutral"
-                  }
                   label={active?.name ?? pickerLabel}
                 />
               )}

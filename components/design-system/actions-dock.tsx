@@ -18,9 +18,9 @@ function JoinButton({ onClick }: { onClick?: () => void }) {
     <TallyButton
       variant="secondary"
       size="lg"
-      icon={<DesignIcon name="qr" />}
       onClick={onClick}
     >
+      <DesignIcon name="qr" />
       Join with code
     </TallyButton>
   )
@@ -31,9 +31,9 @@ function AddTripButton({ onClick }: { onClick?: () => void }) {
     <TallyButton
       variant="primary"
       size="lg"
-      icon={<DesignIcon name="plus" />}
       onClick={onClick}
     >
+      <DesignIcon name="plus" />
       Add new trip
     </TallyButton>
   )
@@ -41,7 +41,8 @@ function AddTripButton({ onClick }: { onClick?: () => void }) {
 
 function SaveExpenseButton() {
   return (
-    <TallyButton variant="primary" size="lg" icon={<DesignIcon name="plus" />}>
+    <TallyButton variant="primary" size="lg">
+      <DesignIcon name="plus" />
       Save & approve expense
     </TallyButton>
   )

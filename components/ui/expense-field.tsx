@@ -48,9 +48,9 @@ function ExpenseField({
       ) : null}
       {trailing ?? (
         <DesignIcon
-          name="chevronRight"
+          name="expandProfileMenu"
           aria-hidden
-          className="size-4 shrink-0 text-icon-sub"
+          className="size-4 shrink-0 -rotate-90 text-icon-sub"
         />
       )}
     </div>

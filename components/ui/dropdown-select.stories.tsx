@@ -7,23 +7,7 @@ const meta = preview.meta({
   component: DropdownSelect,
   args: {
     label: "Siargao Trip",
-    size: "lg",
-    icon: true,
-    tone: "success",
     onClick: fn(),
-  },
-  argTypes: {
-    size: {
-      control: "radio",
-      options: ["lg", "md"],
-    },
-    tone: {
-      control: "select",
-      options: ["success", "destructive", "neutral"],
-    },
-    icon: {
-      control: "boolean",
-    },
   },
   globals: {
     backgrounds: { value: "background" },

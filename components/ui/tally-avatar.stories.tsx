@@ -7,12 +7,12 @@ const meta = preview.meta({
   component: TallyAvatar,
   args: {
     name: "Mel Rose",
-    size: "md",
+    size: "default",
   },
   argTypes: {
     size: {
       control: "radio",
-      options: ["xs", "sm", "md", "default", "lg"],
+      options: ["xs", "sm", "default", "lg"],
     },
     stroke: {
       control: "boolean",

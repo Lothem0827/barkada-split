@@ -63,7 +63,6 @@ function AmountHeroInner({
       {...props}
     >
       <DropdownSelect
-        size="md"
         label={VARIANT_LABEL[variant]}
         onClick={onSelect}
       />
@@ -125,10 +124,10 @@ function AmountHeroInner({
           <TallyButton
             variant="ghost"
             size="sm"
-            icon={<DesignIcon name="settlement" />}
             className="h-auto px-0 py-0 text-base"
             onClick={onAction}
           >
+            <DesignIcon name="settlement" />
             {actionLabel}
           </TallyButton>
         </div>

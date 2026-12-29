@@ -19,10 +19,6 @@ const meta = preview.meta({
       control: "radio",
       options: ["lg", "md"],
     },
-    tone: {
-      control: "radio",
-      options: ["brand", "neutral"],
-    },
   },
   globals: {
     backgrounds: { value: "surface" },

@@ -3,7 +3,6 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import {
   DesignIcon,
-  designIconAriaLabel,
   type DesignIconName,
 } from "@/components/design-system/icons"
 import { cn } from "cn"
@@ -43,7 +42,7 @@ function ChipIconButton({
       type={type}
       data-slot="chip-icon-button"
       data-variant={variant}
-      aria-label={designIconAriaLabel(icon, ariaLabel, ariaHidden)}
+      aria-label={ariaHidden ? undefined : (ariaLabel ?? icon)}
       aria-hidden={ariaHidden}
       className={cn(chipIconButtonVariants({ variant }), className)}
       {...props}

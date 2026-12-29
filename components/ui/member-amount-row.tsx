@@ -27,7 +27,7 @@ function MemberAmountRow({
       )}
       {...props}
     >
-      <TallyAvatar name={name} size="md" />
+      <TallyAvatar name={name} size="default" />
       <p className="min-w-0 flex-1 truncate font-sans text-base leading-normal font-medium text-text-heading">
         {name}
       </p>

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
+import { DesignIcon } from "@/components/design-system/icons"
 import { TripCodeBadge } from "@/components/ui/trip-code-badge"
 import { cn } from "cn"
 
@@ -47,7 +48,7 @@ function Header({
       </p>
     ) : null
   ) : code ? (
-    <TripCodeBadge variant="dark" text={code} />
+    <TripCodeBadge variant="dark" text={code} icon={<DesignIcon name="link" />} />
   ) : null
 
   return (

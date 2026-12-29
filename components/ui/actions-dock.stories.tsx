@@ -12,20 +12,12 @@ const meta = preview.meta({
   component: ActionsDock,
   render: () => (
     <ActionsDock>
-      <TallyButton
-        variant="secondary"
-        size="lg"
-        icon={<DesignIcon name="qr" />}
-        onClick={onJoin}
-      >
+      <TallyButton variant="secondary" size="lg" onClick={onJoin}>
+        <DesignIcon name="qr" aria-hidden />
         Join with code
       </TallyButton>
-      <TallyButton
-        variant="primary"
-        size="lg"
-        icon={<DesignIcon name="plus" />}
-        onClick={onAdd}
-      >
+      <TallyButton variant="primary" size="lg" onClick={onAdd}>
+        <DesignIcon name="plus" aria-hidden />
         Add new trip
       </TallyButton>
     </ActionsDock>

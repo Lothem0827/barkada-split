@@ -100,30 +100,28 @@ function ExpenseRow({
             variant="neutral"
             size="md"
             className="min-w-0 flex-1"
-            icon={
-              <DesignIcon
-                name="reset"
-                aria-hidden
-                className="size-3.5 rotate-180"
-              />
-            }
             onClick={(event) => {
               event.stopPropagation()
               onReject()
             }}
           >
+            <DesignIcon
+              name="reset"
+              aria-hidden
+              className="size-3.5 rotate-180"
+            />
             {rejectLabel}
           </TallyButton>
           <TallyButton
-            variant="success"
+            variant="primary"
             size="md"
             className="min-w-0 flex-1"
-            icon={<DesignIcon name="review" aria-hidden className="size-3.5" />}
             onClick={(event) => {
               event.stopPropagation()
               onApprove()
             }}
           >
+            <DesignIcon name="review" aria-hidden className="size-3.5" />
             {approveLabel}
           </TallyButton>
         </div>

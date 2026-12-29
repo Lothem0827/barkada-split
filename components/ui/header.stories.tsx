@@ -53,12 +53,28 @@ const meta = preview.meta({
       <Header
         {...args}
         title={isLeft ? "Select pending expenses" : args.title}
-        left={isLeft ? undefined : <IconButton icon="home" onClick={onHome} />}
+        left={
+          isLeft ? undefined : (
+            <IconButton
+              icon="home"
+              aria-label="Go to trip list"
+              onClick={onHome}
+            />
+          )
+        }
         right={
           isLeft ? (
-            <IconButton icon="close" onClick={onClose} />
+            <IconButton
+              icon="close"
+              aria-label="Close this panel"
+              onClick={onClose}
+            />
           ) : (
-            <IconButton icon="settings" onClick={onSettings} />
+            <IconButton
+              icon="settings"
+              aria-label="Open trip settings"
+              onClick={onSettings}
+            />
           )
         }
       />

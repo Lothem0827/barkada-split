@@ -8,6 +8,7 @@ const meta = preview.meta({
   component: ChipIconButton,
   args: {
     icon: "expandProfileMenu",
+    "aria-label": "Expand or collapse",
     onClick: fn(),
   },
   argTypes: {

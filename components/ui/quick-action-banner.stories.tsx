@@ -2,24 +2,20 @@ import { expect, fn } from "storybook/test"
 
 import preview from "../../.storybook/preview"
 import { QuickActionBanner } from "./quick-action-banner"
+import { TallyButton } from "./tally-button"
+
+const onAction = fn()
 
 const meta = preview.meta({
   component: QuickActionBanner,
   args: {
-    kindLabel: "Nudge",
-    icon: "nudge",
-    iconClassName: "text-icon-nudge",
-    remainingCount: 2,
-    totalCount: 4,
     title: "Collect $300 debts\nacross 4 trips",
     subtitle: "Siargao Trip & Bantayan Escape",
-    onAction: fn(),
-  },
-  argTypes: {
-    icon: {
-      control: "select",
-      options: ["nudge", "review", "expenses"],
-    },
+    action: (
+      <TallyButton variant="primary" size="sm" onClick={onAction}>
+        Nudge
+      </TallyButton>
+    ),
   },
   globals: {
     backgrounds: { value: "surface" },
@@ -34,11 +30,9 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({
-  play: async ({ canvas, userEvent, args }) => {
-    await expect(canvas.getByText("Nudge")).toBeVisible()
-    await expect(canvas.getByText("2 of 4 left")).toBeVisible()
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/Collect \$300 debts/)).toBeVisible()
-    await userEvent.click(canvas.getByRole("button", { name: "Chevron right" }))
-    await expect(args.onAction).toHaveBeenCalled()
+    await userEvent.click(canvas.getByRole("button", { name: "Nudge" }))
+    await expect(onAction).toHaveBeenCalled()
   },
 })

@@ -56,6 +56,6 @@ const meta = preview.meta({
 
 export const Default = meta.story({
   play: async ({ canvas }) => {
-    await expect(canvas.getByLabelText("Add a new item")).toBeVisible()
+    await expect(canvas.getByLabelText("Plus")).toBeVisible()
   },
 })

@@ -1,12 +1,14 @@
 import { expect } from "storybook/test"
 
 import preview from "../../.storybook/preview"
+import { DesignIcon } from "@/components/design-system/icons"
 import { TripCodeBadge } from "./trip-code-badge"
 
 const meta = preview.meta({
   component: TripCodeBadge,
   args: {
     text: "SIAG-26",
+    icon: <DesignIcon name="link" />,
   },
   argTypes: {
     variant: {

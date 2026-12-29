@@ -35,9 +35,8 @@ function NotificationRow({
           </p>
         </div>
         <TallyButton
-          variant="success"
-          size="xxs"
-          icon={null}
+          variant="primary"
+          size="sm"
           onClick={(event) => {
             event.stopPropagation()
             onAction?.()

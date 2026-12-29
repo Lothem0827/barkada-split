@@ -17,7 +17,6 @@ function SeeAllButton({
     <TallyButton
       variant="ghost"
       size="sm"
-      icon={null}
       data-slot="see-all-button"
       className={cn(
         "font-medium text-text-subtitle hover:text-text-subtitle/80",

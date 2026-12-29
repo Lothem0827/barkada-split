@@ -119,22 +119,23 @@ function ExpenseSummarySheet({
       <div className="flex items-center gap-2 px-4 pb-6">
         {onDelete ? (
           <TallyButton
-            variant="outline"
+            variant="neutral"
             size="lg"
             aria-label={deleteLabel}
-            icon={<DesignIcon name="delete" />}
             className="size-14 shrink-0 px-0"
             onClick={onDelete}
-          />
+          >
+            <DesignIcon name="delete" />
+          </TallyButton>
         ) : null}
         {onEdit ? (
           <TallyButton
             variant="primary"
             size="lg"
-            icon={<DesignIcon name="editExpense" />}
             className="min-w-0 flex-1"
             onClick={onEdit}
           >
+            <DesignIcon name="editExpense" />
             {editLabel}
           </TallyButton>
         ) : null}

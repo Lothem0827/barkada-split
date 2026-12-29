@@ -8,6 +8,7 @@ const meta = preview.meta({
   component: IconButton,
   args: {
     icon: "home",
+    "aria-label": "Go to trip list",
     onClick: fn(),
   },
   argTypes: {
