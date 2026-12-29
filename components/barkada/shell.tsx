@@ -47,6 +47,7 @@ import { parseTripDeepLink } from "@/lib/push-links"
 import { copyText } from "@/lib/snapshot"
 import { ensureAnonymousSession, fetchRemoteTrip, isSupabaseConfigured } from "@/lib/supabase"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
+import { useSyncStatus } from "@/lib/sync-status"
 import {
   EXPENSE_TO_HOME,
   HOME_TO_EXPENSE,
@@ -56,6 +57,8 @@ import {
 import {
   editExpenseDraft,
   initial,
+  isRemovedViewer,
+  memberName,
   newExpenseDraft,
   type ExpenseDraft,
   type Tab,
@@ -287,8 +290,25 @@ function AppFrame({
   const [hiddenExpenseId, setHiddenExpenseId] = useState<string | null>(null)
   const [activityOpen, setActivityOpen] = useState(false)
   const pendingDeleteRef = useRef<{ id: string; timer: number } | null>(null)
+  const syncPhase = useSyncStatus((status) => status.phase)
+  const online =
+    syncPhase !== "offline" && (typeof navigator === "undefined" || navigator.onLine !== false)
 
-  const liveInvite = !!(trip && !isSeedTripId(trip.id))
+  const removedView = !!trip && isRemovedViewer(state, trip)
+  const ownSeatRequest =
+    removedView && !!trip
+      ? (trip.seatRequests || [])
+          .filter((request) => request.requesterUid === state.authUid)
+          .sort((a, b) => b.ts - a.ts)[0] ?? null
+      : null
+  const pendingSeatRequest = ownSeatRequest?.status === "pending" ? ownSeatRequest : null
+  const declinedSeatRequest = ownSeatRequest?.status === "rejected" ? ownSeatRequest : null
+  const crownForMe =
+    !!trip &&
+    !removedView &&
+    trip.crownPass?.status === "pending" &&
+    trip.crownPass.toMemberId === as
+  const liveInvite = !!(trip && !isSeedTripId(trip.id) && !removedView)
   const lastSeen = useLastSeenActivity(trip?.id ?? null)
   const unreadActivity = trip ? unreadActivityCount(trip, lastSeen) : 0
   const viewTab = forceHome ? "home" : tab === "activity" ? "gastos" : tab
@@ -345,16 +365,21 @@ function AppFrame({
   }
 
   function openInvite(memberId?: string) {
-    if (!liveInvite) return
+    if (!liveInvite || removedView) return
     setInviteSeat(memberId || null)
     setInviteSkip(false)
     setInviteOpen(true)
   }
 
   function openAdd() {
-    if (!trip) return
+    if (!trip || removedView) return
     setDraft(newExpenseDraft(trip, as))
     setExpenseOpen(true)
+  }
+
+  function requestSeatAgain() {
+    if (!trip) return
+    void store.requestSeatAgain(trip.id).then(run)
   }
 
   function openEdit(id: string) {
@@ -447,6 +472,66 @@ function AppFrame({
                 : "gap-4 px-2 pt-[calc(1rem+env(safe-area-inset-top))] pb-28"
           }`}
         >
+          {removedView && trip ? (
+            <div className="mx-2 mb-2 flex flex-col gap-2 rounded-3xl border border-alert-warning/40 bg-alert-warning p-4 text-alert-warning-foreground">
+              <p className="font-semibold">{t(lang, "removedFromTripTitle")}</p>
+              <p className="text-sm">{t(lang, "removedFromTripBody").replace("{trip}", trip.name)}</p>
+              {pendingSeatRequest ? (
+                <p className="text-sm font-medium">{t(lang, "seatRequestPending")}</p>
+              ) : (
+                <>
+                  {declinedSeatRequest ? (
+                    <p className="text-sm font-medium">
+                      {t(lang, "seatRequestRejected").replace(
+                        "{name}",
+                        state.profile.name || t(lang, "you")
+                      )}
+                    </p>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="self-start"
+                    onClick={requestSeatAgain}
+                  >
+                    {t(lang, "requestNewSeat")}
+                  </Button>
+                </>
+              )}
+            </div>
+          ) : null}
+          {crownForMe && trip?.crownPass ? (
+            <div className="mx-2 mb-2 flex flex-col gap-3 rounded-3xl border border-brand/30 bg-card p-4">
+              <p className="font-semibold text-foreground">
+                {t(lang, "crownRequestTitle").replace(
+                  "{name}",
+                  memberName(trip, trip.crownPass.fromMemberId)
+                )}
+              </p>
+              {!online ? (
+                <p className="text-sm text-muted-foreground">{t(lang, "crownRequestOffline")}</p>
+              ) : null}
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!online}
+                  onClick={() => run(store.respondCrownPass(true))}
+                >
+                  {t(lang, "crownRequestAccept")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!online}
+                  onClick={() => run(store.respondCrownPass(false))}
+                >
+                  {t(lang, "crownRequestReject")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {trip && (viewTab === "hatian" || viewTab === "barkada") ? (
             <IncomingNudge onPay={payNudge} />
           ) : null}
@@ -535,7 +620,7 @@ function AppFrame({
         {trip && viewTab !== "home" ? (
           <BottomNav
             lang={lang}
-            onAdd={wrappedTripId ? undefined : openAdd}
+            onAdd={wrappedTripId || removedView ? undefined : openAdd}
           />
         ) : null}
       </Tabs>

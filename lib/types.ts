@@ -63,6 +63,28 @@ export function sanitizeNudgeCooldown(value: unknown): number {
 export function nudgeCooldownForTrip(trip: Pick<Trip, "nudgeCooldownMs">): number {
   return sanitizeNudgeCooldown(trip.nudgeCooldownMs ?? NUDGE_COOLDOWN_MS)
 }
+export const SULK_START_DEFAULT_DAYS = 7
+export const SULK_START_OPTIONS_DAYS = [3, 7, 14, 30] as const
+
+export function sanitizeSulkStartDays(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return SULK_START_DEFAULT_DAYS
+  return SULK_START_OPTIONS_DAYS.reduce((best, option) =>
+    Math.abs(option - value) < Math.abs(best - value) ? option : best
+  )
+}
+
+export function sulkStartForTrip(trip: Pick<Trip, "sulkStartDays">): number {
+  return sanitizeSulkStartDays(trip.sulkStartDays ?? SULK_START_DEFAULT_DAYS)
+}
+
+export function sulkLevel(days: number, startDays: number = SULK_START_DEFAULT_DAYS): number {
+  const start = sanitizeSulkStartDays(startDays)
+  if (days <= 1) return 0
+  if (days * 2 < start) return 1
+  if (days < start) return 2
+  if (days < 2 * start) return 3
+  return 4
+}
 export const NUDGE_STATUS_RANK: Record<NudgeStatus, number> = {
   unread: 0,
   read: 1,
@@ -80,15 +102,38 @@ export type Member = {
   leftAt?: number
 }
 
+export type SeatRequestStatus = "pending" | "approved" | "rejected"
+
+export type SeatRequestKind = "rejoin" | "join"
+
 export type SeatRequest = {
   id: string
-  status: "pending" | "approved"
+  /** Older payloads omitted kind and were rejoin requests. */
+  kind: SeatRequestKind
+  status: SeatRequestStatus
   requesterUid: string
-  removedMemberId: string
+  removedMemberId?: string
+  /** Existing unclaimed seat for a join request; omitted for a new member. */
+  memberId?: string
   name: string
   gcash: string
   ts: number
+  resolvedAt?: number
 }
+
+export type CrownPassStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+export type CrownPass = {
+  id: string
+  fromMemberId: string
+  toMemberId: string
+  ts: number
+  status: CrownPassStatus
+  decidedAt?: number
+  decidedBy?: string
+}
+
+export type CrownPassState = "none" | "queued" | "sent" | CrownPassStatus
 
 export type Item = {
   name: string
@@ -219,14 +264,19 @@ export type Trip = {
   /** leftover for old saved trips; never use as the payee number */
   gcash: string
   open: boolean
+  /** Require treasurer approval before a new joiner can claim a seat or add a name. */
+  requireJoinApproval?: boolean
   roundTo: RoundTo
   /** Per-trip nudge cooldown in ms (1–5 minutes; missing = 5 minute default). */
   nudgeCooldownMs?: number
+  /** Day an unpaid balance reaches Sulking (missing = 7 day default). */
+  sulkStartDays?: number
   members: Member[]
   expenses: Expense[]
   payments: Payment[]
   nudges?: Nudge[]
   seatRequests?: SeatRequest[]
+  crownPass?: CrownPass
   deletedExpenseIds?: string[]
   deletedPaymentIds?: string[]
   emergencyLog?: EmergencyLogEntry[]
@@ -253,8 +303,10 @@ export type TripBaseline = {
   treasurer: string
   gcash: string
   open: boolean
+  requireJoinApproval: boolean
   roundTo: RoundTo
   nudgeCooldownMs: number
+  sulkStartDays: number
   members: MemberBaseline[]
   coverPhotoSig: string
   wrappedPhotosSig: string
@@ -651,6 +703,29 @@ export function viewerRemovedFromTrip(trip: Pick<Trip, "members">, authUid: stri
   return trip.members.some((member) => !!member.claimedByUid && member.claimedByUid === authUid && !!member.leftAt)
 }
 
+/** Removed viewers keep a frozen read-only copy of the trip (demo trips never lock). */
+export function isRemovedViewer(
+  state: Pick<AppState, "showTestTools" | "authUid">,
+  trip: Pick<Trip, "members">
+) {
+  return !state.showTestTools && viewerRemovedFromTrip(trip, state.authUid)
+}
+
+export function crownPassState(
+  trip: Pick<Trip, "id" | "crownPass">,
+  dirtyIds: string[],
+  _online = true
+): CrownPassState {
+  const pass = trip.crownPass
+  if (!pass) return "none"
+  if (pass.status !== "pending") return pass.status
+  return dirtyIds.includes(trip.id) ? "queued" : "sent"
+}
+
+export function isCrownPassPendingFor(trip: Pick<Trip, "crownPass" | "treasurer">, memberId: string) {
+  return !!trip.crownPass && trip.crownPass.status === "pending" && trip.crownPass.toMemberId === memberId
+}
+
 /**
  * True when this user used to own a seat on the trip and that same seat is now
  * actively claimed by someone else (e.g. the treasurer reset the lock and the
@@ -703,7 +778,7 @@ export function syncProfileToClaimedMembers(
   const next = lakads.map((trip) => {
     let touched = false
     const members = trip.members.map((member) => {
-      if (!claimedSeatMatch(member, ids.authUid, ids.as)) return member
+      if (member.leftAt || !claimedSeatMatch(member, ids.authUid, ids.as)) return member
       const colliding = name && nameKey(name) !== nameKey(member.name) ? findTakenMember(trip.members, name, member.id) : null
       const nextName = name && !colliding ? name : member.name
       const nextGcash = gcash || member.gcash

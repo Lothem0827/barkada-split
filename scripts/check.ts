@@ -22,7 +22,7 @@ import {
   titleCaseName,
   titleCaseText,
 } from "../lib/member-names.ts"
-import { t, takenNicknameMessage } from "../lib/i18n.ts"
+import { sulkMeta, t, takenNicknameMessage } from "../lib/i18n.ts"
 import { classifyLinkGoogleError, interpretRemoteTripQuery, oauthErrorFromUrl } from "../lib/supabase.ts"
 import { flushTripWith } from "../lib/flush-trip.ts"
 import { isNetworkFailureReason } from "../lib/sync-failure.ts"
@@ -66,7 +66,8 @@ import {
   unreadActivityCount,
   wrappedShareText,
 } from "../lib/activity.ts"
-import { baselineOf, flushPayload, hasUnsyncedRows, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
+import { baselineOf, flushPayload, hasUnsyncedRows, mergeCrownPass, mergeTrip, shouldClearDirty } from "../lib/merge-trip.ts"
+import { useBarkadaStore } from "../lib/store.tsx"
 import { expenseThumbUrl, getTripCoverPhoto, getTripCoverThumbUrl, memoryPhotosOf, thumbUrlFor } from "../lib/image-utils.ts"
 import { wrappedShareOfTrip, wrappedStorySlides } from "../lib/wrapped-story.ts"
 import { exportTrip, importTrip, sanitizeTrip } from "../lib/snapshot.ts"
@@ -78,8 +79,12 @@ import {
   NUDGE_COOLDOWN_MAX_MS,
   NUDGE_COOLDOWN_MS,
   PERSONAS,
+  SULK_START_DEFAULT_DAYS,
   nudgeCooldownForTrip,
   sanitizeNudgeCooldown,
+  sanitizeSulkStartDays,
+  sulkLevel,
+  sulkStartForTrip,
   ackEmergencyLog,
   appendEmergencyLog,
   logActivity,
@@ -91,6 +96,9 @@ import {
   findTakenName,
   canEditExpense,
   canReviewExpenseEdit,
+  crownPassState,
+  isCrownPassPendingFor,
+  isRemovedViewer,
   resolveViewerSeat,
   viewerRemovedFromTrip,
   gcashOf,
@@ -328,13 +336,106 @@ assert.throws(() => importTrip(exportTrip(badPayer)))
 console.log("ok  import validation")
 
 const trip0 = state.lakads[0]
-assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 99].map(lvl), [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4])
+assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 99].map((days) => lvl(days)), [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4])
 const transfer0 = transfers(trip0)[0]
 for (const persona of ["default", "conyo", "tita", "corporate", "guilttrip"] as const) {
   const msg = reminder(trip0, transfer0, persona, "tl", Date.now())
   assert.ok(msg.length > 20 && !/\{\w+\}/.test(msg), "reminder filled: " + persona)
 }
 console.log("ok  sulk meter + reminders")
+
+{
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5, 6, 7, 13, 14, 99].map((days) => sulkLevel(days)),
+    [0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4]
+  )
+  assert.equal(sulkLevel(4, 3), 3)
+  assert.equal(sulkLevel(2, 3), 2)
+  assert.equal(sulkLevel(4, 14), 1)
+  assert.equal(sulkLevel(14, 14), 3)
+  assert.equal(sulkLevel(28, 14), 4)
+  assert.equal(sulkLevel(29, 30), 2)
+  assert.equal(sulkLevel(30, 30), 3)
+  assert.equal(sulkLevel(60, 30), 4)
+  for (const start of [3, 7, 14, 30]) {
+    for (const days of [0, 1, 2, 4, 7, 14, 30, 60]) {
+      assert.equal(lvl(days, start), sulkLevel(days, start))
+      assert.equal(sulkMeta("en", days, start).level, sulkLevel(days, start))
+    }
+  }
+  assert.equal(sulkMeta("en", 4).level, 2)
+  assert.equal(sulkMeta("en", 4, 3).level, 3)
+
+  assert.equal(sanitizeSulkStartDays(undefined), SULK_START_DEFAULT_DAYS)
+  assert.equal(sanitizeSulkStartDays("14"), SULK_START_DEFAULT_DAYS)
+  assert.equal(sanitizeSulkStartDays(Number.NaN), SULK_START_DEFAULT_DAYS)
+  assert.equal(sanitizeSulkStartDays(12), 14)
+  assert.equal(sanitizeSulkStartDays(100), 30)
+  assert.equal(sanitizeSulkStartDays(7), 7)
+  assert.equal(sulkStartForTrip({}), SULK_START_DEFAULT_DAYS)
+  assert.equal(sulkStartForTrip({ sulkStartDays: 14 }), 14)
+
+  const now = Date.parse("2026-12-29T12:00:00Z")
+  const owedBase: Trip = {
+    id: "t-sulk-reminder",
+    joinCode: "SULK-26",
+    name: "Sulk reminder",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "" },
+      { id: "b", name: "Ben", gcash: "" },
+    ],
+    expenses: [
+      {
+        id: "e1",
+        title: "Food",
+        amount: 100000,
+        sc: false,
+        payer: "a",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "a",
+        status: "approved",
+        ts: now - 4 * DAY,
+      },
+    ],
+    payments: [],
+  }
+  const owedTransfer = transfers(owedBase)[0]
+  const defaultMsg = reminder(owedBase, owedTransfer, "default", "en", now)
+  const strictMsg = reminder({ ...owedBase, sulkStartDays: 3 }, owedTransfer, "default", "en", now)
+  assert.notEqual(defaultMsg, strictMsg)
+  assert.ok(strictMsg.includes("4 days now"))
+
+  const sulkSaved = sanitizeTrip({ ...owedBase, sulkStartDays: 12 })
+  assert.equal(sulkSaved.sulkStartDays, 14)
+  assert.equal(sanitizeTrip({ ...owedBase, sulkStartDays: 7 }).sulkStartDays, undefined)
+  assert.equal(sanitizeTrip({ ...owedBase, sulkStartDays: "nope" }).sulkStartDays, undefined)
+  const sulkRound = importTrip(exportTrip({ ...owedBase, sulkStartDays: 14 }))
+  assert.equal(sulkRound.sulkStartDays, 14)
+  const sulkHydrated = hydrateState({
+    lakads: [{ ...owedBase, sulkStartDays: 14 }],
+    activeId: owedBase.id,
+    as: "a",
+    syncBase: { [owedBase.id]: baselineOf({ ...owedBase, sulkStartDays: 14 }) },
+  })
+  assert.equal(sulkHydrated.lakads[0].sulkStartDays, 14)
+  assert.equal(sulkHydrated.syncBase[owedBase.id].sulkStartDays, 14)
+  const baseline = baselineOf(owedBase)
+  const localSulk = { ...owedBase, sulkStartDays: 14 }
+  const remoteSulk = { ...owedBase, sulkStartDays: 30 }
+  assert.equal(mergeTrip(localSulk, owedBase, true, baseline).sulkStartDays, 14)
+  assert.equal(mergeTrip(owedBase, remoteSulk, true, baseline).sulkStartDays, 30)
+  assert.equal(mergeTrip(localSulk, remoteSulk, true, baseline).sulkStartDays, 14)
+  assert.equal(mergeTrip({ ...localSulk, sulkStartDays: 7 }, owedBase, true, baseline).sulkStartDays, undefined)
+  assert.equal(hasUnsyncedRows(localSulk, owedBase), true)
+  assert.equal(hasUnsyncedRows({ ...owedBase, sulkStartDays: 7 }, owedBase), false)
+  console.log("ok  sulk start days")
+}
 
 assert.equal(emptyState().onboarded, false)
 assert.equal(emptyState().lakads.length, 0)
@@ -774,8 +875,12 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
     ],
   }
   const sanitized = sanitizeTrip(base)
-  assert.equal(sanitized.seatRequests?.length, 1)
-  assert.equal(sanitized.seatRequests?.[0].id, "sr-1")
+  assert.equal(sanitized.seatRequests?.length, 2)
+  assert.deepEqual(
+    sanitized.seatRequests?.map((request) => request.id),
+    ["sr-1", "sr-status"]
+  )
+  assert.equal(sanitized.seatRequests?.[1].status, "rejected")
   assert.deepEqual(importTrip(exportTrip(sanitized)).seatRequests, sanitized.seatRequests)
   assert.throws(() =>
     sanitizeTrip({
@@ -817,7 +922,7 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   const mergedUnion = mergeTrip(sanitized, { ...sanitized, seatRequests: [second] }, false, null)
   assert.deepEqual(
     mergedUnion.seatRequests?.map((request) => request.id),
-    ["sr-1", "sr-2"]
+    ["sr-1", "sr-2", "sr-status"]
   )
   const normalized = mergeTrip(
     { ...sanitized, seatRequests: [] },
@@ -827,6 +932,120 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   )
   assert.equal("seatRequests" in normalized, false)
   console.log("ok  seat requests sanitize, flag rejoin seats, merge, and normalize")
+}
+
+{
+  const joinBase = {
+    id: "t-join-approval",
+    joinCode: "JAPP-26",
+    name: "Join Approval",
+    treasurer: "carl",
+    gcash: "",
+    open: true,
+    requireJoinApproval: true,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "", claimedByUid: "uid-carl" },
+      { id: "seat-1", name: "Bea", gcash: "09170000001" },
+      { id: "old-bea", name: "Old Bea", gcash: "", claimedByUid: "uid-removed", leftAt: 50 },
+    ],
+    expenses: [],
+    payments: [],
+    seatRequests: [
+      {
+        id: "jr-seat",
+        kind: "join",
+        status: "pending",
+        requesterUid: "uid-new",
+        memberId: "seat-1",
+        name: "Bea",
+        gcash: "09170000001",
+        ts: 100,
+      },
+      {
+        id: "jr-self",
+        kind: "join",
+        status: "rejected",
+        requesterUid: "uid-other",
+        name: "Drei",
+        gcash: "09170000002",
+        ts: 110,
+        resolvedAt: 200,
+      },
+      {
+        id: "sr-legacy",
+        status: "pending",
+        requesterUid: "uid-removed",
+        removedMemberId: "old-bea",
+        name: "Old Bea",
+        gcash: "",
+        ts: 90,
+      },
+    ],
+  }
+  const sanitized = sanitizeTrip(joinBase)
+  assert.equal(sanitized.requireJoinApproval, true)
+  const seatRequest = sanitized.seatRequests?.find((row) => row.id === "jr-seat")
+  assert.equal(seatRequest?.kind, "join")
+  assert.equal(seatRequest?.memberId, "seat-1")
+  assert.equal(seatRequest?.removedMemberId, undefined)
+  const selfRequest = sanitized.seatRequests?.find((row) => row.id === "jr-self")
+  assert.equal(selfRequest?.kind, "join")
+  assert.equal(selfRequest?.memberId, undefined)
+  assert.equal(selfRequest?.status, "rejected")
+  assert.equal(selfRequest?.resolvedAt, 200)
+  const legacyRequest = sanitized.seatRequests?.find((row) => row.id === "sr-legacy")
+  assert.equal(legacyRequest?.kind, "rejoin")
+  assert.deepEqual(importTrip(exportTrip(sanitized)).seatRequests, sanitized.seatRequests)
+
+  const flagOff = sanitizeTrip({ ...joinBase, requireJoinApproval: false })
+  assert.equal("requireJoinApproval" in flagOff, false)
+
+  const baseOff = { ...joinBase, requireJoinApproval: false, seatRequests: [] }
+  const turnedOn = mergeTrip(
+    baseOff,
+    { ...baseOff, requireJoinApproval: true },
+    false,
+    baselineOf(baseOff)
+  )
+  assert.equal(turnedOn.requireJoinApproval, true)
+  const turnedOff = mergeTrip(
+    joinBase,
+    { ...joinBase, requireJoinApproval: false, seatRequests: [] },
+    false,
+    baselineOf(joinBase)
+  )
+  assert.equal(turnedOff.requireJoinApproval, undefined)
+  const localToggleWins = mergeTrip(
+    { ...baseOff, requireJoinApproval: true },
+    baseOff,
+    false,
+    baselineOf(baseOff)
+  )
+  assert.equal(localToggleWins.requireJoinApproval, true)
+
+  const approvedSeat = { ...seatRequest!, status: "approved", resolvedAt: 300 }
+  const mergedApproved = mergeTrip(
+    sanitized,
+    {
+      ...sanitized,
+      seatRequests: [
+        approvedSeat,
+        ...(sanitized.seatRequests || []).filter((row) => row.id !== "jr-seat"),
+      ],
+    },
+    true,
+    null
+  )
+  assert.equal(
+    mergedApproved.seatRequests?.find((row) => row.id === "jr-seat")?.status,
+    "approved"
+  )
+  assert.equal(
+    mergedApproved.seatRequests?.find((row) => row.id === "jr-self")?.status,
+    "rejected"
+  )
+  console.log("ok  join approval flag, join requests, reject state, and sync merge")
 }
 
 {
@@ -1887,6 +2106,17 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.match(tita.lines[0], /Huy Jigs, 3 days na/)
   assert.ok(tita.lines[0].includes(peso(50000)))
   assert.ok(tita.lines[0].includes("Bea"))
+
+  const strictSulk = getHeroCommentary(
+    taliTrip({ sulkStartDays: 3, expenses: [bill({ ts: 0 })] }),
+    "b",
+    "hatian",
+    2 * DAY
+  )
+  assert.equal(strictSulk.mood, "tita")
+  const patientSulk = taliTrip({ sulkStartDays: 14, expenses: [bill({ ts: 0 })] })
+  assert.notEqual(getHeroCommentary(patientSulk, "b", "hatian", 6 * DAY).mood, "tita")
+  assert.equal(getHeroCommentary(patientSulk, "b", "hatian", 7 * DAY).mood, "tita")
 
   const chill = getHeroCommentary(taliTrip({ expenses: [bill()] }), "a", "gastos", 0)
   assert.equal(chill.mood, "chill")
@@ -3458,6 +3688,849 @@ console.log("ok  expense summary routes")
   assert.equal(sanitized.emergencyLog?.find((row) => row.id === "em-ho")?.treasurerId, "mel")
   assert.equal(sanitized.emergencyLog?.find((row) => row.id === "em-reset")?.memberId, "mel")
   console.log("ok  crown pass and lock reset sync correctly across dirty phones")
+}
+
+{
+  const base: Trip = {
+    id: "t-crown-merge",
+    joinCode: "CRWN-26",
+    name: "Crown Merge",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "", claimedByUid: "u-a" },
+      { id: "b", name: "Ben", gcash: "", claimedByUid: "u-b" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const pending = {
+    id: "cp-1",
+    fromMemberId: "a",
+    toMemberId: "b",
+    ts: 100,
+    status: "pending" as const,
+  }
+  const approved = { ...pending, status: "approved" as const, decidedAt: 150, decidedBy: "b" }
+  const rejected = { ...pending, status: "rejected" as const, decidedAt: 170, decidedBy: "b" }
+  const cancelled = { ...pending, status: "cancelled" as const, decidedAt: 180, decidedBy: "a" }
+  assert.equal(mergeCrownPass(pending, approved)?.status, "approved")
+  assert.equal(mergeCrownPass(approved, pending)?.status, "approved")
+  assert.equal(mergeCrownPass(rejected, pending)?.status, "rejected")
+  assert.equal(mergeCrownPass(cancelled, pending)?.status, "cancelled")
+  // First decision wins.
+  assert.equal(mergeCrownPass(approved, rejected)?.status, "approved")
+  assert.equal(mergeCrownPass(rejected, approved)?.status, "approved")
+  // Decided pass beats a stale pending payload in full trip merge.
+  const remoteApproved: Trip = { ...base, treasurer: "b", crownPass: approved }
+  assert.equal(mergeTrip({ ...base, crownPass: pending }, remoteApproved, true, null).crownPass?.status, "approved")
+  assert.equal(mergeTrip({ ...base, crownPass: pending }, remoteApproved, true, null).treasurer, "b")
+  // Decided approved pass keeps treasurer from reverting to an old local treasurer.
+  assert.equal(mergeTrip({ ...base, treasurer: "a" }, remoteApproved, true, null).treasurer, "b")
+  // Sanitize accepts all crown pass statuses and drops invalid ids.
+  const sanitizedApproved = sanitizeTrip(remoteApproved)
+  assert.equal(sanitizedApproved.crownPass?.status, "approved")
+  assert.equal(sanitizedApproved.crownPass?.decidedBy, "b")
+  const sanitizedOld = sanitizeTrip(base)
+  assert.equal("crownPass" in sanitizedOld, false)
+  const sanitizedBad = sanitizeTrip({
+    ...base,
+    crownPass: { ...pending, status: "bogus" },
+  })
+  assert.equal("crownPass" in sanitizedBad, false)
+  // Old payloads without crownPass still load.
+  assert.equal(hydrateState({ ...base, crownPass: undefined }).lakads[0]?.crownPass, undefined)
+  console.log("ok  crown pass merge precedence, sanitize, and old payloads")
+}
+
+{
+  const trip: Trip = {
+    id: "t-crown-push",
+    joinCode: "CPUS-26",
+    name: "Crown Push",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "" },
+      { id: "b", name: "Ben", gcash: "" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  const pending = {
+    id: "cp-push",
+    fromMemberId: "a",
+    toMemberId: "b",
+    ts: 100,
+    status: "pending" as const,
+  }
+  const requested = buildTripPushEvents(trip, { ...trip, crownPass: pending })
+  assert.equal(requested.length, 1)
+  assert.equal(requested[0].id, "trip-crown-requested:cp-push")
+  assert.deepEqual(requested[0].recipients, ["b"])
+  assert.equal(requested[0].actorId, "a")
+  const approvedEvents = buildTripPushEvents(
+    { ...trip, crownPass: pending },
+    { ...trip, treasurer: "b", crownPass: { ...pending, status: "approved", decidedAt: 200, decidedBy: "b" } }
+  )
+  assert.ok(approvedEvents.some((event) => event.id === "trip-crown-approved:cp-push"))
+  const rejectedEvents = buildTripPushEvents(
+    { ...trip, crownPass: pending },
+    { ...trip, crownPass: { ...pending, status: "rejected", decidedAt: 200, decidedBy: "b" } }
+  )
+  assert.ok(rejectedEvents.some((event) => event.id === "trip-crown-rejected:cp-push"))
+  const cancelledEvents = buildTripPushEvents(
+    { ...trip, crownPass: pending },
+    { ...trip, crownPass: { ...pending, status: "cancelled", decidedAt: 200, decidedBy: "a" } }
+  )
+  assert.ok(cancelledEvents.some((event) => event.id === "trip-crown-cancelled:cp-push"))
+  console.log("ok  crown pass push events")
+}
+
+{
+  // Node stores need a localStorage shim before exercising persisted actions.
+  const memory = new Map<string, string>()
+  const localStorageShim = {
+    getItem: (key: string) => memory.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      memory.set(key, value)
+    },
+    removeItem: (key: string) => {
+      memory.delete(key)
+    },
+    clear: () => memory.clear(),
+    key: (index: number) => Array.from(memory.keys())[index] ?? null,
+    get length() {
+      return memory.size
+    },
+  }
+  const globals = globalThis as unknown as {
+    localStorage?: typeof localStorageShim
+    navigator?: { onLine?: boolean }
+  }
+  globals.localStorage = localStorageShim
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator")
+  Object.defineProperty(globalThis, "navigator", {
+    value: { onLine: true },
+    configurable: true,
+    writable: true,
+  })
+
+  const makeTrip = (id: string, extras?: Partial<Trip>): Trip => ({
+    id,
+    joinCode: "BASE-26",
+    name: "Base " + id,
+    treasurer: "m-a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+      { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+    ],
+    expenses: [],
+    payments: [],
+    ...extras,
+  })
+  const baseState = (extras?: Record<string, unknown>) => ({
+    ...emptyState("en"),
+    onboarded: true,
+    profile: { name: "Ana", gcash: "", avatar: "😎", bankNote: "" },
+    ...extras,
+  })
+  const setStore = (extras?: Record<string, unknown>) => {
+    useBarkadaStore.setState({ state: baseState(extras) as never })
+  }
+  const removedMsg = t("en", "removedViewOnly")
+
+  try {
+    // Seat attention: treasurer only, pending only, requester not already seated.
+    const attentionTrip = makeTrip("t-attn", {
+      seatRequests: [
+        {
+          id: "sr-attn",
+          status: "pending",
+          requesterUid: "uid-bea",
+          removedMemberId: "m-bea-old",
+          name: "Bea",
+          gcash: "",
+          ts: 10,
+        },
+        {
+          id: "sr-member",
+          status: "pending",
+          requesterUid: "uid-b",
+          removedMemberId: "m-b-old",
+          name: "Ben",
+          gcash: "",
+          ts: 11,
+        },
+        {
+          id: "sr-done",
+          status: "rejected",
+          requesterUid: "uid-bea",
+          removedMemberId: "m-bea-old",
+          name: "Bea",
+          gcash: "",
+          ts: 12,
+        },
+      ],
+    })
+    const treasAttn = homeAttention([attentionTrip], {
+      authUid: "uid-a",
+      profileName: "Ana",
+      as: "m-a",
+    })
+    const seatItems = treasAttn.filter((item) => item.kind === "seat")
+    assert.equal(seatItems.length, 1)
+    assert.equal(seatItems[0].requestId, "sr-attn")
+    assert.equal(seatItems[0].tripId, "t-attn")
+    const memberAttn = homeAttention([attentionTrip], {
+      authUid: "uid-b",
+      profileName: "Ben",
+      as: "m-b",
+    })
+    assert.equal(memberAttn.some((item) => item.kind === "seat"), false)
+
+    // Attention ordering: nudge < crown < seat < confirm.
+    const rankedTrip = makeTrip("t-rank", {
+      treasurer: "m-b",
+      seatRequests: [
+        {
+          id: "sr-rank",
+          status: "pending",
+          requesterUid: "uid-bea",
+          removedMemberId: "m-bea-old",
+          name: "Bea",
+          gcash: "",
+          ts: 10,
+        },
+      ],
+      crownPass: {
+        id: "cp-rank",
+        fromMemberId: "m-a",
+        toMemberId: "m-b",
+        ts: 20,
+        status: "pending",
+      },
+      nudges: [
+        {
+          id: "n-rank",
+          from: "m-a",
+          to: "m-b",
+          amount: 100,
+          persona: "default",
+          message: "bayad na",
+          ts: 30,
+          read: false,
+          status: "unread",
+        },
+      ],
+      payments: [
+        { id: "p-rank", from: "m-a", to: "m-b", amount: 100, status: "sent", ts: 40 },
+      ],
+    })
+    const ranked = homeAttention([rankedTrip], {
+      authUid: "uid-b",
+      profileName: "Ben",
+      as: "m-b",
+    })
+    assert.deepEqual(
+      ranked.map((item) => item.kind),
+      ["nudge", "crown", "seat", "confirm"]
+    )
+    const crownItem = ranked.find((item) => item.kind === "crown")
+    assert.equal(crownItem?.requestId, "cp-rank")
+    assert.equal(crownItem?.fromId, "m-a")
+
+    // Cross-trip seat approve/reject via explicit tripId.
+    const otherTrip = makeTrip("t-other", {
+      treasurer: "m-b",
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      ],
+    })
+    const targetTrip = makeTrip("t-target", {
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-bea-old", name: "Bea", gcash: "09170000001", claimedByUid: "uid-bea", leftAt: 100 },
+      ],
+      seatRequests: [
+        {
+          id: "sr-cross",
+          status: "pending",
+          requesterUid: "uid-bea",
+          removedMemberId: "m-bea-old",
+          name: "Bea",
+          gcash: "09170000001",
+          ts: 200,
+        },
+      ],
+    })
+    const rejectTrip = makeTrip("t-reject", {
+      members: targetTrip.members,
+      seatRequests: [
+        {
+          id: "sr-reject",
+          status: "pending",
+          requesterUid: "uid-bea",
+          removedMemberId: "m-bea-old",
+          name: "Bea",
+          gcash: "",
+          ts: 210,
+        },
+      ],
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [otherTrip, targetTrip, rejectTrip],
+      activeId: "t-other",
+    })
+    const approvedResult = useBarkadaStore.getState().approveSeatRequest("sr-cross", "t-target")
+    assert.equal(approvedResult.ok, true)
+    const approvedStore = useBarkadaStore.getState().state
+    const approvedTrip = approvedStore.lakads.find((trip) => trip.id === "t-target")!
+    const newBea = approvedTrip.members.find(
+      (member) => member.claimedByUid === "uid-bea" && !member.leftAt
+    )
+    assert.ok(newBea, "approved seat request created new seat")
+    assert.equal(approvedTrip.seatRequests?.find((row) => row.id === "sr-cross")?.status, "approved")
+    assert.equal(approvedStore.dirtyIds.includes("t-target"), true)
+    assert.equal(approvedTrip.treasurer, "m-a")
+
+    const rejectedResult = useBarkadaStore.getState().rejectSeatRequest("sr-reject", "t-reject")
+    assert.equal(rejectedResult.ok, true)
+    const rejectedTrip = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-reject")!
+    assert.equal(rejectedTrip.seatRequests?.find((row) => row.id === "sr-reject")?.status, "rejected")
+    assert.equal(
+      rejectedTrip.members.some(
+        (member) => member.claimedByUid === "uid-bea" && !member.leftAt
+      ),
+      false
+    )
+
+    // A removed viewer keeps a frozen read-only snapshot.
+    const removedTrip = makeTrip("t-removed", {
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b", leftAt: 500 },
+      ],
+      seatRequests: [
+        {
+          id: "sr-removed",
+          status: "pending",
+          requesterUid: "uid-b",
+          removedMemberId: "m-b",
+          name: "Ben",
+          gcash: "",
+          ts: 600,
+        },
+      ],
+      crownPass: {
+        id: "cp-old",
+        fromMemberId: "m-a",
+        toMemberId: "m-b",
+        ts: 550,
+        status: "pending",
+      },
+    })
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [removedTrip],
+      activeId: "t-removed",
+      hiddenTripIds: ["t-removed"],
+      dirtyIds: ["t-removed"],
+      pendingExpenseIds: { "t-removed": ["e1"] },
+    })
+    const localState = useBarkadaStore.getState().state
+    assert.equal(isRemovedViewer(localState, localState.lakads[0]), true)
+    useBarkadaStore.getState().applyRemoteTrip(
+      {
+        ...removedTrip,
+        name: "Changed by treasurer",
+        expenses: [liveExpense("e-remote", "m-a", 4)],
+      },
+      true
+    )
+    const frozenState = useBarkadaStore.getState().state
+    const frozenTrip = frozenState.lakads.find((trip) => trip.id === "t-removed")!
+    assert.ok(frozenTrip, "removed viewer keeps trip visible")
+    assert.equal(frozenTrip.name, removedTrip.name)
+    assert.equal(frozenTrip.expenses.length, 0)
+    assert.equal(frozenState.hiddenTripIds.includes("t-removed"), false)
+    assert.equal(frozenState.dirtyIds.includes("t-removed"), false)
+    assert.equal((frozenState.pendingExpenseIds["t-removed"] || []).length, 0)
+
+    const store = useBarkadaStore.getState()
+    const blocked = [
+      store.renameTrip("Nope"),
+      store.setOpen(true),
+      store.setRequireJoinApproval(true),
+      store.setGcash("09171234567"),
+      store.addMember("Nope", ""),
+      store.editMember("m-a", "Nope", "09171234567"),
+      store.removeMember("m-a"),
+      store.addExpense({ title: "Nope", amount: "", payer: "m-a", method: "even", sc: false, ex: [], items: [] } as never),
+      store.deleteExpense("e1"),
+      store.markPaid("m-a", "m-b", 100),
+      store.confirmPayment("p1"),
+      store.sendNudge("m-a", "m-b", 100, "default", "hi"),
+      store.requestCrownPass("m-a"),
+      store.cancelCrownPass(),
+      store.respondCrownPass(true),
+      store.respondCrownPass(false),
+      store.emergencyTakeover("m-a", "test"),
+      store.deleteTrip("t-removed"),
+      store.setTripPhotos({ coverPhotoUrl: null }, "t-removed"),
+    ]
+    for (const result of blocked) {
+      assert.equal(result.ok, false)
+      assert.equal(result.message, removedMsg)
+    }
+    const seatAgain = await store.requestSeatAgain("t-removed")
+    assert.equal(seatAgain.ok, true)
+    assert.equal(seatAgain.message, t("en", "seatRequestPending"))
+    assert.notEqual(seatAgain.message, removedMsg)
+
+    // Rejection reaches the frozen snapshot for the viewer's own request only.
+    const pendingFrozen = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-removed")!
+    useBarkadaStore.getState().applyRemoteTrip(
+      {
+        ...pendingFrozen,
+        name: "Renamed after removal",
+        seatRequests: (pendingFrozen.seatRequests || []).map((row) =>
+          row.id === "sr-removed" ? { ...row, status: "rejected" as const } : row
+        ),
+      },
+      false
+    )
+    const rejectedFrozenState = useBarkadaStore.getState().state
+    const rejectedFrozenTrip = rejectedFrozenState.lakads.find(
+      (trip) => trip.id === "t-removed"
+    )!
+    assert.equal(rejectedFrozenTrip.name, removedTrip.name)
+    assert.equal(
+      rejectedFrozenTrip.seatRequests?.find((row) => row.id === "sr-removed")?.status,
+      "rejected"
+    )
+
+    // Approving a re-seat restores sync/editing for the removed viewer.
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [removedTrip],
+      activeId: "t-removed",
+    })
+    const approvedReseat = useBarkadaStore
+      .getState()
+      .approveSeatRequest("sr-removed", "t-removed")
+    assert.equal(approvedReseat.ok, true)
+    const approvedReseatTrip = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-removed")!
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [rejectedFrozenTrip],
+      activeId: "t-removed",
+    })
+    useBarkadaStore.getState().applyRemoteTrip(approvedReseatTrip, true)
+    const regained = useBarkadaStore.getState().state
+    const regainedTrip = regained.lakads.find((trip) => trip.id === "t-removed")!
+    assert.equal(viewerRemovedFromTrip(regainedTrip, "uid-b"), false)
+    assert.equal(isRemovedViewer(regained, regainedTrip), false)
+    const editResult = useBarkadaStore
+      .getState()
+      .setTripPhotos({ coverPhotoUrl: "https://example.com/cover.jpg" }, "t-removed")
+    assert.equal(editResult.ok, true)
+
+    // Displaced device (seat reclaimed by someone else) still drops/hides the trip.
+    const displacedLocal = makeTrip("t-displaced", {
+      members: [{ id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" }],
+    })
+    const displacedRemote = {
+      ...displacedLocal,
+      members: [{ ...displacedLocal.members[0], claimedByUid: "uid-new" }],
+    }
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [displacedLocal],
+      activeId: "t-displaced",
+    })
+    useBarkadaStore.getState().applyRemoteTrip(displacedRemote, true)
+    const displacedState = useBarkadaStore.getState().state
+    assert.equal(displacedState.lakads.some((trip) => trip.id === "t-displaced"), false)
+    assert.equal(displacedState.hiddenTripIds.includes("t-displaced"), true)
+
+    // Offline crown request queues locally without changing treasurer.
+    Object.defineProperty(globalThis, "navigator", {
+      value: { onLine: false },
+      configurable: true,
+      writable: true,
+    })
+    const crownTrip = makeTrip("t-crown")
+    const crownOther = makeTrip("t-crown-other", {
+      treasurer: "m-b",
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      ],
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [crownTrip, crownOther],
+      activeId: "t-crown-other",
+    })
+    const offlineRequest = useBarkadaStore
+      .getState()
+      .requestCrownPass("m-b", "t-crown")
+    assert.equal(offlineRequest.ok, true)
+    assert.match(offlineRequest.message, /Pending sync/)
+    const queuedState = useBarkadaStore.getState().state
+    const queuedTrip = queuedState.lakads.find((trip) => trip.id === "t-crown")!
+    assert.equal(queuedTrip.treasurer, "m-a")
+    assert.equal(queuedTrip.crownPass?.status, "pending")
+    assert.equal(queuedTrip.crownPass?.toMemberId, "m-b")
+    assert.equal(queuedState.dirtyIds.includes("t-crown"), true)
+    assert.equal(crownPassState(queuedTrip, queuedState.dirtyIds, false), "queued")
+    assert.equal(isCrownPassPendingFor(queuedTrip, "m-b"), true)
+    assert.equal(isCrownPassPendingFor(queuedTrip, "m-a"), false)
+
+    // Non-treasurer cannot request; target cannot accept offline.
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [queuedTrip, crownOther],
+      activeId: "t-crown-other",
+    })
+    const nonTreasurer = useBarkadaStore
+      .getState()
+      .requestCrownPass("m-a", "t-crown")
+    assert.equal(nonTreasurer.ok, false)
+    const offlineAccept = useBarkadaStore
+      .getState()
+      .respondCrownPass(true, "t-crown")
+    assert.equal(offlineAccept.ok, false)
+    assert.match(offlineAccept.message, /Connect/)
+    const stillPending = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-crown")!
+    assert.equal(stillPending.treasurer, "m-a")
+    assert.equal(stillPending.crownPass?.status, "pending")
+
+    // Back online: non-target cannot respond; target accept swaps and logs crown_passed.
+    Object.defineProperty(globalThis, "navigator", {
+      value: { onLine: true },
+      configurable: true,
+      writable: true,
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [queuedTrip, crownOther],
+      activeId: "t-crown-other",
+    })
+    const senderRespond = useBarkadaStore
+      .getState()
+      .respondCrownPass(true, "t-crown")
+    assert.equal(senderRespond.ok, false)
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [queuedTrip, crownOther],
+      activeId: "t-crown-other",
+    })
+    const accepted = useBarkadaStore.getState().respondCrownPass(true, "t-crown")
+    assert.equal(accepted.ok, true)
+    const acceptedTrip = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-crown")!
+    assert.equal(acceptedTrip.treasurer, "m-b")
+    assert.equal(acceptedTrip.crownPass?.status, "approved")
+    assert.ok(
+      acceptedTrip.emergencyLog?.some(
+        (entry) => entry.action === "crown_passed" && entry.treasurerId === "m-b"
+      ),
+      "crown_passed logged on accept"
+    )
+
+    // Reject and cancel leave treasurer unchanged.
+    const pendingTrip = makeTrip("t-crown-reject", {
+      crownPass: {
+        id: "cp-rej",
+        fromMemberId: "m-a",
+        toMemberId: "m-b",
+        ts: 10,
+        status: "pending",
+      },
+    })
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [pendingTrip, crownOther],
+      activeId: "t-crown-other",
+    })
+    const rejectedPass = useBarkadaStore
+      .getState()
+      .respondCrownPass(false, "t-crown-reject")
+    assert.equal(rejectedPass.ok, true)
+    const rejectedPassTrip = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-crown-reject")!
+    assert.equal(rejectedPassTrip.treasurer, "m-a")
+    assert.equal(rejectedPassTrip.crownPass?.status, "rejected")
+
+    const pendingCancelTrip = makeTrip("t-crown-cancel", {
+      crownPass: {
+        id: "cp-cancel",
+        fromMemberId: "m-a",
+        toMemberId: "m-b",
+        ts: 10,
+        status: "pending",
+      },
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [pendingCancelTrip, crownOther],
+      activeId: "t-crown-other",
+    })
+    const cancelled = useBarkadaStore.getState().cancelCrownPass("t-crown-cancel")
+    assert.equal(cancelled.ok, true)
+    const cancelledTrip = useBarkadaStore
+      .getState()
+      .state.lakads.find((trip) => trip.id === "t-crown-cancel")!
+    assert.equal(cancelledTrip.treasurer, "m-a")
+    assert.equal(cancelledTrip.crownPass?.status, "cancelled")
+
+    // Removing the target clears a pending pass.
+    const removeTargetTrip = makeTrip("t-crown-remove", {
+      crownPass: {
+        id: "cp-remove",
+        fromMemberId: "m-a",
+        toMemberId: "m-b",
+        ts: 10,
+        status: "pending",
+      },
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [removeTargetTrip],
+      activeId: "t-crown-remove",
+    })
+    const removedTarget = useBarkadaStore.getState().removeMember("m-b")
+    assert.equal(removedTarget.ok, true)
+    const removedTargetTrip = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(removedTargetTrip.crownPass?.status, "cancelled")
+
+    // Emergency takeover supersedes a pending pass.
+    const takeoverTrip = makeTrip("t-crown-takeover", {
+      crownPass: {
+        id: "cp-takeover",
+        fromMemberId: "m-a",
+        toMemberId: "m-b",
+        ts: 10,
+        status: "pending",
+      },
+    })
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [takeoverTrip],
+      activeId: "t-crown-takeover",
+    })
+    const takeover = useBarkadaStore
+      .getState()
+      .emergencyTakeover("m-b", "Treasurer unreachable")
+    assert.equal(takeover.ok, true)
+    const takeoverAfter = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(takeoverAfter.treasurer, "m-b")
+    assert.equal(takeoverAfter.crownPass?.status, "cancelled")
+
+    // Join approval toggle, server-first join guards, and request validation.
+    const joinModeTrip = makeTrip("t-join-mode", { open: true })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [joinModeTrip],
+      activeId: "t-join-mode",
+    })
+    const joinOn = useBarkadaStore.getState().setRequireJoinApproval(true)
+    assert.equal(joinOn.ok, true)
+    const joinOnTrip = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(joinOnTrip.requireJoinApproval, true)
+    assert.ok(
+      joinOnTrip.activityLog?.some((entry) =>
+        entry.message.includes("turned on treasurer approval to join")
+      ),
+      "join approval toggle logs activity"
+    )
+    assert.equal(useBarkadaStore.getState().state.dirtyIds.includes("t-join-mode"), true)
+
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [joinOnTrip],
+      activeId: "t-join-mode",
+    })
+    const nonTreasurerJoinToggle = useBarkadaStore.getState().setRequireJoinApproval(false)
+    assert.equal(nonTreasurerJoinToggle.ok, false)
+    assert.equal(useBarkadaStore.getState().state.lakads[0].requireJoinApproval, true)
+
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [{ ...joinModeTrip, requireJoinApproval: true }],
+      activeId: "t-join-mode",
+    })
+    const joinOff = useBarkadaStore.getState().setRequireJoinApproval(false)
+    assert.equal(joinOff.ok, true)
+    const joinOffTrip = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(joinOffTrip.requireJoinApproval, undefined)
+    assert.ok(
+      joinOffTrip.activityLog?.some((entry) =>
+        entry.message.includes("turned off treasurer approval to join")
+      ),
+      "join approval off logs activity"
+    )
+
+    const sulkTrip = makeTrip("t-sulk-days")
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [sulkTrip],
+      activeId: "t-sulk-days",
+    })
+    const sulkSet = useBarkadaStore.getState().setSulkStartDays(14)
+    assert.equal(sulkSet.ok, true)
+    assert.equal(useBarkadaStore.getState().state.lakads[0].sulkStartDays, 14)
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: useBarkadaStore.getState().state.lakads,
+      activeId: "t-sulk-days",
+    })
+    const sulkBlocked = useBarkadaStore.getState().setSulkStartDays(3)
+    assert.equal(sulkBlocked.ok, false)
+    assert.equal(useBarkadaStore.getState().state.lakads[0].sulkStartDays, 14)
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: useBarkadaStore.getState().state.lakads,
+      activeId: "t-sulk-days",
+    })
+    const sulkReset = useBarkadaStore.getState().setSulkStartDays(7)
+    assert.equal(sulkReset.ok, true)
+    assert.equal(useBarkadaStore.getState().state.lakads[0].sulkStartDays, undefined)
+
+    const joinGuardTrip = makeTrip("t-join-guard", {
+      open: true,
+      requireJoinApproval: true,
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      ],
+      seatRequests: [
+        {
+          id: "jr-join",
+          kind: "join",
+          status: "pending",
+          requesterUid: "uid-new",
+          name: "Drea",
+          gcash: "09171234567",
+          ts: 30,
+        },
+        {
+          id: "sr-rejoin",
+          status: "pending",
+          requesterUid: "uid-removed",
+          removedMemberId: "m-b",
+          name: "Ben",
+          gcash: "",
+          ts: 20,
+        },
+      ],
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [joinGuardTrip],
+      activeId: "t-join-guard",
+    })
+    const joinGuardStore = useBarkadaStore.getState()
+    const rejoinViaJoinApprove = await joinGuardStore.approveJoinRequest("sr-rejoin", "t-join-guard")
+    assert.equal(rejoinViaJoinApprove.ok, false)
+    assert.equal(rejoinViaJoinApprove.message, t("en", "joinRequestMissing"))
+    const localSeatApprove = joinGuardStore.approveSeatRequest("jr-join", "t-join-guard")
+    assert.equal(localSeatApprove.ok, false)
+    assert.equal(localSeatApprove.message, t("en", "joinRequestFailed"))
+    const localSeatReject = joinGuardStore.rejectSeatRequest("jr-join", "t-join-guard")
+    assert.equal(localSeatReject.ok, false)
+    assert.equal(localSeatReject.message, t("en", "joinRequestFailed"))
+    const guardAfterLocal = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(guardAfterLocal.seatRequests?.find((row) => row.id === "jr-join")?.status, "pending")
+    assert.equal(
+      guardAfterLocal.members.some((member) => member.claimedByUid === "uid-new"),
+      false
+    )
+    const missingSeatRequest = await joinGuardStore.requestJoinSeat(joinGuardTrip, {
+      memberId: "missing",
+      gcash: "09171234567",
+    })
+    assert.equal(missingSeatRequest.ok, false)
+    assert.equal(missingSeatRequest.message, t("en", "joinRequestSeatUnavailable"))
+    const badGcashRequest = await joinGuardStore.requestJoinSeat(joinGuardTrip, {
+      name: "Drea",
+      gcash: "123",
+    })
+    assert.equal(badGcashRequest.ok, false)
+    assert.equal(badGcashRequest.message, t("en", "badGcash"))
+    const missingNameRequest = await joinGuardStore.requestJoinSeat(joinGuardTrip, {
+      name: "  ",
+      gcash: "09171234567",
+    })
+    assert.equal(missingNameRequest.ok, false)
+    assert.equal(missingNameRequest.message, t("en", "needYourName"))
+
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [joinGuardTrip],
+      activeId: "t-join-guard",
+    })
+    const nonTreasurerJoinApprove = await useBarkadaStore
+      .getState()
+      .approveJoinRequest("jr-join", "t-join-guard")
+    assert.equal(nonTreasurerJoinApprove.ok, false)
+    assert.equal(nonTreasurerJoinApprove.message, t("en", "onlyT"))
+    const guardAfterNonTreasurer = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(guardAfterNonTreasurer.seatRequests?.find((row) => row.id === "jr-join")?.status, "pending")
+
+    console.log("ok  removed read-only, seat request actions, crown pass actions, and attention")
+  } finally {
+    useBarkadaStore.setState({
+      state: baseState({ dirtyIds: [], pendingExpenseIds: {}, syncBase: {} }) as never,
+    })
+    const sync = await import("../lib/sync.ts")
+    await sync.flushDirtyTrips()
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, "navigator", originalNavigator)
+    }
+  }
 }
 
 console.log("\nAll checks passed.")

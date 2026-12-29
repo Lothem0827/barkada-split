@@ -29,6 +29,7 @@ import {
   canEditExpense,
   canReviewExpenseEdit,
   editExpenseDraft,
+  isRemovedViewer,
   isTreasurer,
   memberName,
   photosOf,
@@ -121,10 +122,11 @@ export function ExpenseDetailView({
   const expense = trip.expenses.find((item) => item.id === expenseId)
   if (!expense) return null
 
-  const treasurer = isTreasurer(state, trip)
-  const canEdit = canEditExpense(state, trip, expense)
-  const canReview = canReviewExpenseEdit(state, trip, expense)
-  const canDelete = canDeleteExpense(as, treasurer, expense)
+  const readOnly = isRemovedViewer(state, trip)
+  const treasurer = !readOnly && isTreasurer(state, trip)
+  const canEdit = !readOnly && canEditExpense(state, trip, expense)
+  const canReview = !readOnly && canReviewExpenseEdit(state, trip, expense)
+  const canDelete = !readOnly && canDeleteExpense(as, treasurer, expense)
   const payers = payersOf(expense)
   const shares = sharesOf(trip, expense)
   const cents = totalOf(expense)

@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n"
 import { titleCaseName } from "@/lib/member-names"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
-import { activeMembers, initial, type Lang, type Member } from "@/lib/types"
+import { activeMembers, initial, isRemovedViewer, type Lang, type Member } from "@/lib/types"
 
 const SEEN_KEY = "barkada-seen-activity"
 const seenListeners = new Set<() => void>()
@@ -80,12 +80,22 @@ export function BarkadaView({
   onResetLock: (id: string, name: string) => void
   onInvite: (memberId?: string) => void
 }) {
-  const { state, trip, treasurer, removeMember, approveSeatRequest } = useBarkada()
+  const {
+    state,
+    trip,
+    treasurer,
+    removeMember,
+    approveSeatRequest,
+    rejectSeatRequest,
+    approveJoinRequest,
+    rejectJoinRequest,
+  } = useBarkada()
   const { lang, as } = state
   const [friendOpen, setFriendOpen] = useState(false)
   const [friendId, setFriendId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [hiddenId, setHiddenId] = useState<string | null>(null)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
   const pendingRemove = useRef<{ id: string; timer: number } | null>(null)
 
   useEffect(() => {
@@ -100,17 +110,20 @@ export function BarkadaView({
 
   if (!trip) return null
   const live = trip
+  const readOnly = isRemovedViewer(state, live)
+  const canManage = treasurer && !readOnly
   const roster = activeMembers(live).filter((member) => member.id !== hiddenId)
-  const liveInvite = !isSeedTripId(live.id)
+  const liveInvite = !isSeedTripId(live.id) && !readOnly
   const joined = roster.filter((member) => member.claimedByUid).length
   const waiting = roster.length - joined
-  const pendingSeatRequests = treasurer
+  const pendingSeatRequests = canManage
     ? (live.seatRequests || []).filter(
         (request) =>
           request.status === "pending" &&
           !roster.some((member) => member.claimedByUid === request.requesterUid)
       )
     : []
+  const hasPendingJoin = pendingSeatRequests.some((request) => request.kind === "join")
 
   function notify(message: string, timeout = 1800) {
     toast.add({ title: message, timeout })
@@ -121,7 +134,23 @@ export function BarkadaView({
     notify(result.message, result.ok ? 1800 : 3200)
   }
 
+  function rejectRequest(requestId: string) {
+    const result = rejectSeatRequest(requestId)
+    notify(result.message, result.ok ? 1800 : 3200)
+  }
+
+  async function resolveJoin(requestId: string, action: "approve" | "reject") {
+    setResolvingId(requestId)
+    const result =
+      action === "approve"
+        ? await approveJoinRequest(requestId, live.id)
+        : await rejectJoinRequest(requestId, live.id)
+    setResolvingId(null)
+    notify(result.message, result.ok ? 1800 : 3200)
+  }
+
   function openFriend(id: string | null) {
+    if (readOnly) return
     setFriendId(id)
     setFriendOpen(true)
   }
@@ -171,28 +200,77 @@ export function BarkadaView({
       {pendingSeatRequests.length ? (
         <section className="flex flex-col gap-3">
           <h2 className="px-2 font-heading text-lg font-bold text-foreground">
-            {t(lang, "seatRequestsTitle")}
+            {t(lang, hasPendingJoin ? "joinRequestsTitle" : "seatRequestsTitle")}
           </h2>
           <div className="flex flex-col gap-2 px-2">
             {pendingSeatRequests.map((request) => {
               const displayName = titleCaseName(request.name)
+              const isJoin = request.kind === "join"
+              const busy = resolvingId === request.id
               return (
                 <Card key={request.id} size="sm">
                   <CardContent className="flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-foreground">{displayName}</p>
                       <p className="text-sm text-muted-foreground">
-                        {t(lang, "seatRequestHint").replace("{name}", displayName)}
+                        {isJoin
+                          ? t(
+                              lang,
+                              request.memberId
+                                ? "joinRequestExistingSeatHint"
+                                : "joinRequestNewMemberHint"
+                            ).replace("{name}", displayName)
+                          : t(lang, "seatRequestHint").replace("{name}", displayName)}
                       </p>
+                      {isJoin ? (
+                        <p className="text-sm text-muted-foreground">
+                          {request.gcash
+                            ? t(lang, "joinRequestGcashLine").replace("{number}", request.gcash)
+                            : t(lang, "noGcashMember")}
+                        </p>
+                      ) : null}
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="shrink-0"
-                      onClick={() => createSeatForRequest(request.id)}
-                    >
-                      {t(lang, "createNewSeat")}
-                    </Button>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                      {isJoin ? (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void resolveJoin(request.id, "approve")}
+                          >
+                            {t(lang, "approveJoinRequest")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void resolveJoin(request.id, "reject")}
+                          >
+                            {t(lang, "rejectSeatRequest")}
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => createSeatForRequest(request.id)}
+                          >
+                            {t(lang, "createNewSeat")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => rejectRequest(request.id)}
+                          >
+                            {t(lang, "rejectSeatRequest")}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               )
@@ -206,7 +284,7 @@ export function BarkadaView({
           <h2 className="min-w-0 flex-1 font-heading text-lg font-bold text-foreground">
             {t(lang, "friendsCount").replace("{n}", String(roster.length))}
           </h2>
-          {treasurer ? (
+          {canManage ? (
             <Button
               type="button"
               variant="brandLink"
@@ -222,8 +300,8 @@ export function BarkadaView({
         <div className="flex flex-col gap-4 px-2">
           {roster.map((member, index) => {
             const claimed = !!member.claimedByUid
-            const canEdit = treasurer || member.id === as
-            const canRemove = treasurer && member.id !== live.treasurer
+            const canEdit = !readOnly && (treasurer || member.id === as)
+            const canRemove = !readOnly && treasurer && member.id !== live.treasurer
             const displayName = titleCaseName(member.name)
             return (
               <div key={member.id} className="contents">
@@ -234,14 +312,14 @@ export function BarkadaView({
                   toneClass={avatarToneAt(index)}
                   isTreasurer={member.id === live.treasurer}
                   status={claimed ? "joined" : "unclaimed"}
-                  showLock={claimed}
+                  showLock={claimed && !readOnly}
                   showInvite={!claimed && liveInvite}
                   showMenu={canEdit || canRemove}
                   lang={lang}
                   onInvite={() => onInvite(member.id)}
                   onMenu={() => setMenuId(member.id)}
                   onLock={
-                    treasurer && claimed
+                    canManage && claimed
                       ? () => onResetLock(member.id, displayName)
                       : undefined
                   }
@@ -255,8 +333,8 @@ export function BarkadaView({
       <MemberSheet open={friendOpen} memberId={friendId} onOpenChange={setFriendOpen} />
       <FriendActionsSheet
         member={live.members.find((member) => member.id === menuId) ?? null}
-        canEdit={!!menuId && (treasurer || menuId === as)}
-        canRemove={!!menuId && treasurer && menuId !== live.treasurer}
+        canEdit={!readOnly && !!menuId && (treasurer || menuId === as)}
+        canRemove={!readOnly && !!menuId && treasurer && menuId !== live.treasurer}
         lang={lang}
         onOpenChange={(next) => {
           if (!next) setMenuId(null)

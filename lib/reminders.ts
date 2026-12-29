@@ -1,7 +1,7 @@
 import { peso } from "@/lib/calc"
 import { t } from "@/lib/i18n"
 import { daysOwed, lvl } from "@/lib/split-math"
-import { gcashOf, memberName, uiLang, type Lang, type Persona, type Transfer, type Trip } from "@/lib/types"
+import { gcashOf, memberName, sulkStartForTrip, uiLang, type Lang, type Persona, type Transfer, type Trip } from "@/lib/types"
 
 const TONES: Record<"en" | "tl", Record<Persona, string[]>> = {
   tl: {
@@ -142,7 +142,7 @@ export function reminder(
   const set = TONES[tone][persona] ?? TONES[tone].default
   const number = gcashOf(trip, transfer.to)
   const toName = memberName(trip, transfer.to)
-  const body = fill(set[lvl(days)], {
+  const body = fill(set[lvl(days, sulkStartForTrip(trip))], {
     from: memberName(trip, transfer.from),
     to: toName,
     amt: peso(transfer.pay != null ? transfer.pay : transfer.amount),

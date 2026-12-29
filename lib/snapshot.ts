@@ -4,13 +4,16 @@ import {
   ACTIVITY_LOG_CAP,
   EXPENSE_PHOTO_CAP,
   NUDGE_COOLDOWN_MS,
+  SULK_START_DEFAULT_DAYS,
   isActivityCategory,
   sanitizeNudgeCooldown,
+  sanitizeSulkStartDays,
   isEmergencyAction,
   isNudgeStatus,
   PERSONA_IDS,
   uiLang,
   type ActivityLogItem,
+  type CrownPass,
   type EmergencyLogEntry,
   type CustomKind,
   type Expense,
@@ -499,6 +502,8 @@ export function sanitizeTrip(raw: unknown): Trip {
   const roundTo = ([0, 100, 500] as RoundTo[]).includes(o.roundTo as RoundTo) ? (o.roundTo as RoundTo) : 0
   const nudgeCooldownMs =
     o.nudgeCooldownMs === undefined ? NUDGE_COOLDOWN_MS : sanitizeNudgeCooldown(o.nudgeCooldownMs)
+  const sulkStartDays =
+    o.sulkStartDays === undefined ? SULK_START_DEFAULT_DAYS : sanitizeSulkStartDays(o.sulkStartDays)
 
   const seenLog = Object.create(null) as Record<string, 1>
   const rawLog = Array.isArray(o.emergencyLog) ? o.emergencyLog : []
@@ -587,28 +592,74 @@ export function sanitizeTrip(raw: unknown): Trip {
     const request = row as Record<string, unknown>
     if (typeof request.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(request.id) || seenSeatRequest[request.id]) return []
     const status =
-      request.status === "pending" || request.status === "approved" ? request.status : null
+      request.status === "pending" || request.status === "approved" || request.status === "rejected"
+        ? request.status
+        : null
+    const kind = request.kind === "join" ? "join" : "rejoin"
     const requesterUid =
       typeof request.requesterUid === "string" ? request.requesterUid.trim().slice(0, 64) : ""
     const removedMemberId =
       typeof request.removedMemberId === "string" && has(request.removedMemberId) ? request.removedMemberId : ""
-    if (!status || !requesterUid || !removedMemberId) return []
+    const memberId =
+      typeof request.memberId === "string" && has(request.memberId) ? request.memberId : ""
+    if (!status || !requesterUid) return []
+    if (kind === "rejoin" && !removedMemberId) return []
     if (!Number.isSafeInteger(request.ts) || (request.ts as number) < 0) return []
+    const resolvedAt =
+      Number.isSafeInteger(request.resolvedAt) && (request.resolvedAt as number) >= 0
+        ? (request.resolvedAt as number)
+        : undefined
     const name = cleanText(request.name, 40) || "?"
     const gcash = typeof request.gcash === "string" ? request.gcash.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 30) : ""
     seenSeatRequest[request.id] = 1
     return [
       {
         id: request.id,
+        kind,
         status,
         requesterUid,
-        removedMemberId,
+        ...(removedMemberId ? { removedMemberId } : {}),
+        ...(memberId ? { memberId } : {}),
         name,
         gcash,
         ts: request.ts as number,
+        ...(resolvedAt !== undefined ? { resolvedAt } : {}),
       },
     ]
   })
+
+  let crownPass: CrownPass | undefined
+  if (o.crownPass && typeof o.crownPass === "object" && !Array.isArray(o.crownPass)) {
+    const raw = o.crownPass as Record<string, unknown>
+    const status =
+      raw.status === "pending" ||
+      raw.status === "approved" ||
+      raw.status === "rejected" ||
+      raw.status === "cancelled"
+        ? raw.status
+        : null
+    const fromMemberId = typeof raw.fromMemberId === "string" && has(raw.fromMemberId) ? raw.fromMemberId : ""
+    const toMemberId = typeof raw.toMemberId === "string" && has(raw.toMemberId) ? raw.toMemberId : ""
+    const passId = typeof raw.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(raw.id) ? raw.id : ""
+    const ts = Number.isSafeInteger(raw.ts) && (raw.ts as number) >= 0 ? (raw.ts as number) : -1
+    if (status && fromMemberId && toMemberId && fromMemberId !== toMemberId && passId && ts >= 0) {
+      const decidedAt =
+        Number.isSafeInteger(raw.decidedAt) && (raw.decidedAt as number) >= 0
+          ? (raw.decidedAt as number)
+          : undefined
+      const decidedBy =
+        typeof raw.decidedBy === "string" && has(raw.decidedBy) ? raw.decidedBy : undefined
+      crownPass = {
+        id: passId,
+        fromMemberId,
+        toMemberId,
+        ts,
+        status,
+        ...(decidedAt !== undefined ? { decidedAt } : {}),
+        ...(decidedBy ? { decidedBy } : {}),
+      }
+    }
+  }
 
   const id = idOf(o.id, "trip id")
   const name = str(o.name, 60, "trip name") || "Lakad"
@@ -633,13 +684,16 @@ export function sanitizeTrip(raw: unknown): Trip {
     treasurer,
     gcash: str(o.gcash, 30, "trip gcash", true),
     open: !!o.open,
+    ...(o.requireJoinApproval === true ? { requireJoinApproval: true } : {}),
     roundTo,
     ...(nudgeCooldownMs !== NUDGE_COOLDOWN_MS ? { nudgeCooldownMs } : {}),
+    ...(sulkStartDays !== SULK_START_DEFAULT_DAYS ? { sulkStartDays } : {}),
     members,
     expenses,
     payments,
     ...(nudges.length ? { nudges } : {}),
     ...(seatRequests.length ? { seatRequests } : {}),
+    ...(crownPass ? { crownPass } : {}),
     ...(deletedExpenseIds.length ? { deletedExpenseIds } : {}),
     ...(deletedPaymentIds.length ? { deletedPaymentIds } : {}),
     ...(emergencyLog.length ? { emergencyLog } : {}),

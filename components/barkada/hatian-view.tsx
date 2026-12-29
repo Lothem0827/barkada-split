@@ -62,11 +62,13 @@ import {
   PERSONAS,
   activeMembers,
   hasCooldownNudge,
+  isRemovedViewer,
   isTreasurer,
   memberName,
   nudgeCooldownForTrip,
   nudgeCooldownRemainingMs,
   pairSeenZonedCount,
+  sulkStartForTrip,
   type Lang,
   type Nudge,
   type Persona,
@@ -101,7 +103,8 @@ export function HatianView({
   const store = useBarkada()
   const { state, trip, now, markPaid, confirmPayment, undoPayment, sendNudge } = store
   const offset = state.offset || 0
-  const treasurer = trip ? isTreasurer(state, trip) : false
+  const readOnly = !!trip && isRemovedViewer(state, trip)
+  const treasurer = trip && !readOnly ? isTreasurer(state, trip) : false
   const [hatianScope, setHatianScope] = useState<HatianScope>(treasurer ? "all" : "mine")
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [expandedMathId, setExpandedMathId] = useState<string | null>(null)
@@ -150,6 +153,7 @@ export function HatianView({
 
   if (!trip) return null
   const cooldownMs = nudgeCooldownForTrip(trip)
+  const sulkStartDays = sulkStartForTrip(trip)
   const { lang, as, persona } = state
   const list = transfers(trip)
   const mine = list.filter((row) => row.from === as || row.to === as)
@@ -172,7 +176,7 @@ export function HatianView({
   const visible = scopeList.filter((row) => {
     const pending = sent.find((payment) => payment.from === row.from && payment.to === row.to)
     const days = daysOwed(trip, row.from, now)
-    const overdue = sulkMeta(lang, days).level >= 3
+    const overdue = sulkMeta(lang, days, sulkStartDays).level >= 3
     if (settleFilter === "needsConfirm") return !!pending
     if (settleFilter === "overdue") return overdue && !pending
     return true
@@ -186,7 +190,7 @@ export function HatianView({
       const pending = sent.some(
         (payment) => payment.from === row.from && payment.to === row.to
       )
-      return !pending && sulkMeta(lang, daysOwed(trip, row.from, now)).level >= 3
+      return !pending && sulkMeta(lang, daysOwed(trip, row.from, now), sulkStartDays).level >= 3
     }).length,
   }
   const settleEmpty: Record<Exclude<SettleFilter, "all">, CopyKey> = {
@@ -266,20 +270,20 @@ export function HatianView({
               )
               const role = hatianViewerRole(as, trip.treasurer, row.from, row.to)
               const days = daysOwed(trip, row.from, now)
-              const meta = sulkMeta(lang, days)
+              const meta = sulkMeta(lang, days, sulkStartDays)
               const fromName = memberName(trip, row.from)
               const toName = memberName(trip, row.to)
               const showConfirm =
-                !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
+                !readOnly && !!pending && canConfirmTransfer(as, trip.treasurer, row.from, row.to)
               const showMarkPaid =
-                !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
+                !readOnly && !pending && canMarkTransferSent(as, trip.treasurer, row.from, row.to)
               const showIvePaid = showMarkPaid && role === "debtor"
               const showMarkPaidBehalf =
                 showMarkPaid && (role === "creditor" || role === "treasurer_overseeing")
-              const showUndo = !!pending && canCancelSent(as, trip, pending)
-              const showWaiting = !!pending && role === "debtor"
+              const showUndo = !readOnly && !!pending && canCancelSent(as, trip, pending)
+              const showWaiting = !readOnly && !!pending && role === "debtor"
               const showNudge =
-                canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
+                !readOnly && canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
               const showSulk = meta.level >= 3 && !pending
               const portrait: SettlementPortrait = showConfirm
                 ? "celebration"
@@ -314,6 +318,7 @@ export function HatianView({
                   amountCents={row.pay}
                   portrait={portrait}
                   days={days}
+                  sulkStartDays={sulkStartDays}
                   sulkName={fromName}
                   showSulk={showSulk}
                   cta={cta}
@@ -353,13 +358,14 @@ export function HatianView({
                     setNudgeKey(key)
                   }}
                   onConfirm={
-                    pending
+                    pending && showConfirm
                       ? () => runPay(() => confirmPayment(pending.id))
                       : undefined
                   }
-                  onMarkPaid={() =>
+                  onMarkPaid={() => {
+                    if (readOnly) return
                     runPay(() => markPaid(row.from, row.to, row.amount))
-                  }
+                  }}
                   onUndo={
                     pending && showUndo
                       ? () => runPay(() => undoPayment(pending.id))

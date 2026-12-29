@@ -45,6 +45,36 @@ def _tag() -> str:
     return uuid.uuid4().hex[:6]
 
 
+def _create_additional_trip(page, name: str) -> str:
+    goto_app(page, "/create")
+    field = page.locator("#create-trip-name")
+    field.wait_for(state="visible", timeout=10000)
+    field.fill(name)
+    page.get_by_role("button", name="Create trip").click()
+    page.get_by_text("Hooray! You've created a trip").first.wait_for(state="visible", timeout=15000)
+    page.get_by_role("button", name="Skip", exact=True).click()
+    page.wait_for_url("**/lakad/**", timeout=15000)
+    trip_id = re.search(r"/lakad/([^/?#]+)", page.url).group(1)
+    skip_log = page.get_by_role("button", name=re.compile("Skip for now"))
+    try:
+        skip_log.wait_for(state="visible", timeout=4000)
+        skip_log.click()
+        page.locator('[role="dialog"][data-slot="drawer-popup"][data-open]').wait_for(
+            state="detached", timeout=4000
+        )
+        page.wait_for_timeout(250)
+    except Exception:
+        pass
+    wait_trip_in_db(trip_id, timeout=20)
+    return trip_id
+
+
+def _request_handoff(page, target_name: str) -> None:
+    page.get_by_role("button", name="Pass the treasurer role", exact=True).click()
+    page.get_by_role("button", name=re.compile(re.escape(target_name))).first.click()
+    page.get_by_role("button", name="Save", exact=True).click()
+
+
 def _member(payload: dict, name: str) -> dict | None:
     for m in payload.get("members", []):
         if str(m.get("name", "")).strip().lower() == name.lower():
@@ -52,11 +82,22 @@ def _member(payload: dict, name: str) -> dict | None:
     return None
 
 
+def _viewer_removed_local(page, trip_id: str, uid: str) -> bool:
+    trip = trip_in_state(page, trip_id)
+    if not trip:
+        return False
+    members = trip.get("members", [])
+    has_active = any(m.get("claimedByUid") == uid and not m.get("leftAt") for m in members)
+    has_removed = any(m.get("claimedByUid") == uid and m.get("leftAt") for m in members)
+    return has_removed and not has_active
+
+
 def test_member_add_remove_access(browser) -> None:
     u1 = TestUser.create("T1 Treas")
     u2 = TestUser.create("T1 Bea")
     ctx1 = ctx2 = None
     trip_id = ""
+    trip2_id = ""
     try:
         ctx1, p1 = new_page(browser, u1)
         name = f"{E2E_PREFIX}Member {_tag()}"
@@ -100,22 +141,28 @@ def test_member_add_remove_access(browser) -> None:
         left_at = _member(db_removed, "Bea")["leftAt"]
         assert left_at, "Bea.leftAt not persisted after 5s"
 
-        # U2 device receives removal over realtime and drops the trip.
+        # U2 device receives removal over realtime and keeps a frozen read-only trip.
         wait_for(
-            lambda: trip_in_state(p2, trip_id) is None and trip_id in app_state(p2).get("hiddenTripIds", []),
+            lambda: _viewer_removed_local(p2, trip_id, u2.uid)
+            and trip_id not in app_state(p2).get("hiddenTripIds", []),
             timeout=12,
-            desc="U2 trip hidden after removal",
+            desc="U2 trip kept as removed read-only snapshot",
         )
-        p2.wait_for_timeout(500)
-        body = p2.inner_text("body")
-        assert name not in body, "Removed member can still see trip content on open page"
+        p2.get_by_text("The treasurer removed you from this trip").first.wait_for(state="visible", timeout=10000)
+        assert name in p2.inner_text("body"), "Removed member cannot see frozen trip content"
+        p2.get_by_role("button", name="Request a new seat", exact=True).first.wait_for(state="visible", timeout=8000)
+        go_tab(p2, "Expense")
+        assert p2.get_by_role("button", name="Add expense", exact=True).count() == 0, "Removed member still sees add expense"
+        go_tab(p2, "Friends")
+        assert p2.get_by_role("button", name="Add friends", exact=True).count() == 0, "Removed member still sees add friends"
 
-        # Reopening the trip deep link as the removed member must not expose trip data.
+        # Reopening the trip deep link keeps the frozen snapshot and removed banner.
         goto_app(p2, f"/lakad/{trip_id}")
-        wait_for(lambda: p2.url.rstrip("/").endswith("localhost:3000") or p2.url.endswith("/"), timeout=15, desc="removed member redirected home")
-        p2.wait_for_timeout(600)
-        assert name not in p2.inner_text("body"), "Removed member sees trip after deep-link reload"
-        assert trip_in_state(p2, trip_id) is None, "Removed trip re-entered local state via deep link"
+        p2.get_by_text("The treasurer removed you from this trip").first.wait_for(state="visible", timeout=15000)
+        p2.wait_for_timeout(500)
+        assert name in p2.inner_text("body"), "Removed member loses frozen trip after deep-link reload"
+        assert trip_in_state(p2, trip_id) is not None, "Removed trip missing from local state after reload"
+        assert _viewer_removed_local(p2, trip_id, u2.uid), "Removed seat flag lost after deep-link reload"
 
         # Removed member cannot mutate the trip via API (RLS update/delete denied).
         before = get_trip_payload(trip_id)
@@ -133,14 +180,10 @@ def test_member_add_remove_access(browser) -> None:
             pass
         assert get_trip_payload(trip_id) is not None, "Removed member deleted the trip via RLS!"
 
-        # Removed member opens the join code again: sees why they were removed and
-        # requests a new seat; the treasurer creates it, and the join page follows.
+        # Removed member requests a new seat from the trip banner.
         old_bea = next(m for m in db_removed["members"] if m.get("name") == "Bea" and m.get("leftAt"))
-        goto_app(p2, f"/join/{code}")
-        p2.get_by_text("The treasurer removed you from this trip").wait_for(state="visible", timeout=20000)
-        assert p2.get_by_role("button", name=re.compile("^Wala ako sa listahan")).count() == 0, "Removed member still sees self-add"
-        p2.get_by_role("button", name="Request a new seat", exact=True).click()
-        wait_trip_in_db(
+        p2.get_by_role("button", name="Request a new seat", exact=True).first.click()
+        db_pending = wait_trip_in_db(
             trip_id,
             lambda p: any(
                 r.get("requesterUid") == u2.uid and r.get("status") == "pending"
@@ -148,13 +191,63 @@ def test_member_add_remove_access(browser) -> None:
             ),
             timeout=15,
         )
-        p2.get_by_text("Seat request sent. Waiting for the treasurer to create your new seat.").wait_for(
+        first_pending = next(
+            r
+            for r in db_pending.get("seatRequests", [])
+            if r.get("requesterUid") == u2.uid and r.get("status") == "pending"
+        )
+        p2.get_by_text("Seat request sent. Waiting for the treasurer to create your new seat.").first.wait_for(
             state="visible", timeout=10000
         )
 
+        # Create a second trip so Quick Actions exercises cross-trip admin cards.
+        name2 = f"{E2E_PREFIX}Second {_tag()}"
+        trip2_id = _create_additional_trip(p1, name2)
+        goto_app(p1, "/")
+        goto_app(p1, "/quick-actions")
+        seat_card_title = f"{first_pending['name']} is asking for a new seat in {name}"
+        p1.get_by_text(seat_card_title, exact=True).first.wait_for(state="visible", timeout=20000)
+        seat_card = p1.locator('[data-slot="quick-action-banner"]', has_text=seat_card_title).first
+        seat_card.get_by_role("button", name="Reject", exact=True).click()
+        wait_trip_in_db(
+            trip_id,
+            lambda p: any(
+                r.get("id") == first_pending["id"] and r.get("status") == "rejected"
+                for r in p.get("seatRequests", [])
+            ),
+            timeout=15,
+        )
+
+        # Removed member sees the decline on the frozen trip and can request again.
+        p2.get_by_text(re.compile("Seat request declined")).first.wait_for(state="visible", timeout=20000)
+        p2.get_by_role("button", name="Request a new seat", exact=True).first.wait_for(state="visible", timeout=8000)
+
+        # Join page also shows the declined state and lets them request again.
+        goto_app(p2, f"/join/{code}")
+        p2.get_by_text("The treasurer removed you from this trip").first.wait_for(state="visible", timeout=20000)
+        p2.get_by_text(re.compile("Seat request declined")).first.wait_for(state="visible", timeout=10000)
+        assert p2.get_by_role("button", name=re.compile("^Wala ako sa listahan")).count() == 0, "Removed member still sees self-add"
+        p2.get_by_role("button", name="Request a new seat", exact=True).click()
+        wait_trip_in_db(
+            trip_id,
+            lambda p: any(
+                r.get("requesterUid") == u2.uid
+                and r.get("status") == "pending"
+                and r.get("id") != first_pending["id"]
+                for r in p.get("seatRequests", [])
+            ),
+            timeout=15,
+        )
+        p2.get_by_text("Seat request sent. Waiting for the treasurer to create your new seat.").first.wait_for(
+            state="visible", timeout=10000
+        )
+
+        # Treasurer approves inline from Quick Actions.
         create_seat = p1.get_by_role("button", name="Create new seat", exact=True)
-        create_seat.wait_for(state="visible", timeout=15000)
-        create_seat.click()
+        create_seat.wait_for(state="visible", timeout=20000)
+        p1.locator('[data-slot="quick-action-banner"]', has_text=seat_card_title).first.get_by_role(
+            "button", name="Create new seat", exact=True
+        ).click()
         db_rejoined = wait_trip_in_db(
             trip_id,
             lambda p: any(
@@ -189,9 +282,11 @@ def test_member_add_remove_access(browser) -> None:
         )
         assert trip_id not in app_state(p2).get("hiddenTripIds", []), "Rejoined trip stayed hidden"
         assert name in p2.inner_text("body"), "Rejoined member cannot see trip content"
+        assert p2.get_by_text("The treasurer removed you from this trip").count() == 0, "Removed banner stuck after re-seat"
         p2.wait_for_timeout(400)
 
         # Treasurer adds an expense: Cee now has a balance and cannot be removed.
+        goto_app(p1, f"/lakad/{trip_id}")
         go_tab(p1, "Expense")
         add_expense_via_ui(p1, "Boat", "500")
         wait_trip_in_db(trip_id, lambda p: any(e["title"] == "Boat" for e in p["expenses"]))
@@ -217,6 +312,188 @@ def test_member_add_remove_access(browser) -> None:
         if ctx2:
             try:
                 screenshot(ctx2.pages[0], "member_remove_fail_p2")
+            except Exception:
+                pass
+        raise
+    finally:
+        for ctx in (ctx1, ctx2):
+            try:
+                if ctx:
+                    ctx.close()
+            except Exception:
+                pass
+        if trip_id:
+            delete_trip(trip_id)
+        if trip2_id:
+            delete_trip(trip2_id)
+        u1.delete()
+        u2.delete()
+
+
+def test_crown_pass_consent(browser) -> None:
+    u1 = TestUser.create("T5 Treas")
+    u2 = TestUser.create("T5 Bea")
+    ctx1 = ctx2 = None
+    trip_id = ""
+    try:
+        ctx1, p1 = new_page(browser, u1)
+        name = f"{E2E_PREFIX}Crown {_tag()}"
+        trip_id = __import__("harness").create_trip_via_ui(p1, u1, name)
+        code = get_trip(trip_id)["join_code"]
+        add_member_via_ui(p1, "Bea")
+        wait_trip_in_db(trip_id, lambda p: _member(p, "Bea") is not None)
+        ctx2, p2, joined_id = join_via_code(browser, u2, code, "Bea")
+        assert joined_id == trip_id
+        db = wait_trip_in_db(trip_id, lambda p: _member(p, "Bea").get("claimedByUid") == u2.uid)
+        treas_member = next(m for m in db["members"] if m["id"] == db["treasurer"])
+        bea = _member(db, "Bea")
+        assert bea is not None
+        trea_id = treas_member["id"]
+        trea_name = treas_member["name"]
+        bea_id = bea["id"]
+        bea_name = bea["name"]
+
+        # Offline pass request queues locally and leaves the sender as treasurer.
+        goto_app(p1, f"/lakad/{trip_id}/settings")
+        p1.get_by_text("Pass the treasurer role").first.wait_for(state="visible", timeout=15000)
+        p1.get_by_role("button", name="Pass the treasurer role", exact=True).click()
+        p1.get_by_role("button", name=re.compile(re.escape(bea_name))).first.click()
+        ctx1.set_offline(True)
+        p1.wait_for_timeout(300)
+        p1.get_by_role("button", name="Save", exact=True).click()
+        p1.get_by_text("Pending sync. You are still the treasurer.").first.wait_for(state="visible", timeout=8000)
+        wait_local_trip(
+            p1,
+            trip_id,
+            lambda tr: tr.get("treasurer") == trea_id
+            and (tr.get("crownPass") or {}).get("status") == "pending",
+            timeout=8,
+        )
+        assert trip_id in app_state(p1).get("dirtyIds", []), "Offline crown pass not queued dirty"
+        p1.wait_for_timeout(800)
+        mid = get_trip_payload(trip_id)
+        assert (mid.get("crownPass") or {}).get("status") != "pending", "Offline crown pass reached DB before reconnect"
+        assert mid["treasurer"] == trea_id
+
+        # Reconnect flushes the queued request; sender stays treasurer while pending.
+        ctx1.set_offline(False)
+        db_pending = wait_trip_in_db(
+            trip_id,
+            lambda p: (p.get("crownPass") or {}).get("status") == "pending"
+            and (p.get("crownPass") or {}).get("toMemberId") == bea_id
+            and (p.get("crownPass") or {}).get("fromMemberId") == trea_id,
+            timeout=20,
+        )
+        assert db_pending["treasurer"] == trea_id, "Treasurer changed at request time"
+        first_pass_id = db_pending["crownPass"]["id"]
+        p1.get_by_text(f"Waiting for {bea_name} to accept.").first.wait_for(state="visible", timeout=10000)
+
+        # Target rejects via the Quick Actions crown card; treasurer unchanged.
+        goto_app(p2, "/quick-actions")
+        crown_title = f"{trea_name} wants to pass you the Treasurer role."
+        p2.get_by_text(crown_title, exact=True).first.wait_for(state="visible", timeout=20000)
+        crown_card = p2.locator('[data-slot="quick-action-banner"]', has_text=crown_title).first
+        crown_card.get_by_role("button", name="Reject", exact=True).click()
+        db_rejected = wait_trip_in_db(
+            trip_id,
+            lambda p: (p.get("crownPass") or {}).get("id") == first_pass_id
+            and (p.get("crownPass") or {}).get("status") == "rejected",
+            timeout=15,
+        )
+        assert db_rejected["treasurer"] == trea_id, "Reject changed treasurer"
+        wait_local_trip(
+            p2,
+            trip_id,
+            lambda tr: (tr.get("crownPass") or {}).get("status") == "rejected",
+            timeout=10,
+        )
+        wait_for(
+            lambda: p2.get_by_text(crown_title, exact=True).count() == 0,
+            timeout=8,
+            desc="crown quick action clears after reject",
+        )
+        wait_local_trip(
+            p1,
+            trip_id,
+            lambda tr: tr.get("treasurer") == trea_id
+            and (tr.get("crownPass") or {}).get("status") == "rejected",
+            timeout=15,
+        )
+        p1.get_by_text(re.compile("to become treasurer\\? You stay treasurer until they accept\\.")).first.wait_for(
+            state="visible", timeout=10000
+        )
+
+        # Retry online; target offline must see Connect to respond with disabled controls.
+        _request_handoff(p1, bea_name)
+        db_pending2 = wait_trip_in_db(
+            trip_id,
+            lambda p: (p.get("crownPass") or {}).get("status") == "pending"
+            and (p.get("crownPass") or {}).get("id") != first_pass_id,
+            timeout=15,
+        )
+        assert db_pending2["treasurer"] == trea_id
+        second_pass_id = db_pending2["crownPass"]["id"]
+        p1.get_by_text(f"Waiting for {bea_name} to accept.").first.wait_for(state="visible", timeout=10000)
+
+        goto_app(p2, f"/lakad/{trip_id}")
+        p2.get_by_text(crown_title, exact=True).first.wait_for(state="visible", timeout=15000)
+        ctx2.set_offline(True)
+        p2.get_by_text("Connect to respond.").first.wait_for(state="visible", timeout=8000)
+        accept_btn = p2.get_by_role("button", name="Accept", exact=True).first
+        reject_btn = p2.get_by_role("button", name="Reject", exact=True).first
+        accept_btn.wait_for(state="visible", timeout=8000)
+        wait_for(
+            lambda: accept_btn.is_disabled() and reject_btn.is_disabled(),
+            timeout=8000,
+            desc="crown buttons disabled offline",
+        )
+        p2.wait_for_timeout(500)
+        still = get_trip_payload(trip_id)
+        assert still["treasurer"] == trea_id and still["crownPass"]["status"] == "pending", "Offline accept changed DB"
+
+        # Online accept swaps the role and logs crown_passed; old treasurer loses controls.
+        ctx2.set_offline(False)
+        wait_for(lambda: accept_btn.is_enabled(), timeout=10000, desc="Accept enabled after reconnect")
+        accept_btn.click()
+        db_approved = wait_trip_in_db(
+            trip_id,
+            lambda p: (p.get("crownPass") or {}).get("id") == second_pass_id
+            and (p.get("crownPass") or {}).get("status") == "approved"
+            and p.get("treasurer") == bea_id,
+            timeout=20,
+        )
+        assert any(
+            e.get("action") == "crown_passed" and e.get("treasurerId") == bea_id
+            for e in db_approved.get("emergencyLog", [])
+        ), "crown_passed not logged on accept"
+        wait_local_trip(p2, trip_id, lambda tr: tr.get("treasurer") == bea_id, timeout=15)
+        wait_for(
+            lambda: p2.get_by_text(crown_title, exact=True).count() == 0,
+            timeout=8,
+            desc="crown banner clears after accept",
+        )
+        wait_local_trip(p1, trip_id, lambda tr: tr.get("treasurer") == bea_id, timeout=20)
+        p1.get_by_text(f"Only {bea_name} can change this. Ask them if you want it changed.").first.wait_for(
+            state="visible", timeout=15000
+        )
+        assert p1.get_by_text("Pass the treasurer role", exact=True).count() == 0, "Old treasurer still sees handoff controls"
+        goto_app(p1, f"/lakad/{trip_id}")
+        go_tab(p1, "Friends")
+        assert p1.get_by_role("button", name="Add friends", exact=True).count() == 0, "Old treasurer still manages roster"
+        go_tab(p2, "Friends")
+        p2.get_by_role("button", name="Add friends", exact=True).first.wait_for(state="visible", timeout=10000)
+
+        assert not page_errors(p1), f"treasurer console/page errors: {page_errors(p1)}"
+        assert not page_errors(p2), f"member console/page errors: {page_errors(p2)}"
+    except Exception:
+        if ctx1:
+            try:
+                screenshot(ctx1.pages[0], "crown_pass_fail_p1")
+            except Exception:
+                pass
+        if ctx2:
+            try:
+                screenshot(ctx2.pages[0], "crown_pass_fail_p2")
             except Exception:
                 pass
         raise
@@ -541,6 +818,7 @@ def test_offline_queue_and_slow_online_merge(browser) -> None:
 
 TESTS = [
     ("member_add_remove_access", test_member_add_remove_access),
+    ("crown_pass_consent", test_crown_pass_consent),
     ("realtime_sync_latency", test_realtime_sync_latency),
     ("join_code_expenses_and_lock", test_join_code_expenses_and_lock),
     ("offline_queue_and_slow_online_merge", test_offline_queue_and_slow_online_merge),

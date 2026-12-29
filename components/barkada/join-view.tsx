@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   CheckIcon,
+  ClockIcon,
   CrownIcon,
   LockIcon,
   PlusIcon,
@@ -52,11 +53,35 @@ function asTrip(preview: TripPreview): Trip {
     treasurer: preview.treasurer,
     gcash: preview.gcash,
     open: preview.open,
+    requireJoinApproval: !!preview.requireJoinApproval,
     roundTo: 0,
     members: Array.isArray(preview.members) ? preview.members : [],
     expenses: [],
     payments: [],
   }
+}
+
+function latestViewerRequest(trip: Trip | null, authUid: string): SeatRequest | null {
+  if (!trip) return null
+  return (
+    (trip.seatRequests || [])
+      .filter((request) => request.requesterUid === authUid && request.status !== "approved")
+      .sort((a, b) => b.ts - a.ts)[0] ?? null
+  )
+}
+
+/** The preview RPC returns the latest pending/rejected request; keep local removed fallback. */
+function resolvePreviewRequest(
+  previewRequest: SeatRequest | null | undefined,
+  local: SeatRequest | null,
+  viewerRemoved: boolean
+): SeatRequest | null {
+  if (previewRequest) return previewRequest
+  if (!viewerRemoved || !local) return null
+  if (local.status === "rejected" || local.status === "pending") {
+    return { ...local, status: "rejected" }
+  }
+  return null
 }
 
 export function JoinView({
@@ -86,6 +111,8 @@ export function JoinView({
   const [busy, setBusy] = useState(false)
   const [viewerRemoved, setViewerRemoved] = useState(false)
   const [seatRequest, setSeatRequest] = useState<SeatRequest | null>(null)
+  const [requestRejected, setRequestRejected] = useState(false)
+  const hadPendingRequestRef = useRef(false)
   const [requesting, setRequesting] = useState(false)
   const [inAppBrowser, setInAppBrowser] = useState(false)
 
@@ -111,8 +138,27 @@ export function JoinView({
       if (result.ok) {
         const next = asTrip(result.preview)
         setTrip(next)
-        setViewerRemoved(!!result.preview.viewerRemoved)
-        setSeatRequest(result.preview.viewerSeatRequest ?? null)
+        const previewRemoved = !!result.preview.viewerRemoved
+        setViewerRemoved(previewRemoved)
+        const previewRequest = result.preview.viewerSeatRequest ?? null
+        const localLatest =
+          latestViewerRequest(localTrip, authUid) ??
+          latestViewerRequest(
+            useBarkadaStore.getState().state.lakads.find((item) => item.id === next.id) ?? null,
+            authUid
+          )
+        const resolvedRequest = resolvePreviewRequest(
+          previewRequest,
+          localLatest,
+          previewRemoved
+        )
+        if (resolvedRequest?.status === "pending") hadPendingRequestRef.current = true
+        const wasRejected =
+          resolvedRequest?.status === "rejected" ||
+          (previewRemoved && hadPendingRequestRef.current && !resolvedRequest)
+        setRequestRejected(wasRejected)
+        if (wasRejected && !resolvedRequest) hadPendingRequestRef.current = false
+        setSeatRequest(resolvedRequest)
         setError("")
         const activeViewerId =
           result.preview.viewerActiveMemberId ||
@@ -127,11 +173,16 @@ export function JoinView({
       } else if (localTrip) {
         setTrip(localTrip)
         setViewerRemoved(viewerRemovedFromTrip(localTrip, authUid))
-        setSeatRequest(
-          localTrip.seatRequests?.find(
-            (request) => request.requesterUid === authUid && request.status === "pending"
-          ) ?? null
-        )
+        const latestRequest =
+          (localTrip.seatRequests || [])
+            .filter(
+              (request) =>
+                request.requesterUid === authUid && request.status !== "approved"
+            )
+            .sort((a, b) => b.ts - a.ts)[0] ?? null
+        setSeatRequest(latestRequest)
+        setRequestRejected(latestRequest?.status === "rejected")
+        if (latestRequest?.status === "pending") hadPendingRequestRef.current = true
         if (result.reason === "error" || result.reason === "offline") {
           setError(t(lang, result.reason === "offline" ? "joinOffline" : "joinLookupFail"))
         }
@@ -158,8 +209,22 @@ export function JoinView({
       if (cancelled || !result.ok) return
       const next = asTrip(result.preview)
       setTrip(next)
-      setViewerRemoved(!!result.preview.viewerRemoved)
-      setSeatRequest(result.preview.viewerSeatRequest ?? null)
+      const previewRemoved = !!result.preview.viewerRemoved
+      setViewerRemoved(previewRemoved)
+      const previewRequest = result.preview.viewerSeatRequest ?? null
+      const stored = useBarkadaStore.getState().state.lakads.find((item) => item.id === next.id) ?? null
+      const resolvedRequest = resolvePreviewRequest(
+        previewRequest,
+        latestViewerRequest(stored, authUid),
+        previewRemoved
+      )
+      if (resolvedRequest?.status === "pending") hadPendingRequestRef.current = true
+      const wasRejected =
+        resolvedRequest?.status === "rejected" ||
+        (previewRemoved && hadPendingRequestRef.current && !resolvedRequest)
+      setRequestRejected(wasRejected)
+      if (wasRejected && !resolvedRequest) hadPendingRequestRef.current = false
+      setSeatRequest(resolvedRequest)
       const activeViewerId =
         result.preview.viewerActiveMemberId ||
         next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)?.id
@@ -229,6 +294,31 @@ export function JoinView({
     if (found) setName(found.name)
   }
 
+  async function requestJoin() {
+    if (!trip || !selected) return
+    if (!isValidGcash(gcash)) {
+      setError(t(lang, "badGcash"))
+      return
+    }
+    setBusy(true)
+    setError("")
+    const result =
+      selected === "new"
+        ? await store.requestJoinSeat(trip, { name, gcash })
+        : await store.requestJoinSeat(trip, { memberId: selected, gcash })
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.message)
+      return
+    }
+    hadPendingRequestRef.current = true
+    setRequestRejected(false)
+    setSeatRequest(result.request)
+    setSelected("")
+    setAdding(false)
+    setRecoverId("")
+  }
+
   async function claim(memberId: string | "new", recoveryPin = "") {
     if (!trip) {
       setError(t(lang, "obNeedClaim"))
@@ -264,10 +354,18 @@ export function JoinView({
       if (result.reason !== "already-member") setError(t(lang, "seatRequestFailed"))
       return
     }
+    hadPendingRequestRef.current = true
+    setRequestRejected(false)
     setSeatRequest(result.request)
   }
 
-  const removedView = viewerRemoved || !!seatRequest
+  const approvalMode = !!trip?.requireJoinApproval
+  const joinRequest = seatRequest?.kind === "join" ? seatRequest : null
+  const joinPending = joinRequest?.status === "pending"
+  const joinDeclined = approvalMode && joinRequest?.status === "rejected"
+  const removedView = viewerRemoved || (!joinRequest && (!!seatRequest || requestRejected))
+  const requestPending = seatRequest?.status === "pending" && !joinRequest
+  const requestDeclined = requestRejected || (seatRequest?.status === "rejected" && !joinRequest)
   const gridMembers = trip ? (showAll || !featured ? activeMembers(trip) : []) : []
 
   const seatName = adding ? name.trim() : member?.name || ""
@@ -317,6 +415,17 @@ export function JoinView({
               <h1 className="font-heading text-3xl font-bold text-text-heading wrap-break-word">{trip.name}</h1>
             </div>
 
+            {!removedView && joinDeclined ? (
+              <div className="px-2">
+                <Alert className="border-transparent bg-alert-warning text-alert-warning-foreground">
+                  <TriangleAlertIcon />
+                  <AlertDescription className="text-alert-warning-foreground">
+                    {t(lang, "joinRequestDeclined")}
+                  </AlertDescription>
+                </Alert>
+              </div>
+            ) : null}
+
             {removedView ? (
               <div className="flex flex-col gap-3 px-2">
                 <Alert className="border-transparent bg-alert-warning text-alert-warning-foreground">
@@ -326,19 +435,39 @@ export function JoinView({
                     <span>{t(lang, "removedFromTripBody").replace("{trip}", trip.name)}</span>
                   </AlertDescription>
                 </Alert>
-                {seatRequest ? (
+                {requestPending ? (
                   <p className="text-sm text-muted-foreground">{t(lang, "seatRequestPending")}</p>
                 ) : (
-                  <TallyButton
-                    type="button"
-                    size="lg"
-                    className="w-full"
-                    disabled={requesting}
-                    onClick={() => void requestSeat()}
-                  >
-                    {requesting ? t(lang, "seatRequestSending") : t(lang, "requestNewSeat")}
-                  </TallyButton>
+                  <div className="flex flex-col gap-2">
+                    {requestDeclined ? (
+                      <p className="text-sm font-medium text-alert-warning-foreground">
+                        {t(lang, "seatRequestRejected").replace(
+                          "{name}",
+                          profile.name || t(lang, "you")
+                        )}
+                      </p>
+                    ) : null}
+                    <TallyButton
+                      type="button"
+                      size="lg"
+                      className="w-full"
+                      disabled={requesting}
+                      onClick={() => void requestSeat()}
+                    >
+                      {requesting ? t(lang, "seatRequestSending") : t(lang, "requestNewSeat")}
+                    </TallyButton>
+                  </div>
                 )}
+              </div>
+            ) : joinPending ? (
+              <div className="px-2">
+                <Alert className="border-transparent bg-alert-success text-alert-success-foreground">
+                  <ClockIcon />
+                  <AlertDescription className="flex flex-col gap-1 text-alert-success-foreground">
+                    <span className="font-semibold">{t(lang, "joinRequestPending")}</span>
+                    <span>{t(lang, "joinRequestPendingBody").replace("{trip}", trip.name)}</span>
+                  </AlertDescription>
+                </Alert>
               </div>
             ) : featured && !showAll ? (
               <div className="flex flex-col gap-3">
@@ -438,7 +567,7 @@ export function JoinView({
 
         {error ? <FieldError className="px-2 text-alert-error-foreground">{error}</FieldError> : null}
       </main>
-      {trip && selected && !recoverId && !removedView ? (
+      {trip && selected && !recoverId && !removedView && !joinPending ? (
         <footer
           className={`flex flex-col gap-2 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] ${embedded ? "px-0" : "px-2"}`}
         >
@@ -492,14 +621,18 @@ export function JoinView({
             type="button"
             size="lg"
             className="mt-1 w-full"
-            disabled={busy || (adding && !name.trim())}
-            onClick={() => void claim(selected)}
+            disabled={busy || requesting || (adding && !name.trim())}
+            onClick={() => void (approvalMode ? requestJoin() : claim(selected))}
           >
             {busy
-              ? t(lang, "loading")
-              : embedded || !onboarded
-                ? t(lang, "obPasok")
-                : t(lang, "claimAs").replace("{name}", seatName || "…")}
+              ? approvalMode
+                ? t(lang, "joinRequestSending")
+                : t(lang, "loading")
+              : approvalMode
+                ? t(lang, "joinRequestButton")
+                : embedded || !onboarded
+                  ? t(lang, "obPasok")
+                  : t(lang, "claimAs").replace("{name}", seatName || "…")}
           </TallyButton>
         </footer>
       ) : null}

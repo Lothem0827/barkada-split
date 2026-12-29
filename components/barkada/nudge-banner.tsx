@@ -8,7 +8,7 @@ import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { TallyButton } from "@/components/ui/tally-button"
 import { daysOwed, fmtAgoFine, lvl, peso } from "@/lib/calc"
 import { t } from "@/lib/i18n"
-import { activeMembers, memberName, type Lang, type Trip } from "@/lib/types"
+import { activeMembers, memberName, sulkStartForTrip, type Lang, type Trip } from "@/lib/types"
 import { cn } from "cn"
 
 const LEVEL_BAR = ["bg-l0", "bg-l1", "bg-l2", "bg-l3", "bg-l4"] as const
@@ -59,7 +59,7 @@ export function NudgeBanner({
     0,
     activeMembers(trip).findIndex((member) => member.id === fromId)
   )
-  const level = lvl(daysOwed(trip, toId, now))
+  const level = lvl(daysOwed(trip, toId, now), sulkStartForTrip(trip))
   const ago = fmtAgoFine(ts, now, lang)
 
   return (

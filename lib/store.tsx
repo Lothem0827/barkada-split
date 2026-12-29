@@ -10,6 +10,7 @@ import {
   expenseApprovedActivity,
   expenseDeletedActivity,
   expenseRejectedActivity,
+  joinApprovalActivity,
   logSeatClaimed,
   memberRemovedActivity,
   memberRenamedActivity,
@@ -37,7 +38,7 @@ import { hydrateState } from "@/lib/hydrate"
 import { t, takenNicknameMessage } from "@/lib/i18n"
 import { makeJoinCode } from "@/lib/join-code"
 import { titleCaseName } from "@/lib/member-names"
-import { baselineOf, isSeedTripId, mergeTrip, omitExpense, shouldClearDirty } from "@/lib/merge-trip"
+import { baselineOf, isSeedTripId, mergeSeatRequests, mergeTrip, omitExpense, shouldClearDirty } from "@/lib/merge-trip"
 import {
   applyUndoPayment,
   canMarkTransferSent,
@@ -54,7 +55,10 @@ import {
   deleteRemoteTrip,
   ensureAnonymousSession,
   recoverSeatWithGcashRemote,
+  requestJoinSeatRemote,
+  requestNewSeatRemote,
   resetSeatLockRemote,
+  resolveJoinRequestRemote,
   verifySeatPinRemote,
 } from "@/lib/supabase"
 import {
@@ -67,8 +71,10 @@ import {
   NUDGE_COOLDOWN_MS,
   PERSONA_IDS,
   PREV_STORAGE_KEY,
+  SULK_START_DEFAULT_DAYS,
   nudgeCooldownForTrip,
   sanitizeNudgeCooldown,
+  sanitizeSulkStartDays,
   resolvePairNudges,
   STORAGE_KEY,
   activeMembers,
@@ -80,6 +86,7 @@ import {
   emptyState,
   findTakenMember,
   isLang,
+  isRemovedViewer,
   isTreasurer,
   logActivity,
   memberName,
@@ -95,12 +102,14 @@ import {
   viewerHasActiveClaimedSeat,
   viewerRemovedFromTrip,
   type AppState,
+  type CrownPass,
   type Expense,
   type ExpenseDraft,
   type Lang,
   type NudgeStatus,
   type Persona,
   type RoundTo,
+  type SeatRequest,
   type Tab,
   type Trip,
 } from "@/lib/types"
@@ -193,10 +202,79 @@ function nowTs(state: AppState) {
   return Date.now() + state.offset * DAY
 }
 
+function removedBlock(state: AppState, trip: Trip | null | undefined): ActionResult | null {
+  if (!trip || !isRemovedViewer(state, trip)) return null
+  return { ok: false, message: t(state.lang, "removedViewOnly") }
+}
+
+function joinRequestErrorMessage(lang: Lang, reason: string) {
+  if (reason === "offline") return t(lang, "joinRequestOffline")
+  if (reason === "auth") return t(lang, "joinRequestFailed")
+  if (reason === "missing") return t(lang, "joinMissing")
+  if (reason === "locked") return t(lang, "seatLocked")
+  if (reason === "closed") return t(lang, "addSelfClosed")
+  if (reason === "max") return t(lang, "maxMembers")
+  if (reason === "missing-seat") return t(lang, "joinRequestSeatUnavailable")
+  if (reason === "name-taken") return t(lang, "joinRequestNameUnavailable")
+  if (reason === "already-member") return t(lang, "joinRequestAlreadyMember")
+  if (reason === "missing-name") return t(lang, "needYourName")
+  return t(lang, "joinRequestFailed")
+}
+
+/** While a removed viewer's snapshot stays frozen, keep their own seat-request status current. */
+function withOwnSeatRequestSync(local: Trip, remote: Trip, authUid: string): Trip {
+  if (!authUid) return local
+  const ownRemote = (remote.seatRequests || []).filter((row) => row.requesterUid === authUid)
+  if (!ownRemote.length) return local
+  const ownLocal = (local.seatRequests || []).filter((row) => row.requesterUid === authUid)
+  const mergedOwn = mergeSeatRequests(ownLocal, ownRemote)
+  const others = (local.seatRequests || []).filter((row) => row.requesterUid !== authUid)
+  const seatRequests = [...others, ...mergedOwn]
+  if (JSON.stringify(seatRequests) === JSON.stringify(local.seatRequests || [])) return local
+  return { ...local, seatRequests }
+}
+
+function targetTrip(state: AppState, tripId?: string) {
+  return tripId ? (state.lakads.find((trip) => trip.id === tripId) ?? null) : activeTrip(state)
+}
+
+/** Seat for an action that may target a trip other than the open one. */
+function viewerSeatFor(state: AppState, trip: Trip, crossTrip: boolean) {
+  if (!crossTrip) return state.as
+  if (state.showTestTools && trip.members.some((member) => member.id === state.as)) return state.as
+  if (state.authUid) {
+    const claimed =
+      trip.members.find((member) => member.claimedByUid === state.authUid && !member.leftAt) ||
+      trip.members.find((member) => member.claimedByUid === state.authUid)
+    if (claimed) return claimed.id
+  }
+  if (trip.members.some((member) => member.id === state.as)) return state.as
+  const nick = state.profile.name.trim().toLowerCase()
+  if (nick) {
+    const named = activeMembers(trip).find((member) => member.name.trim().toLowerCase() === nick)
+    if (named) return named.id
+  }
+  return ""
+}
+
+function isOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false
+}
+
+function decideCrownPass(
+  pass: CrownPass,
+  status: "approved" | "rejected" | "cancelled",
+  ts: number,
+  by: string
+): CrownPass {
+  return { ...pass, status, decidedAt: ts, decidedBy: by }
+}
+
 function withTrip(state: AppState, tripId: string, updater: (trip: Trip) => Trip | null) {
   const index = state.lakads.findIndex((trip) => trip.id === tripId)
   if (index < 0) return state
   const prevTrip = state.lakads[index]
+  if (isRemovedViewer(state, prevTrip)) return state
   const nextTrip = updater(prevTrip)
   if (!nextTrip) {
     const lakads = state.lakads.filter((trip) => trip.id !== tripId)
@@ -342,7 +420,15 @@ type BarkadaStore = {
   sendNudge: (debtorId: string, creditorId: string, amount: number, persona: Persona, message: string) => ActionResult
   resolveNudge: (id: string, status: Exclude<NudgeStatus, "unread">, tripId?: string) => ActionResult
   addMember: (name: string, gcash: string, lateComer?: boolean) => ActionResult
-  approveSeatRequest: (requestId: string) => ActionResult
+  approveSeatRequest: (requestId: string, tripId?: string) => ActionResult
+  rejectSeatRequest: (requestId: string, tripId?: string) => ActionResult
+  requestSeatAgain: (tripId?: string) => Promise<ActionResult>
+  requestJoinSeat: (
+    trip: Trip,
+    draft: { memberId?: string; name?: string; gcash: string }
+  ) => Promise<{ ok: true; message: string; request: SeatRequest } | { ok: false; message: string }>
+  approveJoinRequest: (requestId: string, tripId?: string) => Promise<ActionResult>
+  rejectJoinRequest: (requestId: string, tripId?: string) => Promise<ActionResult>
   editMember: (id: string, name: string, gcash: string) => ActionResult
   removeMember: (id: string) => ActionResult
   setGcash: (gcash: string) => ActionResult
@@ -352,9 +438,14 @@ type BarkadaStore = {
     tripId?: string
   ) => ActionResult
   setOpen: (open: boolean) => ActionResult
+  setRequireJoinApproval: (enabled: boolean) => ActionResult
   setRoundTo: (roundTo: RoundTo) => ActionResult
   setNudgeCooldown: (ms: number) => ActionResult
+  setSulkStartDays: (days: number) => ActionResult
   handoff: (id: string) => ActionResult
+  requestCrownPass: (toMemberId: string, tripId?: string) => ActionResult
+  cancelCrownPass: (tripId?: string) => ActionResult
+  respondCrownPass: (accept: boolean, tripId?: string) => ActionResult
   ackCrownPass: () => ActionResult
   emergencyTakeover: (newMemberId: string, reason: string) => ActionResult
   setPersona: (persona: Persona) => void
@@ -366,6 +457,60 @@ export const useBarkadaStore = create<BarkadaStore>()(
   persist(
     (set, get) => {
       const langOf = () => get().state.lang
+
+      const resolveJoinRequestAction = async (
+        requestId: string,
+        tripId: string | undefined,
+        action: "approve" | "reject"
+      ): Promise<ActionResult> => {
+        const { state } = get()
+        const lang = state.lang
+        const active = targetTrip(state, tripId)
+        const blocked = removedBlock(state, active)
+        if (blocked) return blocked
+        if (!active) return { ok: false, message: t(lang, "onlyT") }
+        const viewer = viewerSeatFor(state, active, !!tripId)
+        if (!isTreasurer({ as: viewer }, active)) return { ok: false, message: t(lang, "onlyT") }
+        const request = (active.seatRequests || []).find(
+          (row) => row.id === requestId && row.status === "pending"
+        )
+        if (!request || request.kind !== "join") {
+          return { ok: false, message: t(lang, "joinRequestMissing") }
+        }
+        const remote = await resolveJoinRequestRemote({
+          tripId: active.id,
+          requestId,
+          action,
+        })
+        if (!remote.ok || !remote.trip) {
+          const reason = remote.reason
+          if (reason === "offline") return { ok: false, message: t(lang, "joinRequestOffline") }
+          if (reason === "not-treasurer" || reason === "auth") {
+            return { ok: false, message: t(lang, "onlyT") }
+          }
+          if (reason === "seat-taken") return { ok: false, message: t(lang, "joinRequestSeatTaken") }
+          if (reason === "name-taken") {
+            return {
+              ok: false,
+              message: t(lang, "joinRequestNameTaken").replace("{name}", titleCaseName(request.name)),
+            }
+          }
+          if (reason === "max") return { ok: false, message: t(lang, "maxMembers") }
+          if (reason === "missing") return { ok: false, message: t(lang, "joinMissing") }
+          if (reason === "missing-request" || reason === "not-pending" || reason === "rejoin") {
+            return { ok: false, message: t(lang, "joinRequestMissing") }
+          }
+          return { ok: false, message: t(lang, "joinRequestFailed") }
+        }
+        get().applyRemoteTrip(remote.trip, false)
+        return {
+          ok: true,
+          message: t(lang, action === "approve" ? "joinRequestApproved" : "joinRequestRejected").replace(
+            "{name}",
+            titleCaseName(request.name)
+          ),
+        }
+      }
 
       return {
         hydrated: false,
@@ -381,24 +526,54 @@ export const useBarkadaStore = create<BarkadaStore>()(
           }),
         applyRemoteTrip: (trip, clearDirty) =>
           set((store) => {
-            const localTrip = store.state.lakads.find((item) => item.id === trip.id)
-            const lostAccess =
-              !store.state.showTestTools &&
-              (viewerRemovedFromTrip(trip, store.state.authUid) ||
-                (!!localTrip && viewerDisplacedFromTrip(localTrip, trip, store.state.authUid)))
-            if (lostAccess && localTrip) {
-              const hiddenTripIds = store.state.hiddenTripIds.includes(trip.id)
-                ? store.state.hiddenTripIds
-                : [...store.state.hiddenTripIds, trip.id]
+            const state0 = store.state
+            const localTrip = state0.lakads.find((item) => item.id === trip.id)
+            const hidden = state0.hiddenTripIds.includes(trip.id)
+            const removedLocal =
+              !state0.showTestTools && !!localTrip && viewerRemovedFromTrip(localTrip, state0.authUid)
+            const removedIncoming =
+              !state0.showTestTools && viewerRemovedFromTrip(trip, state0.authUid)
+            const displaced =
+              !!localTrip &&
+              !removedLocal &&
+              !state0.showTestTools &&
+              viewerDisplacedFromTrip(localTrip, trip, state0.authUid)
+            const regainedSeat =
+              hidden && !state0.showTestTools && viewerHasActiveClaimedSeat(trip, state0.authUid)
+
+            // A removed viewer keeps their last snapshot frozen, even if another
+            // device edits the trip later. Nothing from remote may overwrite it
+            // until they hold an active claimed seat again.
+            if (removedLocal && removedIncoming) {
+              const synced = localTrip
+                ? withOwnSeatRequestSync(localTrip, trip, state0.authUid)
+                : localTrip
+              return {
+                state: {
+                  ...state0,
+                  lakads:
+                    synced && synced !== localTrip
+                      ? state0.lakads.map((item) => (item.id === trip.id ? synced : item))
+                      : state0.lakads,
+                  hiddenTripIds: state0.hiddenTripIds.filter((id) => id !== trip.id),
+                  dirtyIds: state0.dirtyIds.filter((id) => id !== trip.id),
+                  pendingExpenseIds: clearPendingExpenseIds(state0.pendingExpenseIds, trip.id),
+                  lastSyncedAt: Date.now(),
+                },
+              }
+            }
+
+            if (displaced && localTrip) {
+              const hiddenTripIds = hidden ? state0.hiddenTripIds : [...state0.hiddenTripIds, trip.id]
               const nextState = withoutSyncBase(
                 {
-                  ...store.state,
-                  lakads: store.state.lakads.filter((item) => item.id !== trip.id),
+                  ...state0,
+                  lakads: state0.lakads.filter((item) => item.id !== trip.id),
                   hiddenTripIds,
-                  dirtyIds: store.state.dirtyIds.filter((id) => id !== trip.id),
-                  pendingExpenseIds: clearPendingExpenseIds(store.state.pendingExpenseIds, trip.id),
+                  dirtyIds: state0.dirtyIds.filter((id) => id !== trip.id),
+                  pendingExpenseIds: clearPendingExpenseIds(state0.pendingExpenseIds, trip.id),
                   lastSyncedAt: Date.now(),
-                  ...(store.state.activeId === trip.id
+                  ...(state0.activeId === trip.id
                     ? { activeId: null, tab: "home" as Tab, screenshotMode: false }
                     : {}),
                 },
@@ -406,40 +581,39 @@ export const useBarkadaStore = create<BarkadaStore>()(
               )
               return { state: nextState }
             }
-            const hidden = store.state.hiddenTripIds.includes(trip.id)
-            const regainedSeat =
-              hidden &&
-              !store.state.showTestTools &&
-              viewerHasActiveClaimedSeat(trip, store.state.authUid)
-            if (hidden && !localTrip && !regainedSeat) {
+            if (displaced) {
+              if (hidden) return store
+              return { state: { ...state0, hiddenTripIds: [...state0.hiddenTripIds, trip.id] } }
+            }
+            if (hidden && !localTrip && !regainedSeat && !removedIncoming) {
               return store
             }
-            if (lostAccess) {
-              if (hidden) return store
-              return { state: { ...store.state, hiddenTripIds: [...store.state.hiddenTripIds, trip.id] } }
-            }
-            const current = store.state.lakads.find((item) => item.id === trip.id)
-            const dirty = store.state.dirtyIds.includes(trip.id)
-            const base = store.state.syncBase[trip.id]
+
+            const current = localTrip
+            const dirty = state0.dirtyIds.includes(trip.id)
+            const base = state0.syncBase[trip.id]
             const next = current ? mergeTrip(current, trip, dirty && !clearDirty, base ?? null) : trip
             const lakads = current
-              ? store.state.lakads.map((item) => (item.id === trip.id ? next : item))
-              : [next, ...store.state.lakads]
-            const keepDirty = dirty && (!clearDirty || !shouldClearDirty(current, trip))
+              ? state0.lakads.map((item) => (item.id === trip.id ? next : item))
+              : [next, ...state0.lakads]
+            const frozen = !state0.showTestTools && viewerRemovedFromTrip(next, state0.authUid)
+            const keepDirty = !frozen && dirty && (!clearDirty || !shouldClearDirty(current, trip))
+            const unhide = regainedSeat || removedIncoming || (!!localTrip && frozen)
             let state: AppState = {
-              ...store.state,
+              ...state0,
               lakads,
-              ...(regainedSeat
-                ? { hiddenTripIds: store.state.hiddenTripIds.filter((id) => id !== trip.id) }
+              ...(unhide
+                ? { hiddenTripIds: state0.hiddenTripIds.filter((id) => id !== trip.id) }
                 : {}),
               lastSyncedAt: Date.now(),
-              syncBase: { ...store.state.syncBase, [trip.id]: baselineOf(trip) },
+              syncBase: { ...state0.syncBase, [trip.id]: baselineOf(trip) },
               dirtyIds: keepDirty
-                ? store.state.dirtyIds
-                : store.state.dirtyIds.filter((id) => id !== trip.id),
-              pendingExpenseIds: clearDirty
-                ? clearPendingExpenseIds(store.state.pendingExpenseIds, trip.id)
-                : store.state.pendingExpenseIds,
+                ? state0.dirtyIds
+                : state0.dirtyIds.filter((id) => id !== trip.id),
+              pendingExpenseIds:
+                clearDirty || frozen
+                  ? clearPendingExpenseIds(state0.pendingExpenseIds, trip.id)
+                  : state0.pendingExpenseIds,
             }
             if (state.activeId === trip.id) state = ensureViewer(state, next)
             return { state }
@@ -608,24 +782,45 @@ export const useBarkadaStore = create<BarkadaStore>()(
           let lakads = state.lakads.slice()
           const syncBase = { ...state.syncBase }
           let hiddenTripIds = state.hiddenTripIds.slice()
+          const dirtySet = new Set(state.dirtyIds)
+          const pendingExpenseIds = { ...state.pendingExpenseIds }
+          const removedIds = new Set<string>()
           for (const trip of trips) {
             if (!trip?.id || isSeedTripId(trip.id)) continue
-            if (hiddenTripIds.includes(trip.id)) {
+            const hidden = hiddenTripIds.includes(trip.id)
+            const removedIncoming = !state.showTestTools && viewerRemovedFromTrip(trip, state.authUid)
+            const index = lakads.findIndex((item) => item.id === trip.id)
+            const local = index >= 0 ? lakads[index] : null
+            const removedLocal =
+              !state.showTestTools && !!local && viewerRemovedFromTrip(local, state.authUid)
+            if (hidden && !removedIncoming) {
               if (state.showTestTools || !viewerHasActiveClaimedSeat(trip, state.authUid)) continue
               hiddenTripIds = hiddenTripIds.filter((id) => id !== trip.id)
             }
-            if (!state.showTestTools && viewerRemovedFromTrip(trip, state.authUid)) {
-              if (!hiddenTripIds.includes(trip.id)) hiddenTripIds.push(trip.id)
+            if (removedLocal && removedIncoming) {
+              hiddenTripIds = hiddenTripIds.filter((id) => id !== trip.id)
+              dirtySet.delete(trip.id)
+              delete pendingExpenseIds[trip.id]
+              if (local) {
+                const synced = withOwnSeatRequestSync(local, trip, state.authUid)
+                if (synced !== local) lakads[index] = synced
+              }
+              removedIds.add(trip.id)
               continue
             }
-            const index = lakads.findIndex((item) => item.id === trip.id)
             if (index >= 0) {
-              const dirty = state.dirtyIds.includes(trip.id)
+              const dirty = dirtySet.has(trip.id)
               lakads[index] = mergeTrip(lakads[index], trip, dirty, syncBase[trip.id] ?? null)
             } else {
               lakads.unshift(trip)
             }
             syncBase[trip.id] = baselineOf(trip)
+            if (removedIncoming) {
+              removedIds.add(trip.id)
+              hiddenTripIds = hiddenTripIds.filter((id) => id !== trip.id)
+              dirtySet.delete(trip.id)
+              delete pendingExpenseIds[trip.id]
+            }
           }
           const profile = profileFromClaimedSeats(lakads, state.authUid, state.profile)
           const hasName = !!profile.name.trim()
@@ -634,6 +829,10 @@ export const useBarkadaStore = create<BarkadaStore>()(
             lakads,
             syncBase,
             hiddenTripIds,
+            dirtyIds: state.dirtyIds.filter((id) => dirtySet.has(id)),
+            pendingExpenseIds: Object.fromEntries(
+              Object.entries(pendingExpenseIds).filter(([id]) => !removedIds.has(id))
+            ),
             profile,
             onboarded: hasName ? true : state.onboarded,
             showTestTools: trips.some((trip) => trip?.id && !isSeedTripId(trip.id))
@@ -702,6 +901,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         claimSeat: async (trip, memberId, draft) => {
           const { state } = get()
           const lang = state.lang
+          const blocked = removedBlock(state, trip)
+          if (blocked) return blocked
           // Make sure there is a Supabase session before touching the seat,
           // otherwise the RPC fails (or the claim looks locked to an empty uid)
           // and this device ends up local-only with a dirty trip that can never sync.
@@ -776,6 +977,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
             if (remote.reason === "max") return { ok: false, message: t(lang, "maxMembers") }
             if (remote.reason === "missing") return { ok: false, message: t(lang, "joinMissing") }
             if (remote.reason === "missing-seat") return { ok: false, message: t(lang, "obNeedClaim") }
+            if (remote.reason === "approval-required") {
+              return { ok: false, message: t(lang, "joinApprovalRequired") }
+            }
           }
           if (remote.ok && remote.trip) {
             trip = remote.trip
@@ -821,6 +1025,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         resetSeatLock: async (memberId) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           if (!active.members.some((member) => member.id === memberId)) {
             return { ok: false, message: t(state.lang, "onlyT") }
@@ -882,6 +1088,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         deleteTrip: (tripId) => {
           const { state } = get()
           const trip = state.lakads.find((item) => item.id === tripId)
+          const blocked = removedBlock(state, trip)
+          if (blocked) return blocked
           if (!trip || !isTreasurer(state, trip)) return { ok: false, message: t(state.lang, "onlyT") }
           if (!getTripDeleteStatus(trip).canDelete) return { ok: false, message: t(state.lang, "delTripLockedToast") }
           set({ state: dropTrip(state, trip.id) })
@@ -891,6 +1099,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         hideTripFromHome: (tripId) => {
           const { state } = get()
           const trip = state.lakads.find((item) => item.id === tripId)
+          const blocked = removedBlock(state, trip)
+          if (blocked) return blocked
           if (!trip || isTreasurer(state, trip)) return { ok: false, message: t(state.lang, "hideTripOnlyMember") }
           if (!canMemberLeaveTrip(trip, state.as).canLeave) return { ok: false, message: t(state.lang, "hideTripBlocked") }
           const hiddenTripIds = state.hiddenTripIds.includes(trip.id)
@@ -942,6 +1152,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         addExpense: (draft) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !active.members.length) return { ok: false, message: t(state.lang, "needPeople") }
           const parsed = draftToExpense(active, draft)
           if (parsed.errs.length) return { ok: false, message: draftErrorMessage(parsed.errs, state.lang) }
@@ -979,6 +1191,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         editExpense: (id, draft) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           const existing = active.expenses.find((expense) => expense.id === id)
           if (!existing) return { ok: false, message: t(state.lang, "cannotEdit") }
@@ -1018,6 +1232,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         approveExpense: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const existing = active.expenses.find((expense) => expense.id === id)
           if (!existing || existing.status !== "pending") return { ok: false, message: t(state.lang, "onlyT") }
@@ -1048,6 +1264,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         approveAllPending: () => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const count = active.expenses.filter((expense) => expense.status === "pending").length
           if (!count) return { ok: false, message: t(state.lang, "onlyT") }
@@ -1082,6 +1300,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         rejectExpense: (id, reason) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const reasonText = reason.trim().slice(0, 80)
           const existing = active.expenses.find((expense) => expense.id === id)
@@ -1114,6 +1334,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         approveEdit: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           const existing = active?.expenses.find((expense) => expense.id === id)
           if (!active || !existing?.pendingEdit) return { ok: false, message: t(state.lang, "onlyReviewEdit") }
           if (!canReviewExpenseEdit(state, active, existing)) {
@@ -1131,6 +1353,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         rejectEdit: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           const existing = active?.expenses.find((expense) => expense.id === id)
           if (!active || !existing?.pendingEdit) return { ok: false, message: t(state.lang, "onlyReviewEdit") }
           if (!canReviewExpenseEdit(state, active, existing)) {
@@ -1148,6 +1372,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         dismissEditRejection: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           const existing = active?.expenses.find((expense) => expense.id === id)
           if (!active || !existing || !visibleEditRejection(existing, state.as)) {
             return { ok: false, message: t(state.lang, "onlyT") }
@@ -1163,6 +1389,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         deleteExpense: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           const expense = active?.expenses.find((item) => item.id === id)
           const ownPending = !!(expense && expense.addedBy === state.as && expense.status === "pending")
           const ownRejected = !!(expense && expense.addedBy === state.as && expense.status === "rejected")
@@ -1184,6 +1412,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         markPaid: (from, to, amount) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           if (!canMarkTransferSent(state.as, active.treasurer, from, to)) {
             return { ok: false, message: t(state.lang, "onlyT") }
@@ -1221,6 +1451,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         confirmPayment: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           const payment = active.payments.find((item) => item.id === id)
           if (!payment || payment.status !== "sent") return { ok: false, message: t(state.lang, "onlyT") }
@@ -1244,6 +1476,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         sendNudge: (debtorId, creditorId, amount, persona, message) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           if (!canNudgeTransfer(state.as, active.treasurer, debtorId, creditorId)) {
             return { ok: false, message: t(state.lang, "onlyT") }
@@ -1298,6 +1532,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const active = tripId
             ? (state.lakads.find((item) => item.id === tripId) ?? null)
             : activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           const nudge = active?.nudges?.find((item) => item.id === id)
           if (!active || !nudge) return { ok: false, message: t(state.lang, "onlyT") }
           const viewer = tripId ? resolveViewerSeat(state, active) : state.as
@@ -1320,6 +1556,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         undoPayment: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "cannotUndoPay") }
           const payment = active.payments.find((item) => item.id === id)
           if (!payment) return { ok: false, message: t(state.lang, "cannotUndoPay") }
@@ -1342,6 +1580,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         },
         addMember: (name, gcash, lateComer = false) => {
           const { state } = get()
+          const blocked = removedBlock(state, activeTrip(state))
+          if (blocked) return blocked
           const trimmed = titleCaseName(name)
           if (!trimmed) return { ok: false, message: t(state.lang, "needMemberName") }
           const number = sanitizeGcash(gcash)
@@ -1381,14 +1621,21 @@ export const useBarkadaStore = create<BarkadaStore>()(
           })
           return { ok: true, message: t(state.lang, "addedToBarkada").replace("{name}", trimmed) }
         },
-        approveSeatRequest: (requestId) => {
+        approveSeatRequest: (requestId, tripId) => {
           const { state } = get()
-          const active = activeTrip(state)
-          if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          const active = targetTrip(state, tripId)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active) return { ok: false, message: t(state.lang, "onlyT") }
+          const viewer = viewerSeatFor(state, active, !!tripId)
+          if (!isTreasurer({ as: viewer }, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const request = (active.seatRequests || []).find(
             (row) => row.id === requestId && row.status === "pending"
           )
           if (!request) return { ok: false, message: t(state.lang, "seatRequestMissing") }
+          if (request.kind === "join") {
+            return { ok: false, message: t(state.lang, "joinRequestFailed") }
+          }
           if (activeMembers(active).length >= 60) return { ok: false, message: t(state.lang, "maxMembers") }
           if (activeMembers(active).some((member) => member.claimedByUid === request.requesterUid)) {
             return { ok: false, message: t(state.lang, "seatRequestAlreadyMember") }
@@ -1428,14 +1675,127 @@ export const useBarkadaStore = create<BarkadaStore>()(
               }
               return logActivity(
                 rostered,
-                membersAddedActivity(memberName(trip, state.as), state.as, [trimmed], memberId, ts)
+                membersAddedActivity(memberName(trip, viewer), viewer, [trimmed], memberId, ts)
               )
             }),
           })
           return { ok: true, message: t(state.lang, "seatCreated").replace("{name}", trimmed) }
         },
+        rejectSeatRequest: (requestId, tripId) => {
+          const { state } = get()
+          const active = targetTrip(state, tripId)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active) return { ok: false, message: t(state.lang, "onlyT") }
+          const viewer = viewerSeatFor(state, active, !!tripId)
+          if (!isTreasurer({ as: viewer }, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          const request = (active.seatRequests || []).find(
+            (row) => row.id === requestId && row.status === "pending"
+          )
+          if (!request) return { ok: false, message: t(state.lang, "seatRequestMissing") }
+          if (request.kind === "join") {
+            return { ok: false, message: t(state.lang, "joinRequestFailed") }
+          }
+          set({
+            state: withTrip(state, active.id, (trip) => ({
+              ...trip,
+              seatRequests: (trip.seatRequests || []).map((row) =>
+                row.id === request.id ? { ...row, status: "rejected" as const } : row
+              ),
+            })),
+          })
+          return {
+            ok: true,
+            message: t(state.lang, "seatRequestRejected").replace("{name}", request.name),
+          }
+        },
+        requestSeatAgain: async (tripId) => {
+          const { state } = get()
+          const lang = state.lang
+          const trip = targetTrip(state, tripId)
+          if (!trip || !isRemovedViewer(state, trip)) {
+            return { ok: false, message: t(lang, "seatRequestFailed") }
+          }
+          const pending = (trip.seatRequests || []).find(
+            (row) => row.status === "pending" && row.requesterUid === state.authUid
+          )
+          if (pending) return { ok: true, message: t(lang, "seatRequestPending") }
+          const remote = await requestNewSeatRemote(trip.id)
+          if (!remote.ok || !remote.request) {
+            return { ok: false, message: t(lang, "seatRequestFailed") }
+          }
+          const request = remote.request
+          set((store) => {
+            const current = store.state.lakads.find((item) => item.id === trip.id)
+            if (!current) return store
+            const nextTrip: Trip = {
+              ...current,
+              seatRequests: [
+                ...(current.seatRequests || []).filter((row) => row.id !== request.id),
+                request,
+              ],
+            }
+            return {
+              state: {
+                ...store.state,
+                lakads: store.state.lakads.map((item) => (item.id === trip.id ? nextTrip : item)),
+              },
+            }
+          })
+          return { ok: true, message: t(lang, "seatRequestPending") }
+        },
+        requestJoinSeat: async (trip, draft) => {
+          const { state } = get()
+          const lang = state.lang
+          const name = draft.name?.trim() || ""
+          const gcash = sanitizeGcash(draft.gcash)
+          const memberId = draft.memberId?.trim() || ""
+          if (memberId) {
+            const found = activeMembers(trip).find((member) => member.id === memberId)
+            if (!found || found.claimedByUid) {
+              return { ok: false, message: t(lang, "joinRequestSeatUnavailable") }
+            }
+          } else if (!name) {
+            return { ok: false, message: t(lang, "needYourName") }
+          }
+          if (!isValidGcash(gcash)) return { ok: false, message: t(lang, "badGcash") }
+          const remote = await requestJoinSeatRemote({
+            tripId: trip.id,
+            memberId: memberId || undefined,
+            name: memberId ? undefined : name,
+            gcash,
+          })
+          if (!remote.ok || !remote.request) {
+            return { ok: false, message: joinRequestErrorMessage(lang, remote.reason || "rpc") }
+          }
+          const request = remote.request
+          set((store) => {
+            const current = store.state.lakads.find((item) => item.id === trip.id)
+            if (!current) return store
+            const others = (current.seatRequests || []).filter(
+              (row) => !(row.status === "pending" && row.requesterUid === request.requesterUid)
+            )
+            const seatRequests = mergeSeatRequests(others, [request])
+            if (JSON.stringify(seatRequests) === JSON.stringify(current.seatRequests || [])) return store
+            return {
+              state: {
+                ...store.state,
+                lakads: store.state.lakads.map((item) =>
+                  item.id === trip.id ? { ...item, seatRequests } : item
+                ),
+              },
+            }
+          })
+          return { ok: true, message: t(lang, "joinRequestPending"), request }
+        },
+        approveJoinRequest: (requestId, tripId) =>
+          resolveJoinRequestAction(requestId, tripId, "approve"),
+        rejectJoinRequest: (requestId, tripId) =>
+          resolveJoinRequestAction(requestId, tripId, "reject"),
         editMember: (id, name, gcash) => {
           const { state } = get()
+          const blocked = removedBlock(state, activeTrip(state))
+          if (blocked) return blocked
           const trimmed = titleCaseName(name)
           if (!trimmed) return { ok: false, message: t(state.lang, "needMemberName") }
           const number = sanitizeGcash(gcash)
@@ -1473,6 +1833,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         removeMember: (id) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           if (!memberCanRemove(active, id)) return { ok: false, message: t(state.lang, "cannotRemove") }
           const name = memberOf(active, id).name
@@ -1481,17 +1843,31 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const ts = nowTs(state)
           set({
             state: {
-              ...withTrip(state, active.id, (trip) =>
-                logActivity(
+              ...withTrip(state, active.id, (trip) => {
+                const pending = trip.crownPass?.status === "pending"
+                const affected =
+                  !!trip.crownPass &&
+                  (trip.crownPass.fromMemberId === id || trip.crownPass.toMemberId === id)
+                return logActivity(
                   {
                     ...trip,
                     members: trip.members.map((member) =>
                       member.id === id ? { ...member, leftAt: ts } : member
                     ),
+                    ...(pending && affected && trip.crownPass
+                      ? {
+                          crownPass: {
+                            ...trip.crownPass,
+                            status: "cancelled" as const,
+                            decidedAt: ts,
+                            decidedBy: state.as,
+                          },
+                        }
+                      : {}),
                   },
                   memberRemovedActivity(memberName(trip, state.as), state.as, name, id, ts)
                 )
-              ),
+              }),
               pinHashes,
               as: state.as === id ? active.treasurer : state.as,
             },
@@ -1501,6 +1877,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         setGcash: (gcash) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const number = sanitizeGcash(gcash)
           if (!isValidGcash(number)) return { ok: false, message: t(state.lang, "badGcash") }
@@ -1512,6 +1890,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const trimmed = name.trim().slice(0, 80)
           if (!trimmed) return { ok: false, message: t(state.lang, "needTripName") }
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "needTripName") }
           set({ state: withTrip(state, active.id, (trip) => ({ ...trip, name: trimmed })) })
           return { ok: true, message: t(state.lang, "saved") }
@@ -1522,6 +1902,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
           if (!id || !state.lakads.some((item) => item.id === id)) {
             return { ok: false, message: t(state.lang, "needPeople") }
           }
+          const blocked = removedBlock(state, state.lakads.find((item) => item.id === id))
+          if (blocked) return blocked
           set({
             state: withTrip(state, id, (trip) => {
               const wrapped = (patch.wrappedPhotos ?? trip.wrappedPhotos ?? []).filter(Boolean).slice(0, 4)
@@ -1541,6 +1923,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         setOpen: (open) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const ts = nowTs(state)
           set({
@@ -1578,9 +1962,34 @@ export const useBarkadaStore = create<BarkadaStore>()(
           })
           return { ok: true, message: open ? t(state.lang, "openOnToast") : t(state.lang, "openOffToast") }
         },
+        setRequireJoinApproval: (enabled) => {
+          const { state } = get()
+          const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          const ts = nowTs(state)
+          set({
+            state: withTrip(state, active.id, (trip) => {
+              const next: Trip = { ...trip }
+              if (enabled) next.requireJoinApproval = true
+              else delete next.requireJoinApproval
+              return logActivity(
+                next,
+                joinApprovalActivity(memberName(trip, state.as), state.as, enabled, ts)
+              )
+            }),
+          })
+          return {
+            ok: true,
+            message: t(state.lang, enabled ? "joinApprovalOnToast" : "joinApprovalOffToast"),
+          }
+        },
         setRoundTo: (roundTo) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const ts = nowTs(state)
           set({
@@ -1593,6 +2002,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         setNudgeCooldown: (ms) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
           const cooldown = sanitizeNudgeCooldown(ms)
           set({
@@ -1605,32 +2016,148 @@ export const useBarkadaStore = create<BarkadaStore>()(
           })
           return { ok: true, message: t(state.lang, "saved") }
         },
-        handoff: (id) => {
+        setSulkStartDays: (days) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
-          if (!active.members.some((member) => member.id === id)) return { ok: false, message: t(state.lang, "onlyT") }
-          const outgoing = memberOf(active, active.treasurer)
-          const incoming = memberOf(active, id)
+          const sulkStartDays = sanitizeSulkStartDays(days)
+          set({
+            state: withTrip(state, active.id, (trip) => {
+              const next = { ...trip }
+              if (sulkStartDays === SULK_START_DEFAULT_DAYS) delete next.sulkStartDays
+              else next.sulkStartDays = sulkStartDays
+              return next
+            }),
+          })
+          return { ok: true, message: t(state.lang, "saved") }
+        },
+        requestCrownPass: (toMemberId, tripId) => {
+          const { state } = get()
+          const active = targetTrip(state, tripId)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active) return { ok: false, message: t(state.lang, "onlyT") }
+          const viewer = viewerSeatFor(state, active, !!tripId)
+          if (!isTreasurer({ as: viewer }, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          if (
+            toMemberId === viewer ||
+            !activeMembers(active).some((member) => member.id === toMemberId)
+          ) {
+            return { ok: false, message: t(state.lang, "emergencyTakeoverNeedMember") }
+          }
+          const incoming = memberOf(active, toMemberId)
+          const existing = active.crownPass
+          if (existing?.status === "pending" && existing.toMemberId === toMemberId) {
+            return {
+              ok: true,
+              message: t(state.lang, "crownRequestWaiting").replace("{name}", incoming.name),
+            }
+          }
+          const pass: CrownPass = {
+            id: uid("cp"),
+            fromMemberId: viewer,
+            toMemberId,
+            ts: nowTs(state),
+            status: "pending",
+          }
+          set({
+            state: withTrip(state, active.id, (trip) => ({ ...trip, crownPass: pass })),
+          })
+          const offline = isOffline()
+          return {
+            ok: true,
+            message: t(state.lang, offline ? "crownRequestQueued" : "crownRequestSentToast").replace(
+              "{name}",
+              incoming.name
+            ),
+          }
+        },
+        handoff: (id) => get().requestCrownPass(id),
+        cancelCrownPass: (tripId) => {
+          const { state } = get()
+          const active = targetTrip(state, tripId)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active) return { ok: false, message: t(state.lang, "onlyT") }
+          const pass = active.crownPass
+          if (!pass || pass.status !== "pending") {
+            return { ok: false, message: t(state.lang, "crownRequestMissing") }
+          }
+          const viewer = viewerSeatFor(state, active, !!tripId)
+          if (viewer !== pass.fromMemberId) return { ok: false, message: t(state.lang, "onlyT") }
+          const ts = nowTs(state)
+          const cancelled = decideCrownPass(pass, "cancelled", ts, viewer)
+          set({
+            state: withTrip(state, active.id, (trip) => ({ ...trip, crownPass: cancelled })),
+          })
+          return { ok: true, message: t(state.lang, "crownRequestCancelledToast") }
+        },
+        respondCrownPass: (accept, tripId) => {
+          const { state } = get()
+          const active = targetTrip(state, tripId)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active) return { ok: false, message: t(state.lang, "onlyT") }
+          const pass = active.crownPass
+          if (!pass || pass.status !== "pending") {
+            return { ok: false, message: t(state.lang, "crownRequestMissing") }
+          }
+          const viewer = viewerSeatFor(state, active, !!tripId)
+          if (viewer !== pass.toMemberId) return { ok: false, message: t(state.lang, "onlyT") }
+          if (isOffline()) return { ok: false, message: t(state.lang, "crownRequestOffline") }
+          const outgoing = memberOf(active, pass.fromMemberId)
+          const incoming = memberOf(active, pass.toMemberId)
+          const ts = nowTs(state)
+          if (!accept) {
+            const decided = decideCrownPass(pass, "rejected", ts, viewer)
+            set({
+              state: withTrip(state, active.id, (trip) =>
+                logActivity(
+                  { ...trip, crownPass: decided },
+                  {
+                    id: "al-crown-" + decided.id,
+                    category: "admin",
+                    icon: "👑",
+                    actorId: incoming.id,
+                    actorName: incoming.name,
+                    message: incoming.name + " declined the Treasurer pass from " + outgoing.name,
+                    ts,
+                  }
+                )
+              ),
+            })
+            return {
+              ok: true,
+              message: t(state.lang, "crownRequestDeclinedToast").replace("{name}", outgoing.name),
+            }
+          }
+          const decided = decideCrownPass(pass, "approved", ts, viewer)
           const entry = {
             id: uid("em"),
             action: "crown_passed" as const,
             actorMemberId: outgoing.id,
             actorName: outgoing.name,
             details: "Passed crown to " + incoming.name,
-            ts: nowTs(state),
-            treasurerId: id,
+            ts,
+            treasurerId: incoming.id,
           }
           set({
             state: withTrip(state, active.id, (trip) =>
-              logActivity(appendEmergencyLog({ ...trip, treasurer: id }, entry), emergencyActivity(entry))
+              logActivity(
+                appendEmergencyLog({ ...trip, treasurer: incoming.id, crownPass: decided }, entry),
+                emergencyActivity(entry)
+              )
             ),
           })
-          return { ok: true, message: t(state.lang, "crownPassToast").replace("{name}", incoming.name) }
+          return { ok: true, message: t(state.lang, "crownRequestAcceptedToast") }
         },
         ackCrownPass: () => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           const entry = unackedCrownPass(active, state.as)
           if (!entry) return { ok: true, message: "" }
@@ -1640,6 +2167,8 @@ export const useBarkadaStore = create<BarkadaStore>()(
         emergencyTakeover: (newMemberId, reason) => {
           const { state } = get()
           const active = activeTrip(state)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
           if (!active.members.some((member) => member.id === state.as)) {
             return { ok: false, message: t(state.lang, "emergencyTakeoverNeedMember") }
@@ -1652,19 +2181,28 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const trimmed = reason.trim()
           if (!trimmed) return { ok: false, message: t(state.lang, "emergencyTakeoverNeedReason") }
           const incoming = memberOf(active, newMemberId)
+          const ts = nowTs(state)
           const entry = {
             id: uid("em"),
             action: "treasurer_takeover" as const,
             actorMemberId: incoming.id,
             actorName: incoming.name,
             details: "Emergency takeover due to unresponsive treasurer — " + trimmed.slice(0, 180),
-            ts: nowTs(state),
+            ts,
             treasurerId: newMemberId,
           }
           set({
-            state: withTrip(state, active.id, (trip) =>
-              logActivity(appendEmergencyLog({ ...trip, treasurer: newMemberId }, entry), emergencyActivity(entry))
-            ),
+            state: withTrip(state, active.id, (trip) => {
+              const pending = trip.crownPass?.status === "pending"
+              const next = {
+                ...trip,
+                treasurer: newMemberId,
+                ...(pending && trip.crownPass
+                  ? { crownPass: decideCrownPass(trip.crownPass, "cancelled", ts, incoming.id) }
+                  : {}),
+              }
+              return logActivity(appendEmergencyLog(next, entry), emergencyActivity(entry))
+            }),
           })
           if (!isSeedTripId(active.id)) {
             void broadcastEmergencyTakeover(active.id, { treasurer: newMemberId, entry })

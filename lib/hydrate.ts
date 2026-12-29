@@ -2,9 +2,11 @@ import { sanitizeTrip } from "@/lib/snapshot"
 import {
   NUDGE_COOLDOWN_MS,
   PERSONA_IDS,
+  SULK_START_DEFAULT_DAYS,
   TABS,
   emptyState,
   sanitizeNudgeCooldown,
+  sanitizeSulkStartDays,
   isSeedRoster,
   sanitizeProfile,
   type AppState,
@@ -61,9 +63,12 @@ function readSyncBase(raw: unknown): Record<string, TripBaseline> {
       treasurer: typeof row.treasurer === "string" ? row.treasurer : "",
       gcash: typeof row.gcash === "string" ? row.gcash : "",
       open: !!row.open,
+      requireJoinApproval: !!row.requireJoinApproval,
       roundTo: (row.roundTo === 100 || row.roundTo === 500 ? row.roundTo : 0) as RoundTo,
       nudgeCooldownMs:
         typeof row.nudgeCooldownMs === "number" ? sanitizeNudgeCooldown(row.nudgeCooldownMs) : NUDGE_COOLDOWN_MS,
+      sulkStartDays:
+        typeof row.sulkStartDays === "number" ? sanitizeSulkStartDays(row.sulkStartDays) : SULK_START_DEFAULT_DAYS,
       members: readMembersBaseline(row.members),
       coverPhotoSig: typeof row.coverPhotoSig === "string" ? row.coverPhotoSig : "",
       wrappedPhotosSig: typeof row.wrappedPhotosSig === "string" ? row.wrappedPhotosSig : "",

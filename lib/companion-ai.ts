@@ -1,5 +1,5 @@
 import { balances, daysOwed, peso, transfers, wrappedStats } from "@/lib/calc"
-import { memberName, type Persona, type SplitMethod, type Trip } from "@/lib/types"
+import { memberName, sulkStartForTrip, type Persona, type SplitMethod, type Trip } from "@/lib/types"
 
 export type MascotMood = "chill" | "detective" | "conyo" | "tita" | "tampo" | "fiesta"
 
@@ -114,7 +114,7 @@ export function getHeroCommentary(
   const net = balances(trip)[viewerId] ?? 0
   const days = daysOwed(trip, viewerId, now)
   const debt = viewerDebt(trip, viewerId)
-  if (net < 0 && days >= 3 && debt) {
+  if (net < 0 && days >= Math.max(2, Math.floor(sulkStartForTrip(trip) / 2)) && debt) {
     const name = memberName(trip, viewerId)
     const creditor = memberName(trip, debt.to)
     const amount = peso(debt.pay != null ? debt.pay : debt.amount)

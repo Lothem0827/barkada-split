@@ -11,6 +11,7 @@ export type TripPreview = {
   name: string
   treasurer: string
   open: boolean
+  requireJoinApproval?: boolean
   gcash: string
   members: Member[]
   viewerRemoved?: boolean
@@ -378,6 +379,50 @@ export async function requestNewSeatRemote(tripId: string) {
     return { ok: false as const, reason: (row.reason || "rpc") as string, request: null }
   }
   return { ok: true as const, reason: "", request: row.request }
+}
+
+export async function requestJoinSeatRemote(input: {
+  tripId: string
+  memberId?: string
+  name?: string
+  gcash?: string
+}) {
+  const supabase = getSupabase()
+  if (!supabase) return { ok: false as const, reason: "offline" as const, request: null }
+  const uid = await ensureAnonymousSession()
+  if (!uid) return { ok: false as const, reason: "auth" as const, request: null }
+  const { data, error } = await supabase.rpc("request_join_seat", {
+    p_trip_id: input.tripId,
+    p_member_id: input.memberId ?? "",
+    p_name: input.name ?? "",
+    p_gcash: input.gcash ?? "",
+  })
+  if (error || !data) return { ok: false as const, reason: "rpc" as const, request: null }
+  const row = data as { ok?: boolean; reason?: string; request?: SeatRequest }
+  if (!row.ok || !row.request) {
+    return { ok: false as const, reason: (row.reason || "rpc") as string, request: null }
+  }
+  return { ok: true as const, reason: "", request: row.request }
+}
+
+export async function resolveJoinRequestRemote(input: {
+  tripId: string
+  requestId: string
+  action: "approve" | "reject"
+}) {
+  const supabase = getSupabase()
+  if (!supabase) return { ok: false as const, reason: "offline" as const, trip: null }
+  const uid = await ensureAnonymousSession()
+  if (!uid) return { ok: false as const, reason: "auth" as const, trip: null }
+  const { data, error } = await supabase.rpc("resolve_join_request", {
+    p_trip_id: input.tripId,
+    p_request_id: input.requestId,
+    p_action: input.action,
+  })
+  if (error || !data) return { ok: false as const, reason: "rpc" as const, trip: null }
+  const row = data as { ok?: boolean; reason?: string; trip?: Trip }
+  if (!row.ok || !row.trip) return { ok: false as const, reason: (row.reason || "rpc") as string, trip: null }
+  return { ok: true as const, reason: "", trip: row.trip }
 }
 
 export async function recoverSeatWithGcashRemote(input: {

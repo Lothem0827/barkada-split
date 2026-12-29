@@ -299,6 +299,70 @@ export function buildTripPushEvents(prev: Trip | null, next: Trip): PushEvent[] 
     })
   }
 
+  // ── Crown pass requests ───────────────────────────────────────────────────
+  const prevPass = prev.crownPass
+  const nextPass = next.crownPass
+  if (
+    nextPass?.status === "pending" &&
+    (!prevPass || prevPass.id !== nextPass.id || prevPass.status !== "pending")
+  ) {
+    push({
+      id: "trip-crown-requested:" + nextPass.id,
+      category: "trip",
+      tag: "trip-crown-" + next.id,
+      title: next.name + " · Treasurer pass",
+      body:
+        memberName(next, nextPass.fromMemberId) +
+        " wants to pass you the Treasurer role — accept or decline.",
+      url: tripLink(next.id, "tab=barkada"),
+      recipients: [nextPass.toMemberId],
+      actorId: nextPass.fromMemberId,
+    })
+  } else if (
+    prevPass &&
+    nextPass &&
+    prevPass.id === nextPass.id &&
+    prevPass.status === "pending" &&
+    nextPass.status !== "pending"
+  ) {
+    const fromName = memberName(next, nextPass.fromMemberId)
+    const toName = memberName(next, nextPass.toMemberId)
+    if (nextPass.status === "approved") {
+      push({
+        id: "trip-crown-approved:" + nextPass.id,
+        category: "trip",
+        tag: "trip-crown-" + next.id,
+        title: next.name + " · Treasurer pass accepted",
+        body: toName + " accepted the Treasurer pass — you're no longer treasurer.",
+        url: tripLink(next.id, "tab=barkada"),
+        recipients: [nextPass.fromMemberId],
+        actorId: nextPass.toMemberId,
+      })
+    } else if (nextPass.status === "rejected") {
+      push({
+        id: "trip-crown-rejected:" + nextPass.id,
+        category: "trip",
+        tag: "trip-crown-" + next.id,
+        title: next.name + " · Treasurer pass declined",
+        body: toName + " declined the Treasurer pass — " + fromName + " remains treasurer.",
+        url: tripLink(next.id, "tab=barkada"),
+        recipients: [nextPass.fromMemberId],
+        actorId: nextPass.toMemberId,
+      })
+    } else if (nextPass.status === "cancelled") {
+      push({
+        id: "trip-crown-cancelled:" + nextPass.id,
+        category: "trip",
+        tag: "trip-crown-" + next.id,
+        title: next.name + " · Treasurer pass cancelled",
+        body: fromName + " cancelled the Treasurer pass request.",
+        url: tripLink(next.id, "tab=barkada"),
+        recipients: [nextPass.toMemberId],
+        actorId: nextPass.decidedBy || nextPass.fromMemberId,
+      })
+    }
+  }
+
   if (prev.treasurer !== next.treasurer) {
     push({
       id: "trip-treasurer:" + next.treasurer + ":" + (prev.treasurer || ""),

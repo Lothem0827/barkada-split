@@ -368,6 +368,25 @@ export function openModeActivity(actorName: string, actorId: string, open: boole
   }
 }
 
+export function joinApprovalActivity(
+  actorName: string,
+  actorId: string,
+  enabled: boolean,
+  ts: number
+): ActivityLogItem {
+  return {
+    id: "al-joinappr-" + ts,
+    category: "admin",
+    icon: enabled ? "🛂" : "🔓",
+    actorId,
+    actorName,
+    message: enabled
+      ? actorName + " turned on treasurer approval to join"
+      : actorName + " turned off treasurer approval to join",
+    ts,
+  }
+}
+
 export function roundToActivity(actorName: string, actorId: string, roundTo: RoundTo, ts: number): ActivityLogItem {
   const label = roundTo === 0 ? "₱0.01" : peso(roundTo)
   return {

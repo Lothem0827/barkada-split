@@ -29,7 +29,7 @@ import {
 } from "@/lib/home-dashboard"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { activeMembers } from "@/lib/types"
+import { activeMembers, isRemovedViewer } from "@/lib/types"
 import { HOME_TO_EXPENSE, SLIDE_FROM_RIGHT } from "@/lib/view-transitions"
 
 export function HomeView({
@@ -184,33 +184,40 @@ export function HomeView({
                   : myNet < 0
                     ? t(lang, "homeOwePill").replace("{amt}", peso(-myNet))
                     : t(lang, "homeSettledPill")
+              const removedTrip = isRemovedViewer(state, trip)
               return (
-                <TripCard
-                  key={trip.id}
-                  role="button"
-                  tabIndex={0}
-                  className="cursor-pointer"
-                  title={trip.name}
-                  joinCode={trip.joinCode}
-                  members={members
-                    .slice(0, 4)
-                    .map((member) => ({ name: member.name }))}
-                  memberCountLabel={t(lang, "homeFriendsCount").replace(
-                    "{n}",
-                    String(members.length)
-                  )}
-                  badgeLabel={badgeLabel}
-                  badgeVariant={badgeVariant}
-                  totalLabel={t(lang, "homeTotalExp")}
-                  totalCents={stats.total}
-                  onClick={() => open(trip.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault()
-                      open(trip.id)
-                    }
-                  }}
-                />
+                <div key={trip.id} className="flex flex-col gap-1">
+                  <TripCard
+                    role="button"
+                    tabIndex={0}
+                    className="cursor-pointer"
+                    title={trip.name}
+                    joinCode={trip.joinCode}
+                    members={members
+                      .slice(0, 4)
+                      .map((member) => ({ name: member.name }))}
+                    memberCountLabel={t(lang, "homeFriendsCount").replace(
+                      "{n}",
+                      String(members.length)
+                    )}
+                    badgeLabel={badgeLabel}
+                    badgeVariant={badgeVariant}
+                    totalLabel={t(lang, "homeTotalExp")}
+                    totalCents={stats.total}
+                    onClick={() => open(trip.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault()
+                        open(trip.id)
+                      }
+                    }}
+                  />
+                  {removedTrip ? (
+                    <p className="px-4 text-xs font-medium text-muted-foreground">
+                      {t(lang, "removedViewOnly")}
+                    </p>
+                  ) : null}
+                </div>
               )
             })}
           </div>

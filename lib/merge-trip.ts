@@ -4,8 +4,11 @@ import {
   emergencyLogOf,
   higherNudgeStatus,
   NUDGE_COOLDOWN_MS,
+  SULK_START_DEFAULT_DAYS,
   nudgeCooldownForTrip,
+  sulkStartForTrip,
   SEED_TRIP_IDS,
+  type CrownPass,
   type EmergencyLogEntry,
   type Member,
   type Nudge,
@@ -116,7 +119,8 @@ function mergeTreasurer(
   remote: Trip,
   members: Trip["members"],
   mergedLog: EmergencyLogEntry[],
-  dirty: boolean
+  dirty: boolean,
+  crownPass?: CrownPass
 ) {
   const localIds = new Set(emergencyLogOf(local).map((row) => row.id))
   const remoteIds = new Set(emergencyLogOf(remote).map((row) => row.id))
@@ -125,7 +129,13 @@ function mergeTreasurer(
     if (entry.action !== "crown_passed" && entry.action !== "treasurer_takeover") continue
     if (!latest || entry.ts > latest.ts) latest = entry
   }
-  if (!latest) return (dirty ? local : remote).treasurer
+  const approvedTarget =
+    crownPass?.status === "approved" && members.some((member) => member.id === crownPass.toMemberId)
+      ? crownPass.toMemberId
+      : ""
+  const approvedTs = crownPass ? (crownPass.decidedAt ?? crownPass.ts) : 0
+  if (!latest) return approvedTarget || (dirty ? local : remote).treasurer
+  if (approvedTarget && approvedTs >= latest.ts) return approvedTarget
   if (latest.treasurerId && members.some((member) => member.id === latest.treasurerId)) {
     return latest.treasurerId
   }
@@ -160,6 +170,12 @@ export function mergeNudges(local?: Nudge[], remote?: Nudge[]) {
   return Array.from(map.values())
 }
 
+const SEAT_REQUEST_RANK: Record<SeatRequest["status"], number> = {
+  pending: 0,
+  rejected: 1,
+  approved: 2,
+}
+
 export function mergeSeatRequests(local?: SeatRequest[], remote?: SeatRequest[]) {
   const map = new Map<string, SeatRequest>()
   for (const row of [...(remote || []), ...(local || [])]) {
@@ -168,15 +184,44 @@ export function mergeSeatRequests(local?: SeatRequest[], remote?: SeatRequest[])
       map.set(row.id, row)
       continue
     }
+    const existingRank = SEAT_REQUEST_RANK[existing.status]
+    const rowRank = SEAT_REQUEST_RANK[row.status]
     const chosen =
-      existing.status === "approved" || row.status === "approved"
-        ? existing.status === "approved"
-          ? existing
-          : row
-        : later(existing, row)
+      existingRank !== rowRank ? (existingRank > rowRank ? existing : row) : later(existing, row)
     map.set(row.id, chosen)
   }
   return Array.from(map.values()).sort((a, b) => a.ts - b.ts)
+}
+
+export function mergeCrownPass(local?: CrownPass, remote?: CrownPass): CrownPass | undefined {
+  if (!local) return remote
+  if (!remote) return local
+  const localDecided = local.status !== "pending"
+  const remoteDecided = remote.status !== "pending"
+  if (localDecided && remoteDecided) {
+    const localAt = local.decidedAt ?? local.ts
+    const remoteAt = remote.decidedAt ?? remote.ts
+    if (localAt !== remoteAt) return localAt < remoteAt ? local : remote
+    if (local.status !== remote.status) {
+      if (local.status === "approved") return local
+      if (remote.status === "approved") return remote
+      if (local.status === "rejected") return local
+      if (remote.status === "rejected") return remote
+    }
+    return local
+  }
+  if (localDecided && !remoteDecided) {
+    const decidedAt = local.decidedAt ?? local.ts
+    if (local.id === remote.id || remote.ts <= decidedAt) return local
+    return remote
+  }
+  if (remoteDecided && !localDecided) {
+    const decidedAt = remote.decidedAt ?? remote.ts
+    if (remote.id === local.id || local.ts <= decidedAt) return remote
+    return local
+  }
+  if (local.id === remote.id) return remote.ts > local.ts ? remote : local
+  return remote.ts > local.ts ? remote : local
 }
 
 export function omitExpense(trip: Trip, id: string): Trip {
@@ -216,8 +261,10 @@ export function baselineOf(trip: Trip): TripBaseline {
     treasurer: trip.treasurer,
     gcash: trip.gcash,
     open: trip.open,
+    requireJoinApproval: !!trip.requireJoinApproval,
     roundTo: trip.roundTo,
     nudgeCooldownMs: nudgeCooldownForTrip(trip),
+    sulkStartDays: sulkStartForTrip(trip),
     members: trip.members.map((member) => ({
       id: member.id,
       name: member.name,
@@ -350,10 +397,23 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   const name = pick(baseValue?.name, local.name, remote.name)
   const gcash = pick(baseValue?.gcash, local.gcash, remote.gcash)
   const open = pick(baseValue?.open, local.open, remote.open)
+  const requireJoinApproval = pick(
+    baseValue?.requireJoinApproval ?? false,
+    !!local.requireJoinApproval,
+    !!remote.requireJoinApproval
+  )
   const roundTo = pick(baseValue?.roundTo, local.roundTo, remote.roundTo)
   const nudgeCooldownMs = hasBase
     ? threeWay(baseValue!.nudgeCooldownMs, nudgeCooldownForTrip(local), nudgeCooldownForTrip(remote), "local")
     : nudgeCooldownForTrip(dirty ? local : remote)
+  const sulkStartDays = hasBase
+    ? threeWay(
+        baseValue!.sulkStartDays ?? SULK_START_DEFAULT_DAYS,
+        sulkStartForTrip(local),
+        sulkStartForTrip(remote),
+        "local"
+      )
+    : sulkStartForTrip(dirty ? local : remote)
 
   const members = mergeMembers(local.members, remote.members, base, dirty, remoteResetTargets)
 
@@ -375,14 +435,16 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   const emergencyLog = mergeEmergencyLog(localLog, remoteLog)
   const activityLog = mergeActivityLog(activityLogOf(local), activityLogOf(remote))
   const seatRequests = mergeSeatRequests(local.seatRequests, remote.seatRequests)
+  const crownPass = mergeCrownPass(local.crownPass, remote.crownPass)
   const next: Trip = {
     ...(dirty ? local : remote),
     joinCode,
     name,
-    treasurer: mergeTreasurer(local, remote, members, emergencyLog, dirty),
+    treasurer: mergeTreasurer(local, remote, members, emergencyLog, dirty, crownPass),
     gcash,
     open,
     roundTo,
+    ...(requireJoinApproval ? { requireJoinApproval: true } : {}),
     members,
     expenses: dropGone(unionById(local.expenses, remote.expenses, dirty), deletedExpenseIds),
     payments: dropGone(unionById(local.payments, remote.payments, dirty), deletedPaymentIds),
@@ -390,6 +452,7 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
     deletedExpenseIds,
     deletedPaymentIds,
   }
+  if (!requireJoinApproval) delete next.requireJoinApproval
   if (coverPhotoUrl !== undefined) next.coverPhotoUrl = coverPhotoUrl
   else delete next.coverPhotoUrl
   if (wrappedPhotos !== undefined) next.wrappedPhotos = wrappedPhotos
@@ -399,12 +462,16 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   else delete next.photoThumbs
   if (nudgeCooldownMs !== NUDGE_COOLDOWN_MS) next.nudgeCooldownMs = nudgeCooldownMs
   else delete next.nudgeCooldownMs
+  if (sulkStartDays !== SULK_START_DEFAULT_DAYS) next.sulkStartDays = sulkStartDays
+  else delete next.sulkStartDays
   if (emergencyLog.length) next.emergencyLog = emergencyLog
   else delete next.emergencyLog
   if (activityLog.length) next.activityLog = activityLog
   else delete next.activityLog
   if (seatRequests.length) next.seatRequests = seatRequests
   else delete next.seatRequests
+  if (crownPass) next.crownPass = crownPass
+  else delete next.crownPass
   return next
 }
 
@@ -442,10 +509,14 @@ function normalizeForSync(trip: Trip): Record<string, unknown> {
     const value = next[key]
     if (Array.isArray(value) && value.length === 0) delete next[key]
   }
+  if (next.requireJoinApproval === false) delete next.requireJoinApproval
   if (next.coverPhotoUrl === null || next.coverPhotoUrl === "") delete next.coverPhotoUrl
   if (next.photoThumbs && Object.keys(next.photoThumbs as Record<string, string>).length === 0) delete next.photoThumbs
   if (next.nudgeCooldownMs !== undefined && nudgeCooldownForTrip(trip) === NUDGE_COOLDOWN_MS) {
     delete next.nudgeCooldownMs
+  }
+  if (next.sulkStartDays !== undefined && sulkStartForTrip(trip) === SULK_START_DEFAULT_DAYS) {
+    delete next.sulkStartDays
   }
   next.members = trip.members.map((member) => {
     const row: Record<string, unknown> = { ...member }

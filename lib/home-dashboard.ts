@@ -14,10 +14,10 @@ import {
 export type HomeIds = { authUid: string; profileName: string; as?: string }
 
 export type AttentionItem = {
-  kind: "nudge" | "confirm" | "review"
+  kind: "nudge" | "confirm" | "review" | "seat" | "crown"
   tripId: string
   tripName: string
-  tab: Extract<Tab, "gastos" | "hatian">
+  tab?: Extract<Tab, "gastos" | "hatian">
   fromId?: string
   amount?: number
   count?: number
@@ -31,12 +31,17 @@ export type AttentionItem = {
   toId?: string
   message?: string
   ts?: number
+  /** Seat request or crown pass id for inline approve/reject actions. */
+  requestId?: string
+  requestName?: string
 }
 
 const ATTENTION_RANK: Record<AttentionItem["kind"], number> = {
   nudge: 0,
-  confirm: 1,
-  review: 2,
+  crown: 1,
+  seat: 2,
+  confirm: 3,
+  review: 4,
 }
 
 export function homeSeat(trip: Trip, ids: HomeIds): Member | null {
@@ -123,6 +128,34 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
   for (const trip of lakads) {
     const seat = homeSeat(trip, ids)
     if (!seat) continue
+    const pass = trip.crownPass
+    if (pass?.status === "pending" && pass.toMemberId === seat.id) {
+      items.push({
+        kind: "crown",
+        tripId: trip.id,
+        tripName: trip.name,
+        tab: "gastos",
+        fromId: pass.fromMemberId,
+        requestId: pass.id,
+        ts: pass.ts,
+      })
+    }
+    if (seat.id === trip.treasurer) {
+      const active = activeMembers(trip)
+      for (const request of trip.seatRequests || []) {
+        if (request.status !== "pending") continue
+        if (active.some((member) => member.claimedByUid === request.requesterUid)) continue
+        items.push({
+          kind: "seat",
+          tripId: trip.id,
+          tripName: trip.name,
+          tab: "gastos",
+          requestId: request.id,
+          requestName: request.name,
+          ts: request.ts,
+        })
+      }
+    }
     const nudge = newestUnreadNudge(trip.nudges, seat.id)
     if (nudge) {
       items.push({

@@ -28,6 +28,7 @@ export function SettlementCard({
   amountCents,
   portrait,
   days,
+  sulkStartDays,
   sulkName,
   showSulk,
   cta,
@@ -52,6 +53,7 @@ export function SettlementCard({
   amountCents: number
   portrait: SettlementPortrait
   days: number
+  sulkStartDays?: number
   sulkName?: string
   showSulk?: boolean
   cta: SettlementCta
@@ -132,7 +134,7 @@ export function SettlementCard({
         {children}
 
         {showSulk ? (
-          <SulkMeter variant="bar" days={days} lang={lang} name={sulkName ?? fromName} />
+          <SulkMeter variant="bar" days={days} lang={lang} name={sulkName ?? fromName} startDays={sulkStartDays} />
         ) : null}
 
         {cta === "confirm" && onConfirm ? (

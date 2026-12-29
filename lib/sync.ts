@@ -92,7 +92,26 @@ function applyEmergencyBroadcast(tripId: string, payload: EmergencyTakeoverPaylo
   const prev = liveTrip(tripId)
   if (!prev) return
   if (prev.treasurer === payload.treasurer && emergencyLogOf(prev).some((row) => row.id === payload.entry.id)) return
-  applyIncoming(appendEmergencyLog({ ...prev, treasurer: payload.treasurer }, payload.entry), false)
+  const cancelledPass =
+    prev.crownPass?.status === "pending"
+      ? {
+          ...prev.crownPass,
+          status: "cancelled" as const,
+          decidedAt: payload.entry.ts,
+          decidedBy: payload.treasurer,
+        }
+      : prev.crownPass
+  applyIncoming(
+    appendEmergencyLog(
+      {
+        ...prev,
+        treasurer: payload.treasurer,
+        ...(cancelledPass ? { crownPass: cancelledPass } : {}),
+      },
+      payload.entry
+    ),
+    false
+  )
 }
 
 function resetSyncHealth() {
@@ -197,7 +216,28 @@ async function flushTrip(id: string) {
     fetchRemote: fetchRemoteTrip,
     upsert: upsertRemoteTrip,
     applyWritten: (trip, clearDirty) => {
-      useBarkadaStore.getState().applyRemoteTrip(trip, clearDirty)
+      const store = useBarkadaStore.getState()
+      const before = store.state.lakads.find((item) => item.id === id)
+      const wasQueued =
+        !!before?.crownPass &&
+        before.crownPass.status === "pending" &&
+        store.state.dirtyIds.includes(id)
+      store.applyRemoteTrip(trip, clearDirty)
+      const after = useBarkadaStore.getState().state
+      const sent = after.lakads.find((item) => item.id === id)
+      if (
+        wasQueued &&
+        sent?.crownPass?.status === "pending" &&
+        !after.dirtyIds.includes(id)
+      ) {
+        toast.add({
+          title: t(after.lang, "crownRequestSentToast").replace(
+            "{name}",
+            memberName(sent, sent.crownPass.toMemberId)
+          ),
+          timeout: 3200,
+        })
+      }
       resetSyncHealth()
     },
     takenCodes: () => useBarkadaStore.getState().state.lakads.map((item) => item.joinCode),

@@ -39,6 +39,7 @@ import {
   activeMembers,
   canEditExpense,
   canReviewExpenseEdit,
+  isRemovedViewer,
   isTreasurer,
   memberName,
   type Expense,
@@ -120,7 +121,8 @@ export function GastosView({
   if (!trip) return null
   const active = trip
   const { lang, as } = state
-  const treasurer = isTreasurer(state, active)
+  const readOnly = isRemovedViewer(state, active)
+  const treasurer = !readOnly && isTreasurer(state, active)
   const newest = (a: Expense, b: Expense) => b.ts - a.ts
   const visible = active.expenses.filter(
     (expense) => expense.id !== hiddenExpenseId
@@ -161,7 +163,7 @@ export function GastosView({
     approved: "filterEmptyApproved",
   }
   const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
-  const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
+  const showInvite = waiting.length > 0 && !isSeedTripId(active.id) && !readOnly
   const actionRows = filtered.filter(
     (expense) =>
       expense.status !== "approved" || expense.pendingEdit || visibleEditRejection(expense, as)
@@ -178,20 +180,20 @@ export function GastosView({
 
   function itemProps(expense: Expense) {
     const mine = expense.addedBy === as
-    const proposal = expense.status === "approved" && !!expense.pendingEdit
+    const proposal = !readOnly && expense.status === "approved" && !!expense.pendingEdit
     const canReview = proposal && canReviewExpenseEdit(state, active, expense)
-    const recoverable = expense.status === "rejected" && (mine || treasurer)
+    const recoverable = !readOnly && expense.status === "rejected" && (mine || treasurer)
     return {
       trip: active,
       expense,
       proposalActions: canReview,
       pendingSync: pendingSyncIds.has(expense.id),
       onApprove:
-        expense.status === "pending" && treasurer
+        !readOnly && expense.status === "pending" && treasurer
           ? () => onApprove(expense.id)
           : undefined,
       onReject:
-        expense.status === "pending" && treasurer
+        !readOnly && expense.status === "pending" && treasurer
           ? (reason: string) => onReject(expense.id, reason)
           : undefined,
       onApproveEdit:
@@ -199,16 +201,16 @@ export function GastosView({
       onRejectEdit:
         canReview ? () => onRejectEdit(expense.id) : undefined,
       onDismissEditRejection:
-        visibleEditRejection(expense, as) && onDismissEditRejection
+        !readOnly && visibleEditRejection(expense, as) && onDismissEditRejection
           ? () => onDismissEditRejection(expense.id)
           : undefined,
       onOpen: () => onOpenExpense(expense.id),
       onEdit: proposal
         ? undefined
-        : canEditExpense(state, active, expense)
+        : !readOnly && canEditExpense(state, active, expense)
           ? () => onEdit(expense.id)
           : undefined,
-      onDelete: proposal
+      onDelete: readOnly || proposal
         ? undefined
         : expense.status === "rejected"
           ? recoverable

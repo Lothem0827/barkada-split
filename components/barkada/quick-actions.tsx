@@ -20,7 +20,8 @@ import {
 } from "@/lib/home-dashboard"
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
-import { memberName, type Trip } from "@/lib/types"
+import { useSyncStatus } from "@/lib/sync-status"
+import { isRemovedViewer, memberName, type Trip } from "@/lib/types"
 import { HOME_TO_EXPENSE } from "@/lib/view-transitions"
 
 export type QuickActionCard = {
@@ -55,8 +56,21 @@ export function useQuickActions({
   /** Render card content without its own background/radius (for the shared carousel card). */
   bare?: boolean
 }): QuickActionCard[] {
-  const { state, now, resolveNudge } = useBarkada()
+  const {
+    state,
+    now,
+    resolveNudge,
+    approveSeatRequest,
+    rejectSeatRequest,
+    approveJoinRequest,
+    rejectJoinRequest,
+    respondCrownPass,
+  } = useBarkada()
   const { lang, lakads, profile, authUid, as } = state
+  const syncPhase = useSyncStatus((status) => status.phase)
+  const online =
+    syncPhase !== "offline" &&
+    (typeof navigator === "undefined" || navigator.onLine !== false)
   const scoped = !!(tripId && seatId)
   const scopedTrips = useMemo(
     () => (tripId ? lakads.filter((trip) => trip.id === tripId) : lakads),
@@ -139,6 +153,122 @@ export function useQuickActions({
               const result = resolveNudge(item.nudgeId, "read", item.tripId)
               toast.add({ title: result.message, timeout: 1800 })
             }}
+          />
+        ),
+      }
+    }
+
+    if (item.kind === "seat") {
+      const request = trip.seatRequests?.find((row) => row.id === item.requestId)
+      const requester = item.requestName || request?.name || ""
+      const isJoin = request?.kind === "join"
+      return {
+        key: "seat:" + (item.requestId || item.tripId),
+        render: (indicator) => (
+          <QuickActionBanner
+            bare={bare}
+            indicator={indicator}
+            className="w-full"
+            title={t(lang, "homeSeatRequestRow")
+              .replace("{name}", requester)
+              .replace("{trip}", trip.name)}
+            subtitle={trip.name}
+            action={
+              <div className="flex flex-col items-stretch gap-2">
+                {isJoin && !online ? (
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {t(lang, "crownRequestOffline")}
+                  </p>
+                ) : null}
+                <TallyButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isJoin && !online}
+                  onClick={() => {
+                    if (isJoin) {
+                      void approveJoinRequest(item.requestId || "", item.tripId).then((result) => {
+                        toast.add({ title: result.message, timeout: result.ok ? 1800 : 3200 })
+                      })
+                      return
+                    }
+                    const result = approveSeatRequest(item.requestId || "", item.tripId)
+                    toast.add({ title: result.message, timeout: 1800 })
+                  }}
+                >
+                  {t(lang, isJoin ? "approveJoinRequest" : "createNewSeat")}
+                </TallyButton>
+                <TallyButton
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  disabled={isJoin && !online}
+                  onClick={() => {
+                    if (isJoin) {
+                      void rejectJoinRequest(item.requestId || "", item.tripId).then((result) => {
+                        toast.add({ title: result.message, timeout: result.ok ? 1800 : 3200 })
+                      })
+                      return
+                    }
+                    const result = rejectSeatRequest(item.requestId || "", item.tripId)
+                    toast.add({ title: result.message, timeout: 1800 })
+                  }}
+                >
+                  {t(lang, "rejectSeatRequest")}
+                </TallyButton>
+              </div>
+            }
+          />
+        ),
+      }
+    }
+
+    if (item.kind === "crown") {
+      const sender = memberName(trip, item.fromId || trip.treasurer)
+      return {
+        key: "crown:" + (item.requestId || item.tripId),
+        render: (indicator) => (
+          <QuickActionBanner
+            bare={bare}
+            indicator={indicator}
+            className="w-full"
+            title={t(lang, "crownRequestTitle").replace("{name}", sender)}
+            subtitle={trip.name}
+            action={
+              <div className="flex flex-col items-stretch gap-2">
+                {!online ? (
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {t(lang, "crownRequestOffline")}
+                  </p>
+                ) : null}
+                <TallyButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!online}
+                  onClick={() => {
+                    if (!online) return
+                    const result = respondCrownPass(true, item.tripId)
+                    toast.add({ title: result.message, timeout: 1800 })
+                  }}
+                >
+                  {t(lang, "crownRequestAccept")}
+                </TallyButton>
+                <TallyButton
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  disabled={!online}
+                  onClick={() => {
+                    if (!online) return
+                    const result = respondCrownPass(false, item.tripId)
+                    toast.add({ title: result.message, timeout: 1800 })
+                  }}
+                >
+                  {t(lang, "crownRequestReject")}
+                </TallyButton>
+              </div>
+            }
           />
         ),
       }
@@ -273,6 +403,8 @@ export function TripQuickActions({
   const router = useRouter()
   const { state, openTrip } = useBarkada()
   const { lang, as } = state
+  const trip = state.lakads.find((item) => item.id === tripId)
+  const readOnly = !!trip && isRemovedViewer(state, trip)
   const cards = useQuickActions({
     tripId,
     seatId: as,
@@ -285,7 +417,7 @@ export function TripQuickActions({
     onReview,
     clampNudgeMessage: false,
   })
-  if (!cards.length) return null
+  if (readOnly || !cards.length) return null
   return (
     <div className="flex flex-col gap-2">
       <SectionHeaderLabel label={t(lang, "homeQuickActions")} />

@@ -2,6 +2,7 @@ import {
   DAY,
   activeMembers,
   memberName,
+  sulkLevel,
   type Expense,
   type PayerPart,
   type SplitFields,
@@ -397,8 +398,8 @@ export function daysOwed(trip: Trip, id: string, now: number) {
   return Math.max(0, Math.floor((now - Math.max(oldest, lastPay)) / DAY))
 }
 
-export function lvl(days: number) {
-  return days <= 1 ? 0 : days <= 3 ? 1 : days <= 6 ? 2 : days <= 13 ? 3 : 4
+export function lvl(days: number, startDays?: number) {
+  return sulkLevel(days, startDays)
 }
 
 type Stat = { id: string; value: number } | null

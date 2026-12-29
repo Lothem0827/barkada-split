@@ -1,6 +1,6 @@
 "use client"
 
-import { ViewTransition, useEffect, useState } from "react"
+import { ViewTransition, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   CheckIcon,
@@ -28,11 +28,15 @@ import { SLIDE_FROM_RIGHT, SLIDE_TO_RIGHT } from "@/lib/view-transitions"
 import {
   NUDGE_COOLDOWN_MS,
   NUDGE_COOLDOWN_OPTIONS_MS,
+  SULK_START_OPTIONS_DAYS,
   activeMembers,
+  crownPassState,
   emergencyLogOf,
   initial,
+  isRemovedViewer,
   memberName,
   nudgeCooldownForTrip,
+  sulkStartForTrip,
   type EmergencyAction,
   type Lang,
   type RoundTo,
@@ -56,16 +60,22 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     treasurer,
     renameTrip,
     setOpen,
+    setRequireJoinApproval,
     setRoundTo,
     setNudgeCooldown,
+    setSulkStartDays,
     setTab,
     openTrip,
-    handoff,
+    requestCrownPass,
+    cancelCrownPass,
     deleteTrip,
   } = useBarkada()
   const { lang } = state
   const [draftName, setDraftName] = useState(() => storedTripFor(tripId)?.name ?? "")
   const [draftOpen, setDraftOpen] = useState(() => storedTripFor(tripId)?.open ?? false)
+  const [draftRequireJoinApproval, setDraftRequireJoinApproval] = useState(
+    () => storedTripFor(tripId)?.requireJoinApproval === true
+  )
   const [draftRoundTo, setDraftRoundTo] = useState<RoundTo>(
     () => storedTripFor(tripId)?.roundTo || 0
   )
@@ -73,13 +83,19 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     const stored = storedTripFor(tripId)
     return stored ? nudgeCooldownForTrip(stored) : NUDGE_COOLDOWN_MS
   })
+  const [draftSulkStart, setDraftSulkStart] = useState<number>(() => {
+    const stored = storedTripFor(tripId)
+    return stored ? sulkStartForTrip(stored) : SULK_START_OPTIONS_DAYS[1]
+  })
   const [draftHandoffId, setDraftHandoffId] = useState(
     () => storedTripFor(tripId)?.treasurer ?? ""
   )
   const [roundOpen, setRoundOpen] = useState(false)
   const [cooldownOpen, setCooldownOpen] = useState(false)
+  const [sulkOpen, setSulkOpen] = useState(false)
   const [handoffOpen, setHandoffOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const passWatchRef = useRef("")
 
   useEffect(() => {
     if (!state.onboarded) {
@@ -98,14 +114,43 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     if (!trip || trip.id !== tripId) return
     setDraftName(trip.name)
     setDraftOpen(trip.open)
+    setDraftRequireJoinApproval(trip.requireJoinApproval === true)
     setDraftRoundTo(trip.roundTo || 0)
     setDraftNudgeCooldown(nudgeCooldownForTrip(trip))
+    setDraftSulkStart(sulkStartForTrip(trip))
     setDraftHandoffId(trip.treasurer)
     setRoundOpen(false)
     setCooldownOpen(false)
+    setSulkOpen(false)
     setHandoffOpen(false)
     setConfirmingDelete(false)
   }, [trip, tripId])
+
+  useEffect(() => {
+    if (!trip) return
+    const pass = trip.crownPass
+    const key = pass ? pass.id + ":" + pass.status : ""
+    const prev = passWatchRef.current
+    if (prev && prev !== key) {
+      const splitAt = prev.lastIndexOf(":")
+      const prevId = prev.slice(0, splitAt)
+      const prevStatus = prev.slice(splitAt + 1)
+      if (
+        prevStatus === "pending" &&
+        pass?.id === prevId &&
+        pass.status === "rejected"
+      ) {
+        toast.add({
+          title: t(lang, "crownRequestDeclinedToast").replace(
+            "{name}",
+            memberName(trip, trip.treasurer)
+          ),
+          timeout: 3200,
+        })
+      }
+    }
+    passWatchRef.current = key
+  }, [trip, lang])
 
   function close() {
     router.replace("/lakad/" + tripId, { transitionTypes: [SLIDE_TO_RIGHT] })
@@ -113,11 +158,15 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
 
   if (!trip || trip.id !== tripId) return null
   const live = trip
+  const readOnly = isRemovedViewer(state, live)
   const roster = activeMembers(live)
   const handoffMember = roster.find((member) => member.id === draftHandoffId) ?? null
   const emergencyLog = emergencyLogOf(live)
   const deleteStatus = getTripDeleteStatus(live)
   const treasurerName = memberName(live, live.treasurer) || t(lang, "treasurer")
+  const pendingPass = live.crownPass?.status === "pending" ? live.crownPass : null
+  const passState = crownPassState(live, state.dirtyIds, true)
+  const passTargetName = pendingPass ? memberName(live, pendingPass.toMemberId) : ""
 
   function notify(message: string) {
     toast.add({ title: message, timeout: 1800 })
@@ -126,11 +175,14 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
   function seedDrafts() {
     setDraftName(live.name)
     setDraftOpen(live.open)
+    setDraftRequireJoinApproval(live.requireJoinApproval === true)
     setDraftRoundTo(live.roundTo || 0)
     setDraftNudgeCooldown(nudgeCooldownForTrip(live))
+    setDraftSulkStart(sulkStartForTrip(live))
     setDraftHandoffId(live.treasurer)
     setRoundOpen(false)
     setCooldownOpen(false)
+    setSulkOpen(false)
     setHandoffOpen(false)
   }
 
@@ -140,6 +192,10 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
   }
 
   function saveAll() {
+    if (readOnly) {
+      notify(t(lang, "removedViewOnly"))
+      return
+    }
     let lastMessage = t(lang, "save")
 
     if (draftName.trim() !== live.name) {
@@ -154,6 +210,15 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
 
     if (treasurer && draftOpen !== live.open) {
       const result = setOpen(draftOpen)
+      lastMessage = result.message
+      if (!result.ok) {
+        notify(result.message)
+        return
+      }
+    }
+
+    if (treasurer && draftRequireJoinApproval !== (live.requireJoinApproval === true)) {
+      const result = setRequireJoinApproval(draftRequireJoinApproval)
       lastMessage = result.message
       if (!result.ok) {
         notify(result.message)
@@ -179,8 +244,17 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
       }
     }
 
-    if (treasurer && draftHandoffId && draftHandoffId !== live.treasurer) {
-      const result = handoff(draftHandoffId)
+    if (treasurer && draftSulkStart !== sulkStartForTrip(live)) {
+      const result = setSulkStartDays(draftSulkStart)
+      lastMessage = result.message
+      if (!result.ok) {
+        notify(result.message)
+        return
+      }
+    }
+
+    if (treasurer && !pendingPass && draftHandoffId && draftHandoffId !== live.treasurer) {
+      const result = requestCrownPass(draftHandoffId)
       lastMessage = result.message
       if (!result.ok) {
         notify(result.message)
@@ -201,6 +275,10 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
     return t(lang, "nudgeCooldownOption").replace("{n}", String(Math.round(value / 60_000)))
   }
 
+  function sulkStartLabel(value: number) {
+    return t(lang, "sulkStartOption").replace("{n}", String(value))
+  }
+
   return (
     <ViewTransition
       enter={{ [SLIDE_FROM_RIGHT]: "side-page-enter", default: "none" }}
@@ -217,8 +295,11 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
               <Input
                 id="t-lakad-name"
                 maxLength={80}
+                readOnly={readOnly}
                 value={draftName}
-                onChange={(event) => setDraftName(event.target.value)}
+                onChange={(event) => {
+                  if (!readOnly) setDraftName(event.target.value)
+                }}
                 className={fieldInputClass}
               />
             </PreferenceField>
@@ -229,7 +310,9 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                   title={t(lang, draftOpen ? "openModeOn" : "approvalModeOn")}
                   description={t(lang, draftOpen ? "openOn" : "openOff")}
                   checked={!draftOpen}
-                  onCheckedChange={(on) => setDraftOpen(!on)}
+                  onCheckedChange={(on) => {
+                    if (!readOnly) setDraftOpen(!on)
+                  }}
                 />
               </PreferenceField>
             ) : (
@@ -244,6 +327,34 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                 </div>
               </PreferenceField>
             )}
+
+            {treasurer ? (
+              <PreferenceField
+                label={t(lang, "joinApprovalSection")}
+                footer={<p className="text-sm text-muted-foreground">{t(lang, "joinApprovalHint")}</p>}
+              >
+                <PreferenceSwitchRow
+                  title={t(lang, "joinApprovalSetting")}
+                  description={t(
+                    lang,
+                    draftRequireJoinApproval ? "joinApprovalOnDesc" : "joinApprovalOffDesc"
+                  )}
+                  checked={draftRequireJoinApproval}
+                  onCheckedChange={(on) => {
+                    if (!readOnly) setDraftRequireJoinApproval(on)
+                  }}
+                />
+              </PreferenceField>
+            ) : live.requireJoinApproval ? (
+              <PreferenceField label={t(lang, "joinApprovalSection")}>
+                <div className="flex flex-col gap-1">
+                  <p className="text-base font-bold text-foreground">
+                    {t(lang, "joinApprovalSetting")}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{t(lang, "joinApprovalOnDesc")}</p>
+                </div>
+              </PreferenceField>
+            ) : null}
 
             {treasurer ? (
               <PreferenceField
@@ -357,62 +468,143 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
               </PreferenceField>
             )}
 
-            {treasurer && roster.length > 1 ? (
+            {treasurer ? (
               <PreferenceField
-                label={t(lang, "handoff")}
+                label={t(lang, "sulkStartSetting")}
                 trailing={
                   <div className="flex shrink-0 items-center gap-2">
-                    {handoffMember ? (
-                      <SettingsOptionChip
-                        label={handoffMember.name}
-                        selected
-                        leading={
-                          <span className="flex size-5 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
-                            {initial(handoffMember.name)}
-                          </span>
-                        }
-                        onClick={() => setHandoffOpen((next) => !next)}
-                      />
-                    ) : null}
+                    <SettingsOptionChip
+                      label={sulkStartLabel(draftSulkStart)}
+                      selected
+                      onClick={() => setSulkOpen((next) => !next)}
+                    />
                     <button
                       type="button"
-                      aria-expanded={handoffOpen}
-                      aria-label={t(lang, "handoff")}
+                      aria-expanded={sulkOpen}
+                      aria-label={t(lang, "sulkStartSetting")}
                       className="flex size-5 items-center justify-center text-muted-foreground"
-                      onClick={() => setHandoffOpen((next) => !next)}
+                      onClick={() => setSulkOpen((next) => !next)}
                     >
                       <ChevronRightIcon
-                        className={cn("size-5 transition", handoffOpen ? "rotate-90" : "")}
+                        className={cn("size-5 transition", sulkOpen ? "rotate-90" : "")}
                         aria-hidden
                       />
                     </button>
                   </div>
                 }
                 footer={
-                    handoffOpen ? (
-                      <div className="no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain px-2 pb-1 touch-pan-x">
+                  sulkOpen ? (
+                    <div className="flex flex-col gap-2 px-2 pb-1">
+                      <div className="no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain touch-pan-x">
                         <div className="flex w-max gap-2">
-                          {roster.map((member) => (
+                          {SULK_START_OPTIONS_DAYS.map((value) => (
                             <SettingsOptionChip
-                              key={member.id}
-                              label={member.name}
-                              selected={draftHandoffId === member.id}
-                              leading={
-                                <span className="flex size-5 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
-                                  {initial(member.name)}
-                                </span>
-                              }
+                              key={value}
+                              label={sulkStartLabel(value)}
+                              selected={draftSulkStart === value}
                               onClick={() => {
-                                setDraftHandoffId(member.id)
-                                setHandoffOpen(false)
+                                setDraftSulkStart(value)
+                                setSulkOpen(false)
                               }}
                             />
                           ))}
                         </div>
                       </div>
-                    ) : null
+                      <p className="text-sm text-muted-foreground">{t(lang, "sulkStartHint")}</p>
+                    </div>
+                  ) : null
                 }
               />
+            ) : (
+              <PreferenceField label={t(lang, "sulkStartSetting")}>
+                <div className="flex flex-col gap-1">
+                  <p className="text-base font-bold text-foreground">
+                    {sulkStartLabel(sulkStartForTrip(live))}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{t(lang, "sulkStartHint")}</p>
+                </div>
+              </PreferenceField>
+            )}
+
+            {treasurer && roster.length > 1 ? (
+              <PreferenceField label={t(lang, "handoff")}>
+                {pendingPass ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm font-medium text-foreground">
+                      {t(
+                        lang,
+                        passState === "queued" ? "crownRequestQueued" : "crownRequestWaiting"
+                      ).replace("{name}", passTargetName)}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="self-start"
+                      onClick={() => {
+                        const result = cancelCrownPass(live.id)
+                        notify(result.message)
+                      }}
+                    >
+                      {t(lang, "cancel")}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm text-muted-foreground">
+                      {t(lang, "crownPassAsk").replace("{name}", handoffMember?.name ?? "")}
+                    </p>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {handoffMember ? (
+                        <SettingsOptionChip
+                          label={handoffMember.name}
+                          selected
+                          leading={
+                            <span className="flex size-5 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
+                              {initial(handoffMember.name)}
+                            </span>
+                          }
+                          onClick={() => setHandoffOpen((next) => !next)}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-expanded={handoffOpen}
+                        aria-label={t(lang, "handoff")}
+                        className="flex size-5 items-center justify-center text-muted-foreground"
+                        onClick={() => setHandoffOpen((next) => !next)}
+                      >
+                        <ChevronRightIcon
+                          className={cn("size-5 transition", handoffOpen ? "rotate-90" : "")}
+                          aria-hidden
+                        />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {!pendingPass && handoffOpen ? (
+                  <div className="no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain px-2 pb-1 touch-pan-x">
+                    <div className="flex w-max gap-2">
+                      {roster.map((member) => (
+                        <SettingsOptionChip
+                          key={member.id}
+                          label={member.name}
+                          selected={draftHandoffId === member.id}
+                          leading={
+                            <span className="flex size-5 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
+                              {initial(member.name)}
+                            </span>
+                          }
+                          onClick={() => {
+                            setDraftHandoffId(member.id)
+                            setHandoffOpen(false)
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </PreferenceField>
             ) : null}
 
             {!treasurer ? (
@@ -516,16 +708,22 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
       </div>
 
       <div className="shrink-0 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
-        <div className="flex w-full gap-2">
-          <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
-            <RotateCcwIcon className="size-4" aria-hidden />
-            {t(lang, "resetPrefs")}
-          </Button>
-          <Button type="button" variant="brand" size="dock" onClick={saveAll}>
-            <SaveIcon className="size-4" aria-hidden />
-            {t(lang, "save")}
-          </Button>
-        </div>
+        {readOnly ? (
+          <p className="rounded-2xl bg-alert-warning px-4 py-3 text-sm font-medium text-alert-warning-foreground">
+            {t(lang, "removedViewOnly")}
+          </p>
+        ) : (
+          <div className="flex w-full gap-2">
+            <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
+              <RotateCcwIcon className="size-4" aria-hidden />
+              {t(lang, "resetPrefs")}
+            </Button>
+            <Button type="button" variant="brand" size="dock" onClick={saveAll}>
+              <SaveIcon className="size-4" aria-hidden />
+              {t(lang, "save")}
+            </Button>
+          </div>
+        )}
       </div>
       </div>
     </ViewTransition>
