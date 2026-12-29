@@ -6,6 +6,7 @@ import { PreferenceSection } from "@/components/barkada/preference-section"
 import { PreferenceSwitchRow } from "@/components/barkada/preference-switch-row"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { cn } from "cn"
 import { t, type CopyKey } from "@/lib/i18n"
 import {
   DEFAULT_PUSH_PREFS,
@@ -116,17 +117,16 @@ export function NotificationSettings({ lang }: { lang: Lang }) {
         description={statusDescription}
         checked={support === "ok" && permission === "granted" && subscribed}
         onCheckedChange={(checked) => void toggleMaster(checked)}
-        className={
-          support !== "ok" || permission === "denied" || !ready
-            ? "opacity-70"
-            : undefined
-        }
+        className={cn(
+          "rounded-3xl bg-card",
+          (support !== "ok" || permission === "denied" || !ready) && "opacity-70"
+        )}
       />
       {support === "ok" && subscribed
         ? CATEGORY_ROWS.map((row) => (
             <div
               key={row.id}
-              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3"
+              className="flex w-full items-center justify-between gap-3 rounded-3xl bg-card px-4 py-3"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-foreground">{t(lang, row.label)}</p>

@@ -3,6 +3,7 @@ import { pendingQueueCount, type MascotMood } from "@/lib/companion-ai"
 import {
   activeMembers,
   hatianKeyForNudge,
+  memberName,
   nameKey,
   newestUnreadNudge,
   type Member,
@@ -87,6 +88,36 @@ export function homeMood(totals: { totalOwedToMe: number; totalIOwe: number }): 
   return "fiesta"
 }
 
+export type OwedByTrip = {
+  tripId: string
+  tripName: string
+  totalOwedToMe: number
+  debtors: { fromId: string; toId: string; name: string; amount: number; focusKey: string }[]
+}
+
+export function owedByTrip(lakads: Trip[], ids: HomeIds): OwedByTrip[] {
+  const groups: OwedByTrip[] = []
+  for (const trip of lakads) {
+    const seat = homeSeat(trip, ids)
+    if (!seat) continue
+    const rows = transfers(trip).filter((row) => row.to === seat.id && row.amount > 0)
+    if (!rows.length) continue
+    groups.push({
+      tripId: trip.id,
+      tripName: trip.name,
+      totalOwedToMe: rows.reduce((sum, row) => sum + row.amount, 0),
+      debtors: rows.map((row) => ({
+        fromId: row.from,
+        toId: row.to,
+        name: memberName(trip, row.from),
+        amount: row.amount,
+        focusKey: row.from + ">" + row.to,
+      })),
+    })
+  }
+  return groups
+}
+
 export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
   const items: AttentionItem[] = []
   for (const trip of lakads) {
@@ -117,6 +148,7 @@ export function homeAttention(lakads: Trip[], ids: HomeIds): AttentionItem[] {
         tab: "hatian",
         fromId: payment.from,
         amount: payment.amount,
+        focusKey: payment.from + ">" + payment.to,
       })
     }
     const pendingNew =

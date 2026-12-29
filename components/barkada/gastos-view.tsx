@@ -10,6 +10,7 @@ import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
 import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
 import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
 import { ViewAsBar } from "@/components/barkada/profile-sheet"
+import { TripQuickActions } from "@/components/barkada/quick-actions"
 import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
 import { Button } from "@/components/ui/button"
 import {
@@ -26,11 +27,11 @@ import {
 } from "@/components/ui/empty"
 import { ExpenseItemsCard } from "@/components/ui/expense-items-card"
 import { ExpenseSummaryRow } from "@/components/ui/expense-summary-row"
-import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { TripFilterButton } from "@/components/ui/tally-button-compose"
 import { payersOf, totalOf } from "@/lib/calc"
 import { expenseThumbUrl } from "@/lib/image-utils"
+import { visibleEditRejection } from "@/lib/expense-edit"
 import { t, type CopyKey } from "@/lib/i18n"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -67,6 +68,7 @@ export function GastosView({
   onReject,
   onApproveEdit,
   onRejectEdit,
+  onDismissEditRejection,
   onDelete,
   onInvite,
   onOpenExpense,
@@ -81,10 +83,11 @@ export function GastosView({
   onReject: (id: string, reason: string) => void
   onApproveEdit: (id: string) => void
   onRejectEdit: (id: string) => void
+  onDismissEditRejection?: (id: string) => void
   onDelete: (id: string) => void
   onInvite: () => void
   onOpenExpense: (id: string) => void
-  onSettle: () => void
+  onSettle: (focusKey?: string) => void
   onActivity?: () => void
   unreadActivity?: number
   hiddenExpenseId?: string | null
@@ -93,6 +96,7 @@ export function GastosView({
   const [filter, setFilter] = useState<ExpenseFilter>("all")
   const [filterOpen, setFilterOpen] = useState(false)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const listRef = useRef<HTMLElement | null>(null)
   const knownIds = useRef<Set<string> | null>(null)
   const [freshId, setFreshId] = useState<string | null>(null)
   const expenses = trip?.expenses
@@ -129,15 +133,6 @@ export function GastosView({
     .filter((expense) => expense.status === "approved" && expense.pendingEdit)
     .slice()
     .sort(newest)
-  const reviewEdits = proposals.filter((expense) => canReviewExpenseEdit(state, active, expense))
-  const reviewBanner =
-    reviewEdits.length === 1 && reviewEdits[0]?.pendingEdit
-      ? t(lang, "gastosEditReview")
-          .replace("{name}", memberName(active, reviewEdits[0].pendingEdit.editedBy))
-          .replace("{title}", reviewEdits[0].title)
-      : reviewEdits.length > 1
-        ? t(lang, "gastosEditReviewMany").replace("{n}", String(reviewEdits.length))
-        : ""
   const rejected = visible
     .filter((expense) => expense.status === "rejected")
     .slice()
@@ -168,10 +163,12 @@ export function GastosView({
   const waiting = activeMembers(active).filter((member) => !member.claimedByUid)
   const showInvite = waiting.length > 0 && !isSeedTripId(active.id)
   const actionRows = filtered.filter(
-    (expense) => expense.status !== "approved" || expense.pendingEdit
+    (expense) =>
+      expense.status !== "approved" || expense.pendingEdit || visibleEditRejection(expense, as)
   )
   const cardRows = filtered.filter(
-    (expense) => expense.status === "approved" && !expense.pendingEdit
+    (expense) =>
+      expense.status === "approved" && !expense.pendingEdit && !visibleEditRejection(expense, as)
   )
   const pendingSyncIds = new Set(state.pendingExpenseIds[active.id] || [])
   const menuExpense = menuId
@@ -201,6 +198,10 @@ export function GastosView({
         canReview ? () => onApproveEdit(expense.id) : undefined,
       onRejectEdit:
         canReview ? () => onRejectEdit(expense.id) : undefined,
+      onDismissEditRejection:
+        visibleEditRejection(expense, as) && onDismissEditRejection
+          ? () => onDismissEditRejection(expense.id)
+          : undefined,
       onOpen: () => onOpenExpense(expense.id),
       onEdit: proposal
         ? undefined
@@ -236,6 +237,14 @@ export function GastosView({
           onActivity={onActivity}
           unreadActivity={unreadActivity}
         />
+        <TripQuickActions
+          tripId={active.id}
+          onSettle={onSettle}
+          onReview={() => {
+            setFilter("pending")
+            listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }}
+        />
         {showInvite ? (
           <PendingMembersBanner
             lang={lang}
@@ -243,13 +252,10 @@ export function GastosView({
             onInvite={onInvite}
           />
         ) : null}
-        {reviewBanner ? (
-          <QuickActionBanner title={reviewBanner} subtitle={t(lang, "pending")} />
-        ) : null}
         {state.showTestTools ? <ViewAsBar className="px-2" /> : null}
       </div>
 
-      <section className="mt-6 flex flex-col gap-2">
+      <section ref={listRef} className="mt-6 flex flex-col gap-2">
         <SectionHeaderLabel
           label={`${t(lang, "gastos")} (${filtered.length})`}
           action={<TripFilterButton onClick={() => setFilterOpen(true)} />}

@@ -3,7 +3,7 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from "@supaba
 import { normalizeJoinCode } from "@/lib/join-code"
 import { PHOTO_THUMB_MAX, PHOTO_THUMB_QUALITY, WRAPPED_THUMB_MAX, shrinkDataUrl } from "@/lib/image-utils"
 import { isPin } from "@/lib/pin"
-import { isEmergencyAction, type EmergencyLogEntry, type Member, type Trip } from "@/lib/types"
+import { isEmergencyAction, type EmergencyLogEntry, type Member, type SeatRequest, type Trip } from "@/lib/types"
 
 export type TripPreview = {
   id: string
@@ -13,6 +13,9 @@ export type TripPreview = {
   open: boolean
   gcash: string
   members: Member[]
+  viewerRemoved?: boolean
+  viewerSeatRequest?: SeatRequest | null
+  viewerActiveMemberId?: string | null
 }
 
 let client: SupabaseClient | null = null
@@ -361,6 +364,20 @@ export async function claimSeatRemote(input: {
   const row = data as { ok?: boolean; reason?: string; trip?: Trip }
   if (!row.ok || !row.trip) return { ok: false as const, reason: (row.reason || "rpc") as string, trip: null }
   return { ok: true as const, reason: "", trip: row.trip }
+}
+
+export async function requestNewSeatRemote(tripId: string) {
+  const supabase = getSupabase()
+  if (!supabase) return { ok: false as const, reason: "offline" as const, request: null }
+  const uid = await ensureAnonymousSession()
+  if (!uid) return { ok: false as const, reason: "auth" as const, request: null }
+  const { data, error } = await supabase.rpc("request_new_seat", { p_trip_id: tripId })
+  if (error || !data) return { ok: false as const, reason: "rpc" as const, request: null }
+  const row = data as { ok?: boolean; reason?: string; request?: SeatRequest }
+  if (!row.ok || !row.request) {
+    return { ok: false as const, reason: (row.reason || "rpc") as string, request: null }
+  }
+  return { ok: true as const, reason: "", request: row.request }
 }
 
 export async function recoverSeatWithGcashRemote(input: {

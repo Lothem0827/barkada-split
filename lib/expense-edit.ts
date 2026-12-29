@@ -12,8 +12,38 @@ import {
   logActivity,
   memberName,
   type Expense,
+  type ExpenseEditRejection,
   type Trip,
 } from "@/lib/types"
+
+export function visibleEditRejection(
+  expense: Pick<Expense, "rejectedEdit">,
+  viewerId: string
+): ExpenseEditRejection | null {
+  const row = expense.rejectedEdit
+  if (!row || row.editedBy !== viewerId || row.dismissedAt) return null
+  return row
+}
+
+export function dismissEditRejectionOnTrip(
+  trip: Trip,
+  as: string,
+  expenseId: string,
+  ts: number
+):
+  | { ok: true; trip: Trip; expense: Expense }
+  | { ok: false; reason: "missing" | "forbidden" } {
+  const existing = trip.expenses.find((expense) => expense.id === expenseId)
+  if (!existing?.rejectedEdit) return { ok: false, reason: "missing" }
+  if (existing.rejectedEdit.editedBy !== as) return { ok: false, reason: "forbidden" }
+  if (existing.rejectedEdit.dismissedAt) return { ok: true, trip, expense: existing }
+  const expenses = trip.expenses.map((expense) =>
+    expense.id === expenseId && expense.rejectedEdit
+      ? { ...expense, rejectedEdit: { ...expense.rejectedEdit, dismissedAt: ts } }
+      : expense
+  )
+  return { ok: true, trip: { ...trip, expenses }, expense: expenses.find((row) => row.id === expenseId)! }
+}
 
 export function withExpenseAudit(
   expense: Expense,
@@ -47,6 +77,7 @@ export function applyPendingEdit(expense: Expense): Expense {
     })),
     pendingEdit: null,
     rejectionReason: undefined,
+    rejectedEdit: null,
     ...splitFieldsOf(proposal),
   }
 }
@@ -102,6 +133,7 @@ export function applyExpenseEditToTrip(
         status: "approved" as const,
         pendingEdit: null,
         rejectionReason: undefined,
+        rejectedEdit: null,
         ts,
         ...withExpenseAudit(expense, ts, as, auditNote, note),
       }
@@ -116,6 +148,7 @@ export function applyExpenseEditToTrip(
           editedBy: as,
           ts,
         },
+        rejectedEdit: null,
         ...withExpenseAudit(expense, ts, as, auditNote, note),
       }
     }
@@ -127,6 +160,7 @@ export function applyExpenseEditToTrip(
       status: "pending" as const,
       pendingEdit: null,
       rejectionReason: undefined,
+      rejectedEdit: null,
       ts,
       ...withExpenseAudit(expense, ts, as, auditNote, note),
     }
@@ -213,12 +247,18 @@ export function rejectExpenseEditOnTrip(
   const proposer = memberName(trip, existing.pendingEdit.editedBy)
   const reviewer = memberName(trip, as)
   const treasurer = isTreasurer({ as }, trip)
-  const role = treasurer ? "treasurer" : "creator"
+  const role: "treasurer" | "creator" = treasurer ? "treasurer" : "creator"
   const expenses = trip.expenses.map((expense) => {
     if (expense.id !== expenseId || !expense.pendingEdit) return expense
     return {
       ...expense,
       pendingEdit: null,
+      rejectedEdit: {
+        editedBy: existing.pendingEdit!.editedBy,
+        rejectedBy: as,
+        reviewerRole: role,
+        ts,
+      },
       ...withExpenseAudit(
         expense,
         ts,

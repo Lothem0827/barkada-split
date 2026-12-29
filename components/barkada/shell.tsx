@@ -447,7 +447,9 @@ function AppFrame({
                 : "gap-4 px-2 pt-[calc(1rem+env(safe-area-inset-top))] pb-28"
           }`}
         >
-          {viewTab !== "home" && trip ? <IncomingNudge onPay={payNudge} /> : null}
+          {trip && (viewTab === "hatian" || viewTab === "barkada") ? (
+            <IncomingNudge onPay={payNudge} />
+          ) : null}
           <TabsContent value="home">
             <HomeView
               onNewTrip={() => router.push("/create")}
@@ -468,6 +470,7 @@ function AppFrame({
                 onReject={(id, reason) => run(store.rejectExpense(id, reason))}
                 onApproveEdit={(id) => run(store.approveEdit(id))}
                 onRejectEdit={(id) => run(store.rejectEdit(id))}
+                onDismissEditRejection={(id) => run(store.dismissEditRejection(id))}
                 hiddenExpenseId={hiddenExpenseId}
                 onDelete={(id) => {
                   const prev = pendingDeleteRef.current
@@ -497,7 +500,10 @@ function AppFrame({
                 }}
                 onInvite={() => openInvite()}
                 onOpenExpense={(id) => onOpenExpense?.(id)}
-                onSettle={() => store.setTab("hatian")}
+                onSettle={(focusKey) => {
+                  if (focusKey) payNudge(focusKey)
+                  else store.setTab("hatian")
+                }}
                 onActivity={() => setActivityOpen(true)}
                 unreadActivity={unreadActivity}
               />

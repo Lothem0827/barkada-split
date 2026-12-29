@@ -31,6 +31,7 @@ import {
   activeMembers,
   emergencyLogOf,
   initial,
+  memberName,
   nudgeCooldownForTrip,
   type EmergencyAction,
   type Lang,
@@ -116,6 +117,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
   const handoffMember = roster.find((member) => member.id === draftHandoffId) ?? null
   const emergencyLog = emergencyLogOf(live)
   const deleteStatus = getTripDeleteStatus(live)
+  const treasurerName = memberName(live, live.treasurer) || t(lang, "treasurer")
 
   function notify(message: string) {
     toast.add({ title: message, timeout: 1800 })
@@ -230,7 +232,18 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                   onCheckedChange={(on) => setDraftOpen(!on)}
                 />
               </PreferenceField>
-            ) : null}
+            ) : (
+              <PreferenceField label={t(lang, "approvalSection")}>
+                <div className="flex flex-col gap-1">
+                  <p className="text-base font-bold text-foreground">
+                    {t(lang, live.open ? "openModeOn" : "approvalModeOn")}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {t(lang, live.open ? "openOn" : "openOff")}
+                  </p>
+                </div>
+              </PreferenceField>
+            )}
 
             {treasurer ? (
               <PreferenceField
@@ -276,7 +289,13 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                     ) : null
                 }
               />
-            ) : null}
+            ) : (
+              <PreferenceField label={t(lang, "barya")}>
+                <p className="text-base font-bold text-foreground">
+                  {roundLabel(live.roundTo || 0)}
+                </p>
+              </PreferenceField>
+            )}
 
             {treasurer ? (
               <PreferenceField
@@ -325,7 +344,18 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                   ) : null
                 }
               />
-            ) : null}
+            ) : (
+              <PreferenceField label={t(lang, "nudgeCooldownSetting")}>
+                <div className="flex flex-col gap-1">
+                  <p className="text-base font-bold text-foreground">
+                    {cooldownLabel(nudgeCooldownForTrip(live))}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {t(lang, "nudgeCooldownHint")}
+                  </p>
+                </div>
+              </PreferenceField>
+            )}
 
             {treasurer && roster.length > 1 ? (
               <PreferenceField
@@ -383,6 +413,12 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                     ) : null
                 }
               />
+            ) : null}
+
+            {!treasurer ? (
+              <p className="px-4 text-sm text-muted-foreground">
+                {t(lang, "onlyTreasurerCanChange").replace("{name}", treasurerName)}
+              </p>
             ) : null}
           </PreferenceSection>
 

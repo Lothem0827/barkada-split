@@ -9,6 +9,7 @@ import {
   type EmergencyLogEntry,
   type Member,
   type Nudge,
+  type SeatRequest,
   type Trip,
   type TripBaseline,
 } from "@/lib/types"
@@ -17,13 +18,20 @@ export function isSeedTripId(id: string) {
   return (SEED_TRIP_IDS as readonly string[]).includes(id)
 }
 
-function stamp(row: { ts?: number; edits?: { ts?: number }[]; pendingEdit?: { ts?: number } | null }) {
+function stamp(row: {
+  ts?: number
+  edits?: { ts?: number }[]
+  pendingEdit?: { ts?: number } | null
+  rejectedEdit?: { ts?: number; dismissedAt?: number } | null
+}) {
   let value = row.ts || 0
   for (const edit of row.edits || []) {
     if ((edit.ts || 0) > value) value = edit.ts || 0
   }
   const proposed = row.pendingEdit?.ts || 0
   if (proposed > value) value = proposed
+  const rejected = Math.max(row.rejectedEdit?.ts || 0, row.rejectedEdit?.dismissedAt || 0)
+  if (rejected > value) value = rejected
   return value
 }
 
@@ -150,6 +158,25 @@ export function mergeNudges(local?: Nudge[], remote?: Nudge[]) {
     })
   }
   return Array.from(map.values())
+}
+
+export function mergeSeatRequests(local?: SeatRequest[], remote?: SeatRequest[]) {
+  const map = new Map<string, SeatRequest>()
+  for (const row of [...(remote || []), ...(local || [])]) {
+    const existing = map.get(row.id)
+    if (!existing) {
+      map.set(row.id, row)
+      continue
+    }
+    const chosen =
+      existing.status === "approved" || row.status === "approved"
+        ? existing.status === "approved"
+          ? existing
+          : row
+        : later(existing, row)
+    map.set(row.id, chosen)
+  }
+  return Array.from(map.values()).sort((a, b) => a.ts - b.ts)
 }
 
 export function omitExpense(trip: Trip, id: string): Trip {
@@ -347,6 +374,7 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   const deletedPaymentIds = unionIds(local.deletedPaymentIds, remote.deletedPaymentIds)
   const emergencyLog = mergeEmergencyLog(localLog, remoteLog)
   const activityLog = mergeActivityLog(activityLogOf(local), activityLogOf(remote))
+  const seatRequests = mergeSeatRequests(local.seatRequests, remote.seatRequests)
   const next: Trip = {
     ...(dirty ? local : remote),
     joinCode,
@@ -375,6 +403,8 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
   else delete next.emergencyLog
   if (activityLog.length) next.activityLog = activityLog
   else delete next.activityLog
+  if (seatRequests.length) next.seatRequests = seatRequests
+  else delete next.seatRequests
   return next
 }
 
@@ -407,7 +437,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
 function normalizeForSync(trip: Trip): Record<string, unknown> {
   const next: Record<string, unknown> = { ...trip }
-  const optionalLists = ["nudges", "deletedExpenseIds", "deletedPaymentIds", "emergencyLog", "activityLog", "wrappedPhotos"]
+  const optionalLists = ["nudges", "seatRequests", "deletedExpenseIds", "deletedPaymentIds", "emergencyLog", "activityLog", "wrappedPhotos"]
   for (const key of optionalLists) {
     const value = next[key]
     if (Array.isArray(value) && value.length === 0) delete next[key]

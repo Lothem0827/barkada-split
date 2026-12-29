@@ -26,9 +26,17 @@ import { gcashLast4, seatStatus } from "@/lib/claim"
 import { isValidGcash, sanitizeGcash } from "@/lib/gcash"
 import { t } from "@/lib/i18n"
 import { normalizeJoinCode } from "@/lib/join-code"
-import { fetchTripPreview, type TripPreview } from "@/lib/supabase"
+import { fetchTripPreview, requestNewSeatRemote, type TripPreview } from "@/lib/supabase"
 import { useBarkada, useBarkadaStore } from "@/lib/store"
-import { AVATARS, activeMembers, memberName, type Member, type Trip } from "@/lib/types"
+import {
+  AVATARS,
+  activeMembers,
+  memberName,
+  viewerRemovedFromTrip,
+  type Member,
+  type SeatRequest,
+  type Trip,
+} from "@/lib/types"
 import { cn } from "cn"
 
 const QUICK_AVATARS = AVATARS.slice(0, 8)
@@ -76,6 +84,9 @@ export function JoinView({
   const [avatar, setAvatar] = useState(profile.avatar || "😎")
   const [pin, setPin] = useState("")
   const [busy, setBusy] = useState(false)
+  const [viewerRemoved, setViewerRemoved] = useState(false)
+  const [seatRequest, setSeatRequest] = useState<SeatRequest | null>(null)
+  const [requesting, setRequesting] = useState(false)
   const [inAppBrowser, setInAppBrowser] = useState(false)
 
   useEffect(() => {
@@ -100,9 +111,13 @@ export function JoinView({
       if (result.ok) {
         const next = asTrip(result.preview)
         setTrip(next)
+        setViewerRemoved(!!result.preview.viewerRemoved)
+        setSeatRequest(result.preview.viewerSeatRequest ?? null)
         setError("")
-        const mine = next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)
-        if (mine) {
+        const activeViewerId =
+          result.preview.viewerActiveMemberId ||
+          next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)?.id
+        if (activeViewerId) {
           if (useBarkadaStore.getState().state.lakads.some((item) => item.id === next.id)) {
             useBarkadaStore.getState().openTrip(next.id)
           }
@@ -111,6 +126,12 @@ export function JoinView({
         }
       } else if (localTrip) {
         setTrip(localTrip)
+        setViewerRemoved(viewerRemovedFromTrip(localTrip, authUid))
+        setSeatRequest(
+          localTrip.seatRequests?.find(
+            (request) => request.requesterUid === authUid && request.status === "pending"
+          ) ?? null
+        )
         if (result.reason === "error" || result.reason === "offline") {
           setError(t(lang, result.reason === "offline" ? "joinOffline" : "joinLookupFail"))
         }
@@ -137,8 +158,12 @@ export function JoinView({
       if (cancelled || !result.ok) return
       const next = asTrip(result.preview)
       setTrip(next)
-      const mine = next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)
-      if (mine) {
+      setViewerRemoved(!!result.preview.viewerRemoved)
+      setSeatRequest(result.preview.viewerSeatRequest ?? null)
+      const activeViewerId =
+        result.preview.viewerActiveMemberId ||
+        next.members.find((member) => member.claimedByUid && member.claimedByUid === authUid)?.id
+      if (activeViewerId) {
         useBarkadaStore.getState().openTrip(next.id)
         router.replace("/lakad/" + next.id)
         return
@@ -229,6 +254,20 @@ export function JoinView({
     router.replace("/lakad/" + (result.tripId || trip.id))
   }
 
+  async function requestSeat() {
+    if (!trip) return
+    setRequesting(true)
+    setError("")
+    const result = await requestNewSeatRemote(trip.id)
+    setRequesting(false)
+    if (!result.ok) {
+      if (result.reason !== "already-member") setError(t(lang, "seatRequestFailed"))
+      return
+    }
+    setSeatRequest(result.request)
+  }
+
+  const removedView = viewerRemoved || !!seatRequest
   const gridMembers = trip ? (showAll || !featured ? activeMembers(trip) : []) : []
 
   const seatName = adding ? name.trim() : member?.name || ""
@@ -278,7 +317,30 @@ export function JoinView({
               <h1 className="font-heading text-3xl font-bold text-text-heading wrap-break-word">{trip.name}</h1>
             </div>
 
-            {featured && !showAll ? (
+            {removedView ? (
+              <div className="flex flex-col gap-3 px-2">
+                <Alert className="border-transparent bg-alert-warning text-alert-warning-foreground">
+                  <TriangleAlertIcon />
+                  <AlertDescription className="flex flex-col gap-1 text-alert-warning-foreground">
+                    <span className="font-semibold">{t(lang, "removedFromTripTitle")}</span>
+                    <span>{t(lang, "removedFromTripBody").replace("{trip}", trip.name)}</span>
+                  </AlertDescription>
+                </Alert>
+                {seatRequest ? (
+                  <p className="text-sm text-muted-foreground">{t(lang, "seatRequestPending")}</p>
+                ) : (
+                  <TallyButton
+                    type="button"
+                    size="lg"
+                    className="w-full"
+                    disabled={requesting}
+                    onClick={() => void requestSeat()}
+                  >
+                    {requesting ? t(lang, "seatRequestSending") : t(lang, "requestNewSeat")}
+                  </TallyButton>
+                )}
+              </div>
+            ) : featured && !showAll ? (
               <div className="flex flex-col gap-3">
                 <p className="px-2 text-base wrap-break-word">
                   {t(lang, "heySeat").replace("{name}", featured.name).replace("{trip}", trip.name)}
@@ -340,7 +402,7 @@ export function JoinView({
               </>
             )}
 
-            {recoverMember ? (
+            {recoverMember && !removedView ? (
               <div className="flex flex-col gap-2">
                 <p className="px-2 text-sm text-muted-foreground">
                   {t(lang, "takenHint").replace("{name}", memberName(trip, trip.treasurer))}
@@ -376,7 +438,7 @@ export function JoinView({
 
         {error ? <FieldError className="px-2 text-alert-error-foreground">{error}</FieldError> : null}
       </main>
-      {trip && selected && !recoverId ? (
+      {trip && selected && !recoverId && !removedView ? (
         <footer
           className={`flex flex-col gap-2 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] ${embedded ? "px-0" : "px-2"}`}
         >

@@ -7,6 +7,7 @@ import { FriendRow } from "@/components/barkada/friend-row"
 import { MembershipSummaryBanner } from "@/components/barkada/membership-summary-banner"
 import { MemberSheet } from "@/components/barkada/sheets"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { Separator } from "@/components/ui/separator"
 import { toast } from "@/components/ui/toast"
@@ -79,7 +80,7 @@ export function BarkadaView({
   onResetLock: (id: string, name: string) => void
   onInvite: (memberId?: string) => void
 }) {
-  const { state, trip, treasurer, removeMember } = useBarkada()
+  const { state, trip, treasurer, removeMember, approveSeatRequest } = useBarkada()
   const { lang, as } = state
   const [friendOpen, setFriendOpen] = useState(false)
   const [friendId, setFriendId] = useState<string | null>(null)
@@ -103,9 +104,21 @@ export function BarkadaView({
   const liveInvite = !isSeedTripId(live.id)
   const joined = roster.filter((member) => member.claimedByUid).length
   const waiting = roster.length - joined
+  const pendingSeatRequests = treasurer
+    ? (live.seatRequests || []).filter(
+        (request) =>
+          request.status === "pending" &&
+          !roster.some((member) => member.claimedByUid === request.requesterUid)
+      )
+    : []
 
   function notify(message: string, timeout = 1800) {
     toast.add({ title: message, timeout })
+  }
+
+  function createSeatForRequest(requestId: string) {
+    const result = approveSeatRequest(requestId)
+    notify(result.message, result.ok ? 1800 : 3200)
   }
 
   function openFriend(id: string | null) {
@@ -154,6 +167,39 @@ export function BarkadaView({
         showInvite={liveInvite}
         onInvite={() => onInvite()}
       />
+
+      {pendingSeatRequests.length ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="px-2 font-heading text-lg font-bold text-foreground">
+            {t(lang, "seatRequestsTitle")}
+          </h2>
+          <div className="flex flex-col gap-2 px-2">
+            {pendingSeatRequests.map((request) => {
+              const displayName = titleCaseName(request.name)
+              return (
+                <Card key={request.id} size="sm">
+                  <CardContent className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-foreground">{displayName}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {t(lang, "seatRequestHint").replace("{name}", displayName)}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => createSeatForRequest(request.id)}
+                    >
+                      {t(lang, "createNewSeat")}
+                    </Button>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-6">
         <div className="flex items-center justify-between gap-3 px-2">

@@ -5,7 +5,9 @@ import { balances, canMemberLeaveTrip, distribute, explainMemberBalance, getTrip
 import {
   applyExpenseEditToTrip,
   approveExpenseEditOnTrip,
+  dismissEditRejectionOnTrip,
   rejectExpenseEditOnTrip,
+  visibleEditRejection,
 } from "../lib/expense-edit.ts"
 import { hydrateState } from "../lib/hydrate.ts"
 import { clearPendingExpenseIds, pendingExpenseIds, trackExpenseChanges } from "../lib/expense-sync.ts"
@@ -53,7 +55,7 @@ import {
   TALI_NUDGE_SIGNATURE,
   wrappedRoastSeed,
 } from "../lib/companion-ai.ts"
-import { homeAttention, homeSeat, homeTotals, isActiveTrip, isSettledTrip } from "../lib/home-dashboard.ts"
+import { homeAttention, homeSeat, homeTotals, isActiveTrip, isSettledTrip, owedByTrip } from "../lib/home-dashboard.ts"
 import { seed } from "../lib/seed.ts"
 import {
   activityAgo,
@@ -715,6 +717,116 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   const afterStale = mergeTrip(beaStaleLocal, written, true, baseline)
   assert.equal(afterStale.members.find((member) => member.id === "bea")?.leftAt, 500)
   console.log("ok  member removal syncs across devices and flags the removed seat")
+}
+
+{
+  const base: Trip = {
+    id: "t-rejoin",
+    joinCode: "RJON-26",
+    name: "Rejoin",
+    treasurer: "carl",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "", claimedByUid: "uid-carl" },
+      { id: "bea-old", name: "Old Bea", gcash: "09170000001", claimedByUid: "uid-bea", leftAt: 500 },
+    ],
+    expenses: [],
+    payments: [],
+    seatRequests: [
+      {
+        id: "sr-1",
+        status: "pending",
+        requesterUid: "uid-bea",
+        removedMemberId: "bea-old",
+        name: "Old Bea",
+        gcash: "09170000001",
+        ts: 500,
+      },
+      {
+        id: "sr-1",
+        status: "pending",
+        requesterUid: "uid-bea",
+        removedMemberId: "bea-old",
+        name: "Duplicate",
+        gcash: "",
+        ts: 600,
+      },
+      {
+        id: "sr-missing",
+        status: "pending",
+        requesterUid: "uid-bea",
+        removedMemberId: "missing",
+        name: "Bad",
+        gcash: "",
+        ts: 700,
+      },
+      {
+        id: "sr-status",
+        status: "rejected",
+        requesterUid: "uid-bea",
+        removedMemberId: "bea-old",
+        name: "Bad",
+        gcash: "",
+        ts: 800,
+      },
+    ],
+  }
+  const sanitized = sanitizeTrip(base)
+  assert.equal(sanitized.seatRequests?.length, 1)
+  assert.equal(sanitized.seatRequests?.[0].id, "sr-1")
+  assert.deepEqual(importTrip(exportTrip(sanitized)).seatRequests, sanitized.seatRequests)
+  assert.throws(() =>
+    sanitizeTrip({
+      ...base,
+      seatRequests: Array.from({ length: 101 }, (_, index) => ({
+        ...base.seatRequests![0],
+        id: `sr-${index}`,
+      })),
+    })
+  )
+
+  assert.equal(viewerRemovedFromTrip(sanitized, "uid-bea"), true)
+  const readded: Trip = {
+    ...sanitized,
+    members: [
+      ...sanitized.members,
+      { id: "bea-new", name: "New Bea", gcash: "09170000002", claimedByUid: "uid-bea" },
+    ],
+  }
+  assert.equal(viewerRemovedFromTrip(readded, "uid-bea"), false)
+  assert.equal(
+    resolveViewerSeat({ as: "carl", authUid: "uid-bea", showTestTools: false }, readded),
+    "bea-new"
+  )
+  assert.equal(
+    profileFromClaimedSeats([readded], "uid-bea", { name: "", gcash: "", avatar: "😎", bankNote: "" }).name,
+    "New Bea"
+  )
+
+  const pending = sanitized.seatRequests![0]
+  const approved: Trip = {
+    ...sanitized,
+    seatRequests: [{ ...pending, status: "approved" }],
+  }
+  assert.equal(mergeTrip(sanitized, approved, true, null).seatRequests?.[0].status, "approved")
+  assert.equal(mergeTrip(approved, sanitized, true, null).seatRequests?.[0].status, "approved")
+  assert.equal(hasUnsyncedRows(approved, sanitized), true)
+  const second = { ...pending, id: "sr-2", ts: 600 }
+  const mergedUnion = mergeTrip(sanitized, { ...sanitized, seatRequests: [second] }, false, null)
+  assert.deepEqual(
+    mergedUnion.seatRequests?.map((request) => request.id),
+    ["sr-1", "sr-2"]
+  )
+  const normalized = mergeTrip(
+    { ...sanitized, seatRequests: [] },
+    { ...sanitized, seatRequests: [] },
+    false,
+    null
+  )
+  assert.equal("seatRequests" in normalized, false)
+  console.log("ok  seat requests sanitize, flag rejoin seats, merge, and normalize")
 }
 
 {
@@ -1902,6 +2014,47 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
 }
 
 {
+  const makeTrip = (id: string, name: string): Trip => ({
+    id,
+    joinCode: id.toUpperCase(),
+    name,
+    treasurer: "carl",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "" },
+      { id: "mel", name: "Mel", gcash: "" },
+      { id: "jam", name: "Jam", gcash: "" },
+    ],
+    expenses: [
+      { ...liveExpense("e-" + id, "carl", 1), title: "Van", amount: 300000, payer: "carl", splitVersion: 2, participants: ["carl", "mel"], status: "approved" },
+    ],
+    payments: [{ id: "p-" + id, from: "jam", to: "carl", amount: 1000, status: "sent", ts: 2 }],
+  })
+  const trips = [makeTrip("trip-a", "Trip A"), makeTrip("trip-b", "Trip B")]
+  const ids = { authUid: "", profileName: "Carl", as: "carl" }
+  const groups = owedByTrip(trips, ids)
+  assert.equal(groups.length, 2)
+  assert.deepEqual(groups.map((group) => group.tripName), ["Trip A", "Trip B"])
+  for (const group of groups) {
+    assert.ok(group.totalOwedToMe > 0)
+    assert.equal(group.debtors.length, 1)
+    assert.equal(group.debtors[0]?.toId, "carl")
+    assert.equal(group.debtors[0]?.fromId, "mel")
+    assert.equal(group.debtors[0]?.focusKey, "mel>carl")
+  }
+  const oneTrip = owedByTrip([trips[0]!], ids)
+  assert.equal(oneTrip.length, 1)
+  const confirm = homeAttention(trips, ids).find((item) => item.kind === "confirm")
+  assert.equal(confirm?.focusKey, "jam>carl")
+  assert.equal(confirm?.tripId, "trip-a")
+  const scopedConfirm = homeAttention([trips[1]!], ids).find((item) => item.kind === "confirm")
+  assert.equal(scopedConfirm?.tripId, "trip-b")
+  console.log("ok  owedByTrip groups owed rows per trip with settle focus keys")
+}
+
+{
   const photoTrip: Trip = {
     ...empty,
     coverPhotoUrl: "https://example.com/c.jpg",
@@ -2410,6 +2563,76 @@ console.log("ok  expense summary routes")
     "Edit waiting on Carl or Jam"
   )
   console.log("ok  group expense edits need creator or treasurer approval")
+}
+
+{
+  function evenDraft(title: string, amount: number, payer: string): DraftExpense {
+    return { title, amount, sc: false, payer, method: "even", ex: [], items: [] }
+  }
+  const trip: Trip = {
+    id: "t-reject-notice",
+    joinCode: "REJ-26",
+    name: "Reject Notice",
+    treasurer: "jam",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "carl", name: "Carl", gcash: "" },
+      { id: "mel", name: "Mel", gcash: "" },
+      { id: "jam", name: "Jam", gcash: "" },
+    ],
+    expenses: [{ ...liveExpense("e-carl", "carl", 1), title: "Van", amount: 350000, payer: "carl" }],
+    payments: [],
+  }
+  const proposed = applyExpenseEditToTrip(trip, "mel", "e-carl", evenDraft("Van XL", 360000, "carl"), 10)
+  if (!proposed.ok) throw new Error("proposal expected")
+  const rejected = rejectExpenseEditOnTrip(proposed.trip, "jam", "e-carl", 12)
+  if (!rejected.ok) throw new Error("rejection expected")
+  assert.equal(rejected.expense.pendingEdit ?? null, null)
+  assert.equal(rejected.expense.rejectedEdit?.editedBy, "mel")
+  assert.equal(rejected.expense.rejectedEdit?.rejectedBy, "jam")
+  assert.equal(rejected.expense.rejectedEdit?.reviewerRole, "treasurer")
+  assert.equal(rejected.expense.rejectedEdit?.ts, 12)
+  assert.ok(visibleEditRejection(rejected.expense, "mel"))
+  assert.equal(visibleEditRejection(rejected.expense, "carl"), null)
+  assert.equal(visibleEditRejection(rejected.expense, "jam"), null)
+
+  const otherDismiss = dismissEditRejectionOnTrip(rejected.trip, "carl", "e-carl", 13)
+  assert.equal(otherDismiss.ok, false)
+  if (!otherDismiss.ok) assert.equal(otherDismiss.reason, "forbidden")
+  const dismissed = dismissEditRejectionOnTrip(rejected.trip, "mel", "e-carl", 14)
+  assert.equal(dismissed.ok, true)
+  if (!dismissed.ok) throw new Error("proposer dismiss expected")
+  assert.equal(dismissed.expense.rejectedEdit?.dismissedAt, 14)
+  assert.equal(visibleEditRejection(dismissed.expense, "mel"), null)
+
+  const again = applyExpenseEditToTrip(dismissed.trip, "mel", "e-carl", evenDraft("Van XXL", 370000, "carl"), 15)
+  assert.equal(again.ok, true)
+  if (!again.ok) throw new Error("new proposal expected")
+  assert.equal(again.expense.rejectedEdit ?? null, null)
+
+  const snap = importTrip(exportTrip(rejected.trip))
+  assert.equal(snap.expenses[0]?.rejectedEdit?.reviewerRole, "treasurer")
+  assert.equal(snap.expenses[0]?.rejectedEdit?.ts, 12)
+  const snapDismissed = importTrip(exportTrip(dismissed.trip))
+  assert.equal(snapDismissed.expenses[0]?.rejectedEdit?.dismissedAt, 14)
+  const bad = sanitizeTrip({
+    ...rejected.trip,
+    expenses: [
+      {
+        ...rejected.trip.expenses[0],
+        rejectedEdit: { editedBy: "mel", rejectedBy: "jam", reviewerRole: "nope", ts: 12 },
+      },
+    ],
+  })
+  assert.equal(bad.expenses[0]?.rejectedEdit ?? null, null)
+
+  const merged = mergeTrip(dismissed.trip, rejected.trip, true)
+  assert.equal(merged.expenses[0]?.rejectedEdit?.dismissedAt, 14)
+  const mergedReverse = mergeTrip(rejected.trip, dismissed.trip, true)
+  assert.equal(mergedReverse.expenses[0]?.rejectedEdit?.dismissedAt, 14)
+  console.log("ok  rejected edits leave a dismissible proposer-only notice")
 }
 
 {

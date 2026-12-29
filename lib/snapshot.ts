@@ -15,6 +15,7 @@ import {
   type CustomKind,
   type Expense,
   type ExpenseEditProposal,
+  type ExpenseEditRejection,
   type ExpensePhoto,
   type Item,
   type Lang,
@@ -25,6 +26,7 @@ import {
   type PersonDiscount,
   type Persona,
   type RoundTo,
+  type SeatRequest,
   type SplitFields,
   type SplitMethod,
   type TreatGift,
@@ -273,6 +275,25 @@ function readProposal(raw: unknown, has: (id: string) => boolean): ExpenseEditPr
   }
 }
 
+function readRejection(raw: unknown, has: (id: string) => boolean): ExpenseEditRejection | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const row = raw as Record<string, unknown>
+  if (typeof row.editedBy !== "string" || !has(row.editedBy)) return null
+  if (typeof row.rejectedBy !== "string" || !has(row.rejectedBy)) return null
+  if (row.reviewerRole !== "treasurer" && row.reviewerRole !== "creator") return null
+  if (!Number.isSafeInteger(row.ts) || (row.ts as number) < 0) return null
+  const out: ExpenseEditRejection = {
+    editedBy: row.editedBy,
+    rejectedBy: row.rejectedBy,
+    reviewerRole: row.reviewerRole,
+    ts: row.ts as number,
+  }
+  if (Number.isSafeInteger(row.dismissedAt) && (row.dismissedAt as number) >= 0) {
+    out.dismissedAt = row.dismissedAt as number
+  }
+  return out
+}
+
 function readExpensePhotos(expense: Record<string, unknown>): ExpensePhoto[] {
   const photos: ExpensePhoto[] = []
   const seen = new Set<string>()
@@ -397,6 +418,8 @@ export function sanitizeTrip(raw: unknown): Trip {
     }
     const proposal = readProposal(expense.pendingEdit, has)
     if (proposal) out.pendingEdit = proposal
+    const rejectedEdit = readRejection(expense.rejectedEdit, has)
+    if (rejectedEdit) out.rejectedEdit = rejectedEdit
     if (Array.isArray(expense.edits)) {
       out.edits = expense.edits.slice(0, 50).map((note) => {
         if (!note || typeof note !== "object") bad("edit note")
@@ -556,6 +579,37 @@ export function sanitizeTrip(raw: unknown): Trip {
     .sort((a, b) => b.ts - a.ts)
     .slice(0, ACTIVITY_LOG_CAP)
 
+  const seenSeatRequest = Object.create(null) as Record<string, 1>
+  const rawSeatRequests = Array.isArray(o.seatRequests) ? o.seatRequests : []
+  if (rawSeatRequests.length > 100) bad("too many seat requests")
+  const seatRequests: SeatRequest[] = rawSeatRequests.flatMap((row) => {
+    if (!row || typeof row !== "object") return []
+    const request = row as Record<string, unknown>
+    if (typeof request.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(request.id) || seenSeatRequest[request.id]) return []
+    const status =
+      request.status === "pending" || request.status === "approved" ? request.status : null
+    const requesterUid =
+      typeof request.requesterUid === "string" ? request.requesterUid.trim().slice(0, 64) : ""
+    const removedMemberId =
+      typeof request.removedMemberId === "string" && has(request.removedMemberId) ? request.removedMemberId : ""
+    if (!status || !requesterUid || !removedMemberId) return []
+    if (!Number.isSafeInteger(request.ts) || (request.ts as number) < 0) return []
+    const name = cleanText(request.name, 40) || "?"
+    const gcash = typeof request.gcash === "string" ? request.gcash.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 30) : ""
+    seenSeatRequest[request.id] = 1
+    return [
+      {
+        id: request.id,
+        status,
+        requesterUid,
+        removedMemberId,
+        name,
+        gcash,
+        ts: request.ts as number,
+      },
+    ]
+  })
+
   const id = idOf(o.id, "trip id")
   const name = str(o.name, 60, "trip name") || "Lakad"
   const rawCode = typeof o.joinCode === "string" ? normalizeJoinCode(o.joinCode) : ""
@@ -585,6 +639,7 @@ export function sanitizeTrip(raw: unknown): Trip {
     expenses,
     payments,
     ...(nudges.length ? { nudges } : {}),
+    ...(seatRequests.length ? { seatRequests } : {}),
     ...(deletedExpenseIds.length ? { deletedExpenseIds } : {}),
     ...(deletedPaymentIds.length ? { deletedPaymentIds } : {}),
     ...(emergencyLog.length ? { emergencyLog } : {}),

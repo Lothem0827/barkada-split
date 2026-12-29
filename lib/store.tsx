@@ -25,7 +25,9 @@ import {
   applyExpenseEditToTrip,
   applyPendingEdit,
   approveExpenseEditOnTrip,
+  dismissEditRejectionOnTrip,
   rejectExpenseEditOnTrip,
+  visibleEditRejection,
   withExpenseAudit,
 } from "@/lib/expense-edit"
 import { clearPendingExpenseIds, trackExpenseChanges } from "@/lib/expense-sync"
@@ -90,6 +92,7 @@ import {
   uid,
   unackedCrownPass,
   viewerDisplacedFromTrip,
+  viewerHasActiveClaimedSeat,
   viewerRemovedFromTrip,
   type AppState,
   type Expense,
@@ -331,6 +334,7 @@ type BarkadaStore = {
   rejectExpense: (id: string, reason: string) => ActionResult
   approveEdit: (id: string) => ActionResult
   rejectEdit: (id: string) => ActionResult
+  dismissEditRejection: (id: string) => ActionResult
   deleteExpense: (id: string) => ActionResult
   markPaid: (from: string, to: string, amount: number) => ActionResult
   confirmPayment: (id: string) => ActionResult
@@ -338,6 +342,7 @@ type BarkadaStore = {
   sendNudge: (debtorId: string, creditorId: string, amount: number, persona: Persona, message: string) => ActionResult
   resolveNudge: (id: string, status: Exclude<NudgeStatus, "unread">, tripId?: string) => ActionResult
   addMember: (name: string, gcash: string, lateComer?: boolean) => ActionResult
+  approveSeatRequest: (requestId: string) => ActionResult
   editMember: (id: string, name: string, gcash: string) => ActionResult
   removeMember: (id: string) => ActionResult
   setGcash: (gcash: string) => ActionResult
@@ -401,11 +406,16 @@ export const useBarkadaStore = create<BarkadaStore>()(
               )
               return { state: nextState }
             }
-            if (store.state.hiddenTripIds.includes(trip.id) && !localTrip) {
+            const hidden = store.state.hiddenTripIds.includes(trip.id)
+            const regainedSeat =
+              hidden &&
+              !store.state.showTestTools &&
+              viewerHasActiveClaimedSeat(trip, store.state.authUid)
+            if (hidden && !localTrip && !regainedSeat) {
               return store
             }
             if (lostAccess) {
-              if (store.state.hiddenTripIds.includes(trip.id)) return store
+              if (hidden) return store
               return { state: { ...store.state, hiddenTripIds: [...store.state.hiddenTripIds, trip.id] } }
             }
             const current = store.state.lakads.find((item) => item.id === trip.id)
@@ -419,6 +429,9 @@ export const useBarkadaStore = create<BarkadaStore>()(
             let state: AppState = {
               ...store.state,
               lakads,
+              ...(regainedSeat
+                ? { hiddenTripIds: store.state.hiddenTripIds.filter((id) => id !== trip.id) }
+                : {}),
               lastSyncedAt: Date.now(),
               syncBase: { ...store.state.syncBase, [trip.id]: baselineOf(trip) },
               dirtyIds: keepDirty
@@ -594,9 +607,13 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const { state } = get()
           let lakads = state.lakads.slice()
           const syncBase = { ...state.syncBase }
-          const hiddenTripIds = state.hiddenTripIds.slice()
+          let hiddenTripIds = state.hiddenTripIds.slice()
           for (const trip of trips) {
-            if (!trip?.id || isSeedTripId(trip.id) || state.hiddenTripIds.includes(trip.id)) continue
+            if (!trip?.id || isSeedTripId(trip.id)) continue
+            if (hiddenTripIds.includes(trip.id)) {
+              if (state.showTestTools || !viewerHasActiveClaimedSeat(trip, state.authUid)) continue
+              hiddenTripIds = hiddenTripIds.filter((id) => id !== trip.id)
+            }
             if (!state.showTestTools && viewerRemovedFromTrip(trip, state.authUid)) {
               if (!hiddenTripIds.includes(trip.id)) hiddenTripIds.push(trip.id)
               continue
@@ -1128,6 +1145,21 @@ export const useBarkadaStore = create<BarkadaStore>()(
           })
           return { ok: true, message: t(state.lang, "editKeptToast") }
         },
+        dismissEditRejection: (id) => {
+          const { state } = get()
+          const active = activeTrip(state)
+          const existing = active?.expenses.find((expense) => expense.id === id)
+          if (!active || !existing || !visibleEditRejection(existing, state.as)) {
+            return { ok: false, message: t(state.lang, "onlyT") }
+          }
+          set({
+            state: withTrip(state, active.id, (trip) => {
+              const applied = dismissEditRejectionOnTrip(trip, state.as, id, nowTs(state))
+              return applied.ok ? applied.trip : trip
+            }),
+          })
+          return { ok: true, message: t(state.lang, "ok") }
+        },
         deleteExpense: (id) => {
           const { state } = get()
           const active = activeTrip(state)
@@ -1348,6 +1380,59 @@ export const useBarkadaStore = create<BarkadaStore>()(
             }),
           })
           return { ok: true, message: t(state.lang, "addedToBarkada").replace("{name}", trimmed) }
+        },
+        approveSeatRequest: (requestId) => {
+          const { state } = get()
+          const active = activeTrip(state)
+          if (!active || !isTreasurer(state, active)) return { ok: false, message: t(state.lang, "onlyT") }
+          const request = (active.seatRequests || []).find(
+            (row) => row.id === requestId && row.status === "pending"
+          )
+          if (!request) return { ok: false, message: t(state.lang, "seatRequestMissing") }
+          if (activeMembers(active).length >= 60) return { ok: false, message: t(state.lang, "maxMembers") }
+          if (activeMembers(active).some((member) => member.claimedByUid === request.requesterUid)) {
+            return { ok: false, message: t(state.lang, "seatRequestAlreadyMember") }
+          }
+          const trimmed = titleCaseName(request.name)
+          if (!trimmed) return { ok: false, message: t(state.lang, "needMemberName") }
+          const taken = findTakenMember(activeMembers(active), trimmed)
+          if (taken) {
+            return {
+              ok: false,
+              message: takenNicknameMessage(state.lang, taken.name, taken.id === active.treasurer),
+            }
+          }
+          const number = sanitizeGcash(request.gcash)
+          const memberId = uid("m")
+          const ts = nowTs(state)
+          set({
+            state: withTrip(state, active.id, (trip) => {
+              const rostered = {
+                ...trip,
+                members: [
+                  ...trip.members,
+                  {
+                    id: memberId,
+                    name: trimmed,
+                    gcash: number,
+                    claimedByUid: request.requesterUid,
+                    ...(trip.expenses.length > 0 ? { joinedAt: ts } : {}),
+                  },
+                ],
+                seatRequests: (trip.seatRequests || []).map((row) =>
+                  row.id === request.id ||
+                  (row.status === "pending" && row.requesterUid === request.requesterUid)
+                    ? { ...row, status: "approved" as const }
+                    : row
+                ),
+              }
+              return logActivity(
+                rostered,
+                membersAddedActivity(memberName(trip, state.as), state.as, [trimmed], memberId, ts)
+              )
+            }),
+          })
+          return { ok: true, message: t(state.lang, "seatCreated").replace("{name}", trimmed) }
         },
         editMember: (id, name, gcash) => {
           const { state } = get()

@@ -133,6 +133,64 @@ def test_member_add_remove_access(browser) -> None:
             pass
         assert get_trip_payload(trip_id) is not None, "Removed member deleted the trip via RLS!"
 
+        # Removed member opens the join code again: sees why they were removed and
+        # requests a new seat; the treasurer creates it, and the join page follows.
+        old_bea = next(m for m in db_removed["members"] if m.get("name") == "Bea" and m.get("leftAt"))
+        goto_app(p2, f"/join/{code}")
+        p2.get_by_text("The treasurer removed you from this trip").wait_for(state="visible", timeout=20000)
+        assert p2.get_by_role("button", name=re.compile("^Wala ako sa listahan")).count() == 0, "Removed member still sees self-add"
+        p2.get_by_role("button", name="Request a new seat", exact=True).click()
+        wait_trip_in_db(
+            trip_id,
+            lambda p: any(
+                r.get("requesterUid") == u2.uid and r.get("status") == "pending"
+                for r in p.get("seatRequests", [])
+            ),
+            timeout=15,
+        )
+        p2.get_by_text("Seat request sent. Waiting for the treasurer to create your new seat.").wait_for(
+            state="visible", timeout=10000
+        )
+
+        create_seat = p1.get_by_role("button", name="Create new seat", exact=True)
+        create_seat.wait_for(state="visible", timeout=15000)
+        create_seat.click()
+        db_rejoined = wait_trip_in_db(
+            trip_id,
+            lambda p: any(
+                m.get("id") != old_bea["id"]
+                and m.get("name") == "Bea"
+                and m.get("claimedByUid") == u2.uid
+                and not m.get("leftAt")
+                for m in p["members"]
+            ),
+            timeout=15,
+        )
+        new_bea = next(
+            m
+            for m in db_rejoined["members"]
+            if m.get("id") != old_bea["id"] and m.get("name") == "Bea" and not m.get("leftAt")
+        )
+        assert new_bea["claimedByUid"] == u2.uid
+        kept_tombstone = next(m for m in db_rejoined["members"] if m.get("id") == old_bea["id"])
+        assert kept_tombstone.get("leftAt") == left_at, "Old removed tombstone changed on rejoin"
+        assert any(
+            r.get("requesterUid") == u2.uid and r.get("status") == "approved"
+            for r in db_rejoined.get("seatRequests", [])
+        ), "Seat request was not approved"
+
+        p2.wait_for_url(re.compile(r".*/lakad/[^/?#]+"), timeout=25000)
+        assert f"/lakad/{trip_id}" in p2.url, f"Rejoined member landed on {p2.url}"
+        wait_local_trip(
+            p2,
+            trip_id,
+            lambda tr: any(m.get("id") == new_bea["id"] and not m.get("leftAt") for m in tr.get("members", [])),
+            timeout=20,
+        )
+        assert trip_id not in app_state(p2).get("hiddenTripIds", []), "Rejoined trip stayed hidden"
+        assert name in p2.inner_text("body"), "Rejoined member cannot see trip content"
+        p2.wait_for_timeout(400)
+
         # Treasurer adds an expense: Cee now has a balance and cannot be removed.
         go_tab(p1, "Expense")
         add_expense_via_ui(p1, "Boat", "500")

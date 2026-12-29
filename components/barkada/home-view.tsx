@@ -78,6 +78,8 @@ export function HomeView({
   const quickCards = useQuickActions({
     onOpenTrip: open,
     onNudgeFocus,
+    onNudgeSummary: () =>
+      router.push("/nudges", { transitionTypes: [SLIDE_FROM_RIGHT] }),
     clampNudgeMessage: true,
     bare: true,
   })

@@ -80,6 +80,16 @@ export type Member = {
   leftAt?: number
 }
 
+export type SeatRequest = {
+  id: string
+  status: "pending" | "approved"
+  requesterUid: string
+  removedMemberId: string
+  name: string
+  gcash: string
+  ts: number
+}
+
 export type Item = {
   name: string
   price: number
@@ -103,6 +113,14 @@ export type ExpenseEditProposal = {
   editedBy: string
   ts: number
 } & SplitFields
+
+export type ExpenseEditRejection = {
+  editedBy: string
+  rejectedBy: string
+  reviewerRole: "treasurer" | "creator"
+  ts: number
+  dismissedAt?: number
+}
 
 export type ExpensePhotoType = "memory" | "receipt"
 
@@ -128,6 +146,7 @@ export type Expense = {
   status: ExpenseStatus
   rejectionReason?: string
   pendingEdit?: ExpenseEditProposal | null
+  rejectedEdit?: ExpenseEditRejection | null
   auditNote?: string
   ts: number
   at?: number
@@ -207,6 +226,7 @@ export type Trip = {
   expenses: Expense[]
   payments: Payment[]
   nudges?: Nudge[]
+  seatRequests?: SeatRequest[]
   deletedExpenseIds?: string[]
   deletedPaymentIds?: string[]
   emergencyLog?: EmergencyLogEntry[]
@@ -621,10 +641,13 @@ export function claimedSeatMatch(member: Member, authUid: string, as: string) {
   return !!as && member.id === as
 }
 
-/** Seat for this trip: claimedByUid wins unless test-tools "view as" is on. */
-/** True when the signed-in user's claimed seat was removed from the trip. */
+export function viewerHasActiveClaimedSeat(trip: Pick<Trip, "members">, authUid: string) {
+  return !!authUid && trip.members.some((member) => member.claimedByUid === authUid && !member.leftAt)
+}
+
+/** True when the signed-in user's claimed seat was removed and they have no active seat. */
 export function viewerRemovedFromTrip(trip: Pick<Trip, "members">, authUid: string) {
-  if (!authUid) return false
+  if (!authUid || viewerHasActiveClaimedSeat(trip, authUid)) return false
   return trip.members.some((member) => !!member.claimedByUid && member.claimedByUid === authUid && !!member.leftAt)
 }
 
@@ -656,7 +679,8 @@ export function resolveViewerSeat(
   trip: Trip
 ) {
   const claimed = state.authUid
-    ? trip.members.find((member) => member.claimedByUid && member.claimedByUid === state.authUid)
+    ? trip.members.find((member) => member.claimedByUid === state.authUid && !member.leftAt) ||
+      trip.members.find((member) => member.claimedByUid === state.authUid)
     : undefined
   const asIsMember = trip.members.some((member) => member.id === state.as)
   if (state.showTestTools) {

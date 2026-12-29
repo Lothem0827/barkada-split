@@ -20,6 +20,7 @@ import { ExpensePhotoViewer } from "@/components/barkada/expense-photo-viewer"
 import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
 import { DeferredImage } from "@/components/ui/deferred-image"
 import { namesList, payersOf, peso, sharesOf, splitFieldsOf, totalOf, treatedIds } from "@/lib/calc"
+import { visibleEditRejection } from "@/lib/expense-edit"
 import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
@@ -132,6 +133,7 @@ export function ExpenseItem({
   onReject,
   onApproveEdit,
   onRejectEdit,
+  onDismissEditRejection,
   onEdit,
   onDelete,
   onOpen,
@@ -145,6 +147,7 @@ export function ExpenseItem({
   onReject?: (reason: string) => void
   onApproveEdit?: () => void
   onRejectEdit?: () => void
+  onDismissEditRejection?: () => void
   onEdit?: () => void
   onDelete?: () => void
   onOpen?: () => void
@@ -163,6 +166,7 @@ export function ExpenseItem({
   const shares = sharesOf(trip, expense)
   const pending = expense.status === "pending"
   const rejected = expense.status === "rejected"
+  const editRejection = visibleEditRejection(expense, as)
   const mine = expense.addedBy === as
   const hasMenu = !!(onEdit || onDelete)
   const hasItems = expense.items.length > 0
@@ -293,6 +297,41 @@ export function ExpenseItem({
                   </li>
                 ))}
               </ul>
+            </div>
+          ) : null}
+
+          {editRejection ? (
+            <div
+              className="flex flex-col gap-2 rounded-xl border border-amber-500/70 bg-amber-500/10 p-3"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <Badge variant="secondary" className="h-auto whitespace-normal">
+                <TriangleAlertIcon className="size-3.5 shrink-0" />
+                {editRejection.reviewerRole === "treasurer"
+                  ? t(lang, "editRejectedByTreasurer").replace(
+                      "{name}",
+                      memberName(trip, editRejection.rejectedBy)
+                    )
+                  : t(lang, "editRejectedByCreator").replace(
+                      "{name}",
+                      memberName(trip, editRejection.rejectedBy)
+                    )}
+              </Badge>
+              {onDismissEditRejection ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={thumbClass}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onDismissEditRejection()
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  {t(lang, "ok")}
+                </Button>
+              ) : null}
             </div>
           ) : null}
 

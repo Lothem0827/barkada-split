@@ -35,6 +35,7 @@ export function QuickActionsView() {
         transitionTypes: [HOME_TO_EXPENSE],
       })
     },
+    onNudgeSummary: () => router.push("/nudges", { transitionTypes: [SLIDE_FROM_RIGHT] }),
     clampNudgeMessage: false,
   })
 

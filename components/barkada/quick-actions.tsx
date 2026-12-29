@@ -1,8 +1,11 @@
 "use client"
 
 import { useMemo, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
 
 import { NudgeBanner } from "@/components/barkada/nudge-banner"
+import { QuickActionsCarousel } from "@/components/barkada/quick-actions-carousel"
+import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { DesignIcon } from "@/components/design-system/icons"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { NudgeButton } from "@/components/ui/tally-button-compose"
@@ -18,6 +21,7 @@ import {
 import { t } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import { memberName, type Trip } from "@/lib/types"
+import { HOME_TO_EXPENSE } from "@/lib/view-transitions"
 
 export type QuickActionCard = {
   key: string
@@ -33,34 +37,49 @@ export type QuickActionCard = {
 export function useQuickActions({
   onOpenTrip,
   onNudgeFocus,
+  onReview,
+  onNudgeSummary,
+  tripId,
+  seatId,
   clampNudgeMessage = true,
   bare = false,
 }: {
   onOpenTrip: (tripId: string, tab?: "gastos" | "hatian") => void
   /** When provided, paying a nudge lands on the focused settle card. */
   onNudgeFocus?: (tripId: string, focusKey: string) => void
+  onReview?: () => void
+  onNudgeSummary?: () => void
+  tripId?: string
+  seatId?: string
   clampNudgeMessage?: boolean
   /** Render card content without its own background/radius (for the shared carousel card). */
   bare?: boolean
 }): QuickActionCard[] {
   const { state, now, resolveNudge } = useBarkada()
   const { lang, lakads, profile, authUid, as } = state
-  const ids = { authUid, profileName: profile.name, as }
+  const scoped = !!(tripId && seatId)
+  const scopedTrips = useMemo(
+    () => (tripId ? lakads.filter((trip) => trip.id === tripId) : lakads),
+    [lakads, tripId]
+  )
+  const ids = scoped
+    ? { authUid: "", profileName: "", as: seatId }
+    : { authUid, profileName: profile.name, as }
 
   const attention = useMemo(
-    () => homeAttention(lakads, ids),
-    [lakads, authUid, profile.name, as]
+    () => homeAttention(scopedTrips, ids),
+    [scopedTrips, authUid, profile.name, as]
   )
   const tripIndex = useMemo(
-    () => new Map(lakads.map((trip) => [trip.id, trip])),
-    [lakads]
+    () => new Map(scopedTrips.map((trip) => [trip.id, trip])),
+    [scopedTrips]
   )
 
   const oweSummary = useMemo(() => {
     const names: string[] = []
     let tripCount = 0
     let openId = ""
-    for (const trip of lakads) {
+    for (const trip of scopedTrips) {
       const seat = homeSeat(trip, ids)
       if (!seat) continue
       const rows = transfers(trip).filter(
@@ -75,10 +94,10 @@ export function useQuickActions({
       count: names.length,
       tripCount,
       openId,
-      totalOwedToMe: homeTotals(lakads, ids).totalOwedToMe,
+      totalOwedToMe: homeTotals(scopedTrips, ids).totalOwedToMe,
       members: names.slice(0, 4).map((name) => ({ name })),
     }
-  }, [lakads, authUid, profile.name, as])
+  }, [scopedTrips, authUid, profile.name, as])
 
   function attentionCard(
     item: AttentionItem,
@@ -86,7 +105,11 @@ export function useQuickActions({
     index: number
   ): QuickActionCard | null {
     const openItem = () => {
-      if (item.kind === "nudge" && item.focusKey && onNudgeFocus) {
+      if (item.kind === "review" && onReview) {
+        onReview()
+        return
+      }
+      if ((item.kind === "nudge" || item.kind === "confirm") && item.focusKey && onNudgeFocus) {
         onNudgeFocus(item.tripId, item.focusKey)
         return
       }
@@ -202,7 +225,7 @@ export function useQuickActions({
           bare={bare}
           indicator={indicator}
           className="w-full"
-          title={t(lang, "homeOweSummary")
+          title={t(lang, scoped ? "tripOweSummary" : "homeOweSummary")
             .replace("{n}", String(oweSummary.count))
             .replace("{amt}", peso(oweSummary.totalOwedToMe))
             .replace("{trips}", String(oweSummary.tripCount))}
@@ -215,6 +238,10 @@ export function useQuickActions({
             <NudgeButton
               type="button"
               onClick={() => {
+                if (onNudgeSummary) {
+                  onNudgeSummary()
+                  return
+                }
                 if (oweSummary.openId) onOpenTrip(oweSummary.openId, "hatian")
               }}
             />
@@ -232,4 +259,41 @@ export function useQuickActions({
   })
 
   return cards
+}
+
+export function TripQuickActions({
+  tripId,
+  onSettle,
+  onReview,
+}: {
+  tripId: string
+  onSettle: (focusKey: string) => void
+  onReview: () => void
+}) {
+  const router = useRouter()
+  const { state, openTrip } = useBarkada()
+  const { lang, as } = state
+  const cards = useQuickActions({
+    tripId,
+    seatId: as,
+    bare: true,
+    onOpenTrip: (id, tab) => {
+      openTrip(id, tab)
+      router.push("/lakad/" + id, { transitionTypes: [HOME_TO_EXPENSE] })
+    },
+    onNudgeFocus: (_id, focusKey) => onSettle(focusKey),
+    onReview,
+    clampNudgeMessage: false,
+  })
+  if (!cards.length) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <SectionHeaderLabel label={t(lang, "homeQuickActions")} />
+      <QuickActionsCarousel
+        items={cards}
+        lang={lang}
+        label={t(lang, "homeQuickActions")}
+      />
+    </div>
+  )
 }
