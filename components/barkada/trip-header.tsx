@@ -36,7 +36,7 @@ export function TripHeader({
         aria-label={t(lang, "home")}
         className="inline-flex size-10 shrink-0 items-center justify-center rounded-header bg-card text-foreground"
       >
-        <DesignIcon name="home" className="size-5" />
+        <DesignIcon name="home" className="size-12" />
       </Link>
       <div
         className={cn(
@@ -44,7 +44,7 @@ export function TripHeader({
           "flex min-w-0 flex-1 flex-col items-center justify-center gap-2"
         )}
       >
-        <h1 className="w-full text-center font-heading text-xl font-bold text-foreground wrap-break-word">
+        <h1 className="w-full text-center font-heading text-xl font-bold wrap-break-word text-foreground">
           {tripName}
         </h1>
         <div className="inline-flex h-4 items-center justify-center gap-1.5">
@@ -54,7 +54,10 @@ export function TripHeader({
               onClick={onJoinCode}
               className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold tracking-code text-foreground"
             >
-              <DesignIcon name="link" className="size-4 shrink-0 text-muted-foreground" />
+              <DesignIcon
+                name="link"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
               {joinCode}
             </button>
           ) : null}

@@ -28,7 +28,7 @@ function IconButton({
       )}
       {...props}
     >
-      <DesignIcon name={icon} />
+      <DesignIcon name={icon} className="size-6" />
     </TallyButton>
   )
 }

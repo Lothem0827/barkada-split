@@ -8,6 +8,7 @@ import { QuickActionsCarousel } from "@/components/barkada/quick-actions-carouse
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
 import { DesignIcon } from "@/components/design-system/icons"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
+import { PendingMembersBanner } from "@/components/ui/pending-members-banner"
 import { NudgeButton } from "@/components/ui/tally-button-compose"
 import { TallyButton } from "@/components/ui/tally-button"
 import { toast } from "@/components/ui/toast"
@@ -44,6 +45,8 @@ export function useQuickActions({
   seatId,
   clampNudgeMessage = true,
   bare = false,
+  inviteCount = 0,
+  onInvite,
 }: {
   onOpenTrip: (tripId: string, tab?: "gastos" | "hatian") => void
   /** When provided, paying a nudge lands on the focused settle card. */
@@ -55,6 +58,9 @@ export function useQuickActions({
   clampNudgeMessage?: boolean
   /** Render card content without its own background/radius (for the shared carousel card). */
   bare?: boolean
+  /** Unclaimed seats in the trip; adds the Invite slide when > 0. */
+  inviteCount?: number
+  onInvite?: () => void
 }): QuickActionCard[] {
   const {
     state,
@@ -388,6 +394,21 @@ export function useQuickActions({
     if (card) cards.push(card)
   })
 
+  if (inviteCount > 0 && onInvite) {
+    cards.push({
+      key: "invite-pending",
+      render: (indicator) => (
+        <PendingMembersBanner
+          bare={bare}
+          indicator={indicator}
+          className="w-full"
+          text={t(lang, "inviteLeft").replace("{n}", String(inviteCount))}
+          onInvite={onInvite}
+        />
+      ),
+    })
+  }
+
   return cards
 }
 
@@ -395,10 +416,14 @@ export function TripQuickActions({
   tripId,
   onSettle,
   onReview,
+  inviteCount = 0,
+  onInvite,
 }: {
   tripId: string
   onSettle: (focusKey: string) => void
   onReview: () => void
+  inviteCount?: number
+  onInvite?: () => void
 }) {
   const router = useRouter()
   const { state, openTrip } = useBarkada()
@@ -416,6 +441,8 @@ export function TripQuickActions({
     onNudgeFocus: (_id, focusKey) => onSettle(focusKey),
     onReview,
     clampNudgeMessage: false,
+    inviteCount,
+    onInvite,
   })
   if (readOnly || !cards.length) return null
   return (

@@ -8,7 +8,6 @@ import { BalanceReminderBanner } from "@/components/barkada/balance-reminder-ban
 import { ExpenseItem } from "@/components/barkada/expense-item"
 import { ExpenseSyncBadge } from "@/components/barkada/expense-sync-badge"
 import { ExpenseSummaryCard } from "@/components/barkada/expense-summary-card"
-import { PendingMembersBanner } from "@/components/barkada/pending-members-banner"
 import { ViewAsBar } from "@/components/barkada/profile-sheet"
 import { TripQuickActions } from "@/components/barkada/quick-actions"
 import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
@@ -227,7 +226,7 @@ export function GastosView({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2 px-0">
         <BalanceReminderBanner trip={active} viewerId={as} now={now} />
         <ExpenseSummaryCard
@@ -239,25 +238,22 @@ export function GastosView({
           onActivity={onActivity}
           unreadActivity={unreadActivity}
         />
+      </div>
+      <div className="flex flex-col gap-2 px-0">
         <TripQuickActions
           tripId={active.id}
           onSettle={onSettle}
+          inviteCount={showInvite ? waiting.length : 0}
+          onInvite={onInvite}
           onReview={() => {
             setFilter("pending")
             listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
           }}
         />
-        {showInvite ? (
-          <PendingMembersBanner
-            lang={lang}
-            count={waiting.length}
-            onInvite={onInvite}
-          />
-        ) : null}
         {state.showTestTools ? <ViewAsBar className="px-2" /> : null}
       </div>
 
-      <section ref={listRef} className="mt-6 flex flex-col gap-2">
+      <section ref={listRef} className="flex flex-col gap-2">
         <SectionHeaderLabel
           label={`${t(lang, "gastos")} (${filtered.length})`}
           action={<TripFilterButton onClick={() => setFilterOpen(true)} />}

@@ -193,11 +193,15 @@ export function DesignIcon({
   const svgProps = { ...props }
   delete svgProps.children
 
+  const hasSizeClass = className
+    ? /(?:^|\s)(?:[a-z0-9-]+:)?(?:size|w|h)-/.test(className)
+    : false
+
   return (
     <svg
       viewBox={`${icon.x} 0 24 24`}
-      width={size}
-      height={size}
+      width={hasSizeClass ? undefined : size}
+      height={hasSizeClass ? undefined : size}
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       {...svgProps}
