@@ -20,7 +20,7 @@ export function CardPanel() {
               <CardTitle>Default card</CardTitle>
               <CardDescription>Header, content, footer</CardDescription>
               <CardAction>
-                <Button size="xs" variant="ghost">
+                <Button size="sm" variant="ghost">
                   Edit
                 </Button>
               </CardAction>

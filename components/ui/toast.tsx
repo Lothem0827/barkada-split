@@ -112,7 +112,7 @@ function ToastAction({
 function ToastClose({
   className,
   children,
-  render = <Button variant="ghost" size="icon-sm" />,
+  render = <Button variant="ghost" size="sm" className="size-7 px-0" />,
   ...props
 }: ToastPrimitive.Close.Props) {
   return (

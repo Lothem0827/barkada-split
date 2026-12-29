@@ -24,7 +24,7 @@ function BottomNavigationBar({
   return (
     <div
       data-slot="bottom-navigation-bar"
-      className={cn("flex items-center gap-3", className)}
+      className={cn("flex items-center justify-center gap-3", className)}
     >
       <TripTabNavigation value={value} onValueChange={onValueChange} />
       {onAdd ? (

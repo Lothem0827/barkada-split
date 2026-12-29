@@ -42,7 +42,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen bg-surface">
+      <div className="w-full bg-surface">
         <Story />
       </div>
     ),
@@ -86,7 +86,7 @@ export const Default = meta.story({
   play: async ({ canvas, canvasElement, userEvent, args }) => {
     const header = canvasElement.querySelector('[data-slot="header"]')
     await expect(header).toBeTruthy()
-    await expect(header!.getBoundingClientRect().width).toBe(window.innerWidth)
+    await expect(header!.getBoundingClientRect().width).toBe(window.innerWidth - 24)
 
     if (args.variant === "left") {
       await expect(

@@ -486,10 +486,10 @@ export function HatianView({
                 ["overdue", "filterOverdue"],
               ] as const
             ).map(([value, key]) => (
-              <Button
+              <Button className="w-full"
                 key={value}
                 variant={settleFilter === value ? "default" : "outline"}
-                size="cta"
+                size="lg"
                 onClick={() => {
                   setSettleFilter(value)
                   setSettleFilterOpen(false)
@@ -515,10 +515,10 @@ export function HatianView({
                 ["delayed", "filterDelayed"],
               ] as const
             ).map(([value, key]) => (
-              <Button
+              <Button className="w-full"
                 key={value}
                 variant={historyFilter === value ? "default" : "outline"}
-                size="cta"
+                size="lg"
                 onClick={() => {
                   setHistoryFilter(value)
                   setHistoryFilterOpen(false)
@@ -698,12 +698,12 @@ function NudgeCooldownSheet({
             {formatNudgeCooldown(remaining)}
           </p>
           {ready ? (
-            <Button type="button" size="cta" onClick={onNudgeNow}>
+            <Button className="w-full" type="button" size="lg" onClick={onNudgeNow}>
               <DesignIcon name="nudge" data-icon="inline-start" />
               {t(lang, "nudgeNow")}
             </Button>
           ) : (
-            <Button type="button" size="cta" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button className="w-full" type="button" size="lg" variant="outline" onClick={() => onOpenChange(false)}>
               {t(lang, "nudgeLater")}
             </Button>
           )}
@@ -786,7 +786,7 @@ function NudgeComposer({
                   <Button
                     key={item.id}
                     type="button"
-                    size="xs"
+                    size="sm"
                     variant={active ? "default" : "outline"}
                     aria-pressed={active}
                     className="h-8 rounded-full px-3 text-xs font-semibold"
@@ -829,9 +829,9 @@ function NudgeComposer({
       </div>
 
       <DrawerFooter>
-        <Button
+        <Button className="w-full"
           type="button"
-          size="cta"
+          size="lg"
           disabled={nudgeLocked}
           onClick={() => onNudge(outgoing)}
         >
@@ -844,7 +844,8 @@ function NudgeComposer({
         </Button>
         <CopyAction
           variant="outline"
-          size="cta"
+          size="lg"
+          className="w-full"
           copiedLabel={t(lang, "copyDone")}
           onCopy={() => onCopy(outgoing)}
         >

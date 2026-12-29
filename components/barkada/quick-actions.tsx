@@ -6,10 +6,9 @@ import { useRouter } from "next/navigation"
 import { NudgeBanner } from "@/components/barkada/nudge-banner"
 import { QuickActionsCarousel } from "@/components/barkada/quick-actions-carousel"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
-import { DesignIcon } from "@/components/design-system/icons"
+import { ChevronIconButton } from "@/components/ui/icon-button"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
 import { PendingMembersBanner } from "@/components/ui/pending-members-banner"
-import { NudgeButton } from "@/components/ui/tally-button-compose"
 import { TallyButton } from "@/components/ui/tally-button"
 import { toast } from "@/components/ui/toast"
 import { peso, transfers } from "@/lib/calc"
@@ -27,7 +26,7 @@ import { HOME_TO_EXPENSE } from "@/lib/view-transitions"
 
 export type QuickActionCard = {
   key: string
-  /** `indicator` is rendered above the action button on the shared-card variant. */
+  /** `indicator` is rendered by the shared-card variant when multiple quick actions exist. */
   render: (indicator?: ReactNode) => ReactNode
 }
 
@@ -175,6 +174,9 @@ export function useQuickActions({
             bare={bare}
             indicator={indicator}
             className="w-full"
+            label={t(lang, "seatRequestsTitle")}
+            icon="friends"
+            iconClassName="text-brand"
             title={t(lang, "homeSeatRequestRow")
               .replace("{name}", requester)
               .replace("{trip}", trip.name)}
@@ -238,6 +240,9 @@ export function useQuickActions({
             bare={bare}
             indicator={indicator}
             className="w-full"
+            label={t(lang, "treasurer")}
+            icon="approvalUnlocked"
+            iconClassName="text-brand"
             title={t(lang, "crownRequestTitle").replace("{name}", sender)}
             subtitle={trip.name}
             action={
@@ -288,21 +293,22 @@ export function useQuickActions({
             bare={bare}
             indicator={indicator}
             className="w-full"
+            label={t(lang, "homeConfirmCta")}
+            icon="expenses"
+            iconClassName="text-brand"
             title={t(lang, "homePayRow")
               .replace("{name}", memberName(trip, item.fromId || ""))
               .replace("{amt}", peso(item.amount || 0))
               .replace("{trip}", trip.name)}
             subtitle={trip.name}
             action={
-              <TallyButton
-                type="button"
-                variant="secondary"
-                size="sm"
+              <ChevronIconButton
+                size="lg"
+                aria-label={t(lang, "homeConfirmCta")}
+                aria-expanded={undefined}
+                className="-rotate-90"
                 onClick={openItem}
-              >
-                <DesignIcon name="expenses" data-icon="inline-start" />
-                {t(lang, "homeConfirmCta")}
-              </TallyButton>
+              />
             }
           />
         ),
@@ -317,6 +323,9 @@ export function useQuickActions({
             bare={bare}
             indicator={indicator}
             className="w-full"
+            label={t(lang, "approvalKind")}
+            icon="review"
+            iconClassName="text-brand"
             title={
               item.fromId && item.expenseTitle
                 ? t(lang, "homeEditReviewRow")
@@ -333,15 +342,13 @@ export function useQuickActions({
             }
             subtitle={trip.name}
             action={
-              <TallyButton
-                type="button"
-                variant="secondary"
-                size="sm"
+              <ChevronIconButton
+                size="lg"
+                aria-label={t(lang, "homeReviewCta")}
+                aria-expanded={undefined}
+                className="-rotate-90"
                 onClick={openItem}
-              >
-                <DesignIcon name="review" data-icon="inline-start" />
-                {t(lang, "homeReviewCta")}
-              </TallyButton>
+              />
             }
           />
         ),
@@ -361,6 +368,8 @@ export function useQuickActions({
           bare={bare}
           indicator={indicator}
           className="w-full"
+          label={t(lang, "remind")}
+          icon="nudge"
           title={t(lang, scoped ? "tripOweSummary" : "homeOweSummary")
             .replace("{n}", String(oweSummary.count))
             .replace("{amt}", peso(oweSummary.totalOwedToMe))
@@ -371,8 +380,11 @@ export function useQuickActions({
             String(oweSummary.count)
           )}
           action={
-            <NudgeButton
-              type="button"
+            <ChevronIconButton
+              size="lg"
+              aria-label={t(lang, "remind")}
+              aria-expanded={undefined}
+              className="-rotate-90"
               onClick={() => {
                 if (onNudgeSummary) {
                   onNudgeSummary()

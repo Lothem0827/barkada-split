@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 
 import { DesignIcon } from "@/components/design-system/icons"
+import { Amount } from "@/components/ui/amount"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { TallyButton } from "@/components/ui/tally-button"
 import { peso } from "@/lib/calc"
@@ -75,9 +76,7 @@ function ExpenseSummarySheet({
           ))}
         </div>
         <div className="flex flex-col items-center gap-1">
-          <p className="font-sans text-5xl leading-none font-semibold tracking-tight text-brand-strong">
-            {peso(amountCents)}
-          </p>
+          <Amount tone="primary">{peso(amountCents)}</Amount>
           <p className="font-sans text-base leading-normal font-medium text-text-heading">
             {title}
           </p>

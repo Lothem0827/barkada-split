@@ -634,9 +634,9 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                     <div className="flex flex-col gap-2">
                       <p className="text-sm">{t(lang, "delTripWarn").replace("{name}", live.name)}</p>
                       <div className="flex gap-2">
-                        <Button
+                        <Button className="flex-1"
                           variant="destructive"
-                          size="dock"
+                          size="lg"
                           onClick={() => {
                             const result = deleteTrip(live.id)
                             notify(result.message)
@@ -647,9 +647,9 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                           <DesignIcon name="delete" className="size-4" aria-hidden />
                           {t(lang, "delTripYes")}
                         </Button>
-                        <Button
-                          variant="inverse"
-                          size="dock"
+                        <Button className="flex-1"
+                          variant="secondary"
+                          size="lg"
                           onClick={() => setConfirmingDelete(false)}
                         >
                           {t(lang, "cancel")}
@@ -659,8 +659,8 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                   ) : (
                     <Button
                       variant="destructive"
-                      size="dock"
-                      className="w-full"
+                      size="lg"
+                      className="w-full flex-1"
                       onClick={() => setConfirmingDelete(true)}
                     >
                       <DesignIcon name="delete" className="size-4" aria-hidden />
@@ -709,11 +709,11 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
           </p>
         ) : (
           <div className="flex w-full gap-2">
-            <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
+            <Button className="flex-1" type="button" variant="secondary" size="lg" onClick={resetDrafts}>
               <DesignIcon name="reset" className="size-4" aria-hidden />
               {t(lang, "resetPrefs")}
             </Button>
-            <Button type="button" variant="brand" size="dock" onClick={saveAll}>
+            <Button className="flex-1" type="button" variant="primary" size="lg" onClick={saveAll}>
               <DesignIcon name="save" className="size-4" aria-hidden />
               {t(lang, "save")}
             </Button>
@@ -755,7 +755,7 @@ function LockedDeleteCard({
           <li>{t(lang, "delTripUnconfirmed").replace("{n}", String(status.unconfirmedPaymentCount))}</li>
         ) : null}
       </ul>
-      <Button type="button" variant="secondary" size="dock" className="w-full" onClick={onGoReview}>
+      <Button type="button" variant="secondary" size="lg" className="w-full flex-1" onClick={onGoReview}>
         {t(lang, "delTripGoSettle")}
       </Button>
     </div>

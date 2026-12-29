@@ -9,6 +9,12 @@ export default defineMain({
     "@storybook/addon-docs"
   ],
   "framework": "@storybook/nextjs-vite",
+  "storySorts": [
+    {
+      "order": ["Overview", "*"],
+      "method": "alphabetical"
+    }
+  ],
   "staticDirs": [
     "../public"
   ]

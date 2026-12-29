@@ -20,7 +20,7 @@ export function AlertPanel() {
             <AlertTitle>Default</AlertTitle>
             <AlertDescription>Trip balance updated.</AlertDescription>
             <AlertAction>
-              <Button size="xs" variant="outline">
+              <Button size="sm" variant="outline">
                 OK
               </Button>
             </AlertAction>

@@ -140,7 +140,7 @@ export function SettlementCard({
         {cta === "confirm" && onConfirm ? (
           <Button
             type="button"
-            size="cta"
+            size="lg"
             disabled={payBusy}
             onClick={onConfirm}
             className="w-full rounded-full bg-meter-others text-white hover:bg-meter-others/90"
@@ -153,7 +153,7 @@ export function SettlementCard({
         {cta === "ivePaid" && onMarkPaid ? (
           <Button
             type="button"
-            size="cta"
+            size="lg"
             disabled={payBusy}
             onClick={onMarkPaid}
             className="w-full rounded-full"

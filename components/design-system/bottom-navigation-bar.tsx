@@ -26,13 +26,15 @@ export function BottomNavigationBarPanel() {
     >
       <InteractiveRow className="w-full">
         <PreviewFrame className="border-0 bg-surface">
-          <Sample name="BottomNavigationBar">
-            <BottomNavigationBar
-              value={tab}
-              onValueChange={setTab}
-              onAdd={() => setAdds((n) => n + 1)}
-            />
-          </Sample>
+          <div className="flex justify-center">
+            <Sample name="BottomNavigationBar">
+              <BottomNavigationBar
+                value={tab}
+                onValueChange={setTab}
+                onAdd={() => setAdds((n) => n + 1)}
+              />
+            </Sample>
+          </div>
           <p className="mt-2 text-2xs text-muted-foreground">
             tab: {tab} · adds: {adds}
           </p>
@@ -41,9 +43,11 @@ export function BottomNavigationBarPanel() {
       {TABS.map((value) => (
         <StateRow key={value} label={value} className="w-full">
           <PreviewFrame className="border-0 bg-surface">
-            <Sample name="BottomNavigationBar">
-              <BottomNavigationBar value={value} onAdd={() => undefined} />
-            </Sample>
+            <div className="flex justify-center">
+              <Sample name="BottomNavigationBar">
+                <BottomNavigationBar value={value} onAdd={() => undefined} />
+              </Sample>
+            </div>
           </PreviewFrame>
         </StateRow>
       ))}

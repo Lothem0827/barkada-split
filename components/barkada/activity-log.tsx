@@ -223,10 +223,10 @@ export function ActivityLogCard({
           </DrawerHeader>
           <div className="flex flex-col gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
             {FILTERS.map((pill) => (
-              <Button
+              <Button className="w-full"
                 key={pill.id}
                 variant={filter === pill.id ? "default" : "outline"}
-                size="cta"
+                size="lg"
                 onClick={() => {
                   setFilter(pill.id)
                   setFilterOpen(false)

@@ -36,7 +36,7 @@ export function WrappedCta({
 
   if (variant === "activity") {
     return (
-      <Button size="cta" onClick={onOpen}>
+      <Button className="w-full" size="lg" onClick={onOpen}>
         <SparklesIcon data-icon="inline-start" />
         {t(lang, "wrappedReceiptCta")}
       </Button>
@@ -64,7 +64,7 @@ export function WrappedCta({
 
   if (variant === "celebrate") {
     return (
-      <Button size="cta" className="min-h-[46px]" onClick={onOpen}>
+      <Button size="lg" className="min-h-[46px] w-full" onClick={onOpen}>
         <ReceiptIcon data-icon="inline-start" />
         {t(lang, "wrappedOpenCta")}
       </Button>

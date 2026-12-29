@@ -36,8 +36,9 @@ export function TaliStrip({
       </p>
       <Button
         type="button"
-        size="icon-xs"
+        size="sm"
         variant="ghost"
+        className="size-6 px-0"
         aria-label={t(lang, "taliCycle")}
         onClick={() => setCycle((value) => value + 1)}
       >

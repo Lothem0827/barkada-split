@@ -20,7 +20,7 @@ export type QuickActionCarouselItem = {
 }
 
 /**
- * One full-width quick-action card with swipeable content and dot indicators.
+ * One full-width quick-action card with swipeable content and a segmented pager.
  * The card frame stays put while the slides move under it. Every slide fills
  * the tallest slide's height so the card never resizes while swiping.
  */
@@ -160,14 +160,14 @@ export function QuickActionsCarousel({
                 .replace("{total}", String(count))}
               aria-current={isActive ? "true" : undefined}
               onClick={() => goTo(index)}
-              className="group flex h-5 items-center justify-center px-0.5 outline-none"
+              className="group flex h-5 items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span
                 className={cn(
-                  "block h-1.5 rounded-full transition-all duration-200 motion-reduce:transition-none",
+                  "block h-2 rounded-md transition-[width,background-color] duration-200 motion-reduce:transition-none",
                   isActive
-                    ? "w-5 bg-brand"
-                    : "w-1.5 bg-border group-hover:bg-muted-foreground/50 group-focus-visible:ring-3 group-focus-visible:ring-ring/50"
+                    ? "w-6 bg-meter-brand"
+                    : "w-2 bg-meter-track group-hover:bg-icon-sub/50"
                 )}
               />
             </button>
@@ -183,7 +183,7 @@ export function QuickActionsCarousel({
       aria-label={label}
       tabIndex={count > 1 ? 0 : undefined}
       onKeyDown={onKeyDown}
-      className="relative w-full overflow-hidden rounded-4xl bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="relative w-full overflow-hidden rounded-4xl border border-card-stroke bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <div
         ref={viewportRef}

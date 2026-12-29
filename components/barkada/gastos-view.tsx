@@ -337,10 +337,10 @@ export function GastosView({
                 ["approved", "filterApproved"],
               ] as const
             ).map(([value, key]) => (
-              <Button
+              <Button className="w-full"
                 key={value}
                 variant={filter === value ? "default" : "outline"}
-                size="cta"
+                size="lg"
                 onClick={() => {
                   setFilter(value)
                   setFilterOpen(false)
@@ -368,8 +368,8 @@ export function GastosView({
             </DrawerHeader>
             <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
               {menuProps.onEdit ? (
-                <Button
-                  size="cta"
+                <Button className="w-full"
+                  size="lg"
                   variant="outline"
                   onClick={() => {
                     setMenuId(null)

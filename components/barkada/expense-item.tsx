@@ -426,8 +426,8 @@ export function ExpenseItem({
             </DrawerHeader>
             <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
               {onEdit ? (
-                <Button
-                  size="cta"
+                <Button className="w-full"
+                  size="lg"
                   variant="outline"
                   onClick={() => {
                     setMenuOpen(false)

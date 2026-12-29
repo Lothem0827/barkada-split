@@ -29,7 +29,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen bg-surface">
+      <div className="w-full bg-surface">
         <Story />
       </div>
     ),
@@ -40,7 +40,7 @@ export const Default = meta.story({
   play: async ({ canvas, canvasElement, userEvent, args }) => {
     const hero = canvasElement.querySelector('[data-slot="amount-hero-inner"]')
     await expect(hero).toBeTruthy()
-    await expect(hero!.getBoundingClientRect().width).toBe(window.innerWidth)
+    await expect(hero!.getBoundingClientRect().width).toBe(window.innerWidth - 24)
     await userEvent.click(
       canvas.getByRole("button", { name: "You’re owed" })
     )

@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 
-import { DesignIcon } from "@/components/design-system/icons"
 import {
   InteractiveRow,
   PreviewFrame,
@@ -10,24 +9,13 @@ import {
   Section,
   StateRow,
 } from "@/components/design-system/section"
+import { DropdownSelect } from "@/components/ui/dropdown-select"
+import { SeeAllButton } from "@/components/ui/see-all-button"
 import { SectionHeaderLabel } from "@/components/ui/section-header-label"
-import { TallyButton } from "@/components/ui/tally-button"
-
-function FilterAction({ onClick }: { onClick?: () => void }) {
-  return (
-    <TallyButton
-      variant="ghost"
-      className="h-6 gap-1.5 px-0 text-base text-icon-dark-fill hover:text-icon-dark-fill/80"
-      onClick={onClick}
-    >
-      <DesignIcon name="filter" size={14} className="size-3.5" />
-      Filter by
-    </TallyButton>
-  )
-}
 
 export function SectionHeaderLabelPanel() {
   const [last, setLast] = useState("none")
+  const [scope, setScope] = useState("All expenses")
 
   return (
     <Section
@@ -39,17 +27,38 @@ export function SectionHeaderLabelPanel() {
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="SectionHeaderLabel" className="w-full">
             <SectionHeaderLabel
-              label="Expenses (3)"
-              action={<FilterAction onClick={() => setLast("filter")} />}
+              label="Quick Actions"
+              action={<SeeAllButton onClick={() => setLast("see all")} />}
             />
           </Sample>
           <p className="px-2 pt-2 text-2xs text-muted-foreground">last: {last}</p>
+        </PreviewFrame>
+        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
+          <Sample name="SectionHeaderLabel" className="w-full">
+            <SectionHeaderLabel
+              label="All expenses"
+              action={
+                <DropdownSelect
+                  label={scope}
+                  onClick={() =>
+                    setScope((prev) =>
+                      prev === "All expenses" ? "Pending" : "All expenses"
+                    )
+                  }
+                />
+              }
+            />
+          </Sample>
+          <p className="px-2 pt-2 text-2xs text-muted-foreground">scope: {scope}</p>
         </PreviewFrame>
       </InteractiveRow>
       <StateRow label="default" className="w-full">
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="SectionHeaderLabel" className="w-full">
-            <SectionHeaderLabel label="Expenses (3)" action={<FilterAction />} />
+            <SectionHeaderLabel
+              label="Quick Actions"
+              action={<SeeAllButton />}
+            />
           </Sample>
         </PreviewFrame>
       </StateRow>
@@ -59,7 +68,7 @@ export function SectionHeaderLabelPanel() {
             <SectionHeaderLabel
               swap
               label="Expenses (3)"
-              action={<FilterAction />}
+              action={<SeeAllButton />}
             />
           </Sample>
         </PreviewFrame>

@@ -103,10 +103,10 @@ export function NudgeBanner({
         </div>
         <Button
           type="button"
-          size="icon-sm"
+          size="sm"
           variant="ghost"
           aria-label={t(lang, "nudgeClose")}
-          className="-mt-1.5 -mr-1.5 shrink-0 rounded-full text-muted-foreground"
+          className="-mt-1.5 -mr-1.5 size-7 shrink-0 rounded-full px-0 text-muted-foreground"
           onClick={onClose}
         >
           <DesignIcon name="close" className="size-4" aria-hidden />

@@ -49,10 +49,10 @@ export default function NotFound() {
             }}
           />
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button size="cta" onClick={join}>
+          <Button className="w-full" size="lg" onClick={join}>
             Join trip
           </Button>
-          <Button size="cta" variant="outline" onClick={() => router.push("/")}>
+          <Button className="w-full" size="lg" variant="outline" onClick={() => router.push("/")}>
             <DesignIcon name="home" data-icon="inline-start" />
             Back home
           </Button>

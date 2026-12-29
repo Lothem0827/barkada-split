@@ -76,8 +76,8 @@ export function HatianActionSheet({
           <p className="text-sm text-muted-foreground">{fmtAgo(current.ts, now, lang)}</p>
           {showConfirm ? (
             <Button
-              size="cta"
-              className="min-h-[46px]"
+              size="lg"
+              className="min-h-[46px] w-full"
               disabled={busy}
               onClick={() => {
                 if (busyRef.current) return

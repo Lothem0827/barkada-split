@@ -9,6 +9,16 @@ const meta = preview.meta({
     label: "Siargao Trip",
     onClick: fn(),
   },
+  argTypes: {
+    size: {
+      control: "radio",
+      options: ["default", "large"],
+    },
+    iconPosition: {
+      control: "radio",
+      options: ["left", "right"],
+    },
+  },
   globals: {
     backgrounds: { value: "background" },
   },

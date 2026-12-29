@@ -3,6 +3,7 @@
 import type { ComponentProps, ReactNode } from "react"
 
 import { DesignIcon } from "@/components/design-system/icons"
+import { Amount } from "@/components/ui/amount"
 import { cn } from "cn"
 
 function AmountCard({
@@ -39,27 +40,33 @@ function AmountCard({
           type="button"
           aria-label={photoLabel}
           onClick={onPhoto}
-          className="relative size-20 overflow-hidden rounded-form-field bg-fill-focus-ring outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="relative flex size-photo-button shrink-0 items-center justify-center rounded-4xl bg-fill-brand-muted outline-4 -outline-offset-4 outline-white focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {src ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={src} alt="" className="size-full object-cover object-center" />
+            <img
+              src={src}
+              alt=""
+              className="size-full rounded-4xl object-cover object-center"
+            />
           ) : (
             <DesignIcon
               name="image"
               aria-hidden
-              className="absolute inset-0 m-auto size-6 text-button-primary"
+              className="size-6 text-brand-strong"
             />
           )}
-          <span className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-background">
-            <DesignIcon name="plus" aria-hidden className="size-3 text-text-heading" />
+          <span className="absolute right-0 bottom-0 flex size-6 items-center justify-center rounded-full bg-white">
+            <DesignIcon
+              name="plus"
+              aria-hidden
+              className="size-3.5 text-icon-dark-fill"
+            />
           </span>
         </button>
       ) : null}
-      <div className="flex flex-col items-center gap-1">
-        <div className="font-sans text-5xl leading-none font-semibold tracking-tight text-brand-strong">
-          {amount}
-        </div>
+      <div className="flex flex-col items-center gap-3">
+        <Amount tone="primary">{amount}</Amount>
         <p className="font-sans text-base leading-normal font-medium text-text-heading">
           {label}
         </p>

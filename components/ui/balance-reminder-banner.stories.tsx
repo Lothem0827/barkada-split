@@ -16,7 +16,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen">
+      <div className="w-full">
         <Story />
       </div>
     ),
@@ -29,7 +29,7 @@ export const Default = meta.story({
       '[data-slot="balance-reminder-banner"]'
     )
     await expect(banner).toBeTruthy()
-    await expect(banner!.getBoundingClientRect().width).toBe(window.innerWidth)
+    await expect(banner!.getBoundingClientRect().width).toBe(window.innerWidth - 24)
     await expect(canvas.getByText(/Mel, Bayad muna tayo/)).toBeVisible()
   },
 })

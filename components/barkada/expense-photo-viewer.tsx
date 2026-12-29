@@ -46,7 +46,7 @@ export function ExpensePhotoViewer({
       <Button
         type="button"
         variant="outline"
-        size="touch"
+        size="md"
         className="absolute top-4 right-4"
         aria-label={t(lang, "closePhotos")}
         onClick={onClose}
@@ -94,7 +94,7 @@ export function ExpensePhotoViewer({
           <Button
             type="button"
             variant="outline"
-            size="touch"
+            size="md"
             aria-label={t(lang, "prevPhoto")}
             onClick={() => onIndexChange((index - 1 + total) % total)}
           >
@@ -103,7 +103,7 @@ export function ExpensePhotoViewer({
           <Button
             type="button"
             variant="outline"
-            size="touch"
+            size="md"
             aria-label={t(lang, "nextPhoto")}
             onClick={() => onIndexChange((index + 1) % total)}
           >

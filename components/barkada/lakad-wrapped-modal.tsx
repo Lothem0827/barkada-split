@@ -459,11 +459,11 @@ function LakadWrappedStory({
                 </p>
                 <Button
                   type="button"
-                  size="icon"
+                  size="md"
                   variant="ghost"
                   data-story-stop=""
                   className={cn(
-                    "size-9 rounded-full",
+                    "size-9 rounded-full px-0",
                     dark ? "bg-icon-light-fill/15 text-icon-light-fill" : "bg-icon-dark-fill/10 text-text-heading"
                   )}
                   aria-label={paused ? t(lang, "wrappedPlay") : t(lang, "wrappedPause")}
@@ -476,11 +476,11 @@ function LakadWrappedStory({
                 </Button>
                 <Button
                   type="button"
-                  size="icon"
+                  size="md"
                   variant="ghost"
                   data-story-stop=""
                   className={cn(
-                    "size-9 rounded-full",
+                    "size-9 rounded-full px-0",
                     dark ? "bg-icon-light-fill/15 text-icon-light-fill" : "bg-icon-dark-fill/10 text-text-heading"
                   )}
                   aria-label={t(lang, "wrappedClose")}

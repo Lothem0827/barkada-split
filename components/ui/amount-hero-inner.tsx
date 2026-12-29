@@ -62,10 +62,7 @@ function AmountHeroInner({
       )}
       {...props}
     >
-      <DropdownSelect
-        label={VARIANT_LABEL[variant]}
-        onClick={onSelect}
-      />
+      <DropdownSelect label={VARIANT_LABEL[variant]} onClick={onSelect} />
       <div
         className={cn(
           "flex w-full items-center justify-between",

@@ -187,7 +187,7 @@ export function WrappedCard({
         {interactive ? (
           <Button
             type="button"
-            size="xs"
+            size="sm"
             variant="outline"
             className="mx-auto mt-2 flex border-paper-line bg-transparent text-paper-ink hover:bg-paper-ink/5"
             data-story-stop=""

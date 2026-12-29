@@ -18,7 +18,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen">
+      <div className="w-full">
         <Story />
       </div>
     ),

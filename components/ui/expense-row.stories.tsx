@@ -19,7 +19,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen">
+      <div className="w-full">
         <Story />
       </div>
     ),
@@ -30,7 +30,7 @@ export const Default = meta.story({
   play: async ({ canvas, canvasElement }) => {
     const row = canvasElement.querySelector('[data-slot="expense-row"]')
     await expect(row).toBeTruthy()
-    await expect(row!.getBoundingClientRect().width).toBe(window.innerWidth)
+    await expect(row!.getBoundingClientRect().width).toBe(window.innerWidth - 24)
     await expect(canvas.getByText("Burger")).toBeVisible()
     await expect(canvas.getByText("Carl paid • Even split")).toBeVisible()
     await expect(canvas.getByText("₱10.00")).toBeVisible()

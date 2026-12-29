@@ -2,8 +2,10 @@
 
 import { ActiveFilterPanel } from "@/components/design-system/active-filter"
 import { AlertPanel } from "@/components/design-system/alert"
+import { AmountPanel } from "@/components/design-system/amount"
 import { AmountDisplayPanel } from "@/components/design-system/amount-display"
 import { AvatarsPanel } from "@/components/design-system/avatars"
+import { BalanceHeroPanel } from "@/components/design-system/balance-hero"
 import { BalanceReminderBannerPanel } from "@/components/design-system/balance-reminder-banner"
 import { BadgesPanel } from "@/components/design-system/badges"
 import { ButtonsPanel } from "@/components/design-system/buttons"
@@ -13,6 +15,7 @@ import { DetailsAccordionPanel } from "@/components/design-system/details-accord
 import { DrawerPanel } from "@/components/design-system/drawer"
 import { DropdownSelectPanel } from "@/components/design-system/dropdown-select"
 import { EmptyPanel } from "@/components/design-system/empty"
+import { ExpenseDescriptionFieldPanel } from "@/components/design-system/expense-description-field"
 import { ExpenseItemsCardPanel } from "@/components/design-system/expense-items-card"
 import { ExpenseSummaryRowPanel } from "@/components/design-system/expense-summary-row"
 import { ExpenseTicketPanel } from "@/components/design-system/expense-ticket"
@@ -48,6 +51,7 @@ const NAV = [
   { href: "#avatar", label: "Avatar" },
   { href: "#checkbox-switch-toggle", label: "Checkbox · Switch · Toggle" },
   { href: "#input-field", label: "Input · Textarea · Field · Label" },
+  { href: "#expense-description-field", label: "Expense description field" },
   { href: "#select", label: "Select" },
   { href: "#dropdown-select", label: "Dropdown select" },
   { href: "#select-chip", label: "Select chip" },
@@ -60,6 +64,7 @@ const NAV = [
   { href: "#tabs", label: "Tabs" },
   { href: "#toast", label: "Toast" },
   { href: "#separator", label: "Separator" },
+  { href: "#amount", label: "Amount" },
   { href: "#amount-display", label: "Amount display" },
   { href: "#odometer-amount", label: "Odometer amount" },
   { href: "#payment-direction-indicator", label: "Payment direction indicator" },
@@ -77,6 +82,7 @@ const NAV = [
   { href: "#balance-reminder-banner", label: "Balance reminder banner" },
   { href: "#member-count-badge", label: "Member count badge" },
   { href: "#quick-action-banner", label: "Quick action banner" },
+  { href: "#balance-hero", label: "Balance hero" },
   { href: "#balance-summary-panel", label: "Balance summary" },
 ] as const
 
@@ -124,6 +130,7 @@ export function DesignSystemGallery() {
           <AvatarsPanel />
           <SelectionControlsPanel />
           <FormControlsPanel />
+          <ExpenseDescriptionFieldPanel />
           <SelectPanel />
           <DropdownSelectPanel />
           <SelectChipPanel />
@@ -136,6 +143,7 @@ export function DesignSystemGallery() {
           <TabsPanel />
           <ToastPanel />
           <SeparatorPanel />
+          <AmountPanel />
           <AmountDisplayPanel />
           <OdometerAmountPanel />
           <PaymentDirectionIndicatorPanel />
@@ -153,6 +161,7 @@ export function DesignSystemGallery() {
           <BalanceReminderBannerPanel />
           <MemberCountBadgePanel />
           <QuickActionBannerPanel />
+          <BalanceHeroPanel />
           <BalanceSummaryGallery />
         </div>
       </main>

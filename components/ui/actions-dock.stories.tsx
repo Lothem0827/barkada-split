@@ -30,7 +30,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen">
+      <div className="w-full">
         <Story />
       </div>
     ),
@@ -41,7 +41,7 @@ export const Default = meta.story({
   play: async ({ canvas, canvasElement, userEvent }) => {
     const dock = canvasElement.querySelector('[data-slot="actions-dock"]')
     await expect(dock).toBeTruthy()
-    await expect(dock!.getBoundingClientRect().width).toBe(window.innerWidth)
+    await expect(dock!.getBoundingClientRect().width).toBe(window.innerWidth - 24)
     const join = canvas.getByRole("button", { name: "Join with code" })
     const add = canvas.getByRole("button", { name: "Add new trip" })
     await expect(join).toBeVisible()

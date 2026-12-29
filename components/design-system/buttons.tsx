@@ -42,29 +42,15 @@ const TALLY_BUTTON_SIZES = ["sm", "md", "lg"] as const
 
 const BUTTON_VARIANTS = [
   "default",
+  "primary",
   "outline",
   "secondary",
   "ghost",
   "destructive",
   "link",
-  "brand",
-  "inverse",
-  "brandLink",
 ] as const
 
-const BUTTON_SIZES = [
-  "default",
-  "xs",
-  "sm",
-  "lg",
-  "touch",
-  "cta",
-  "dock",
-  "icon",
-  "icon-xs",
-  "icon-sm",
-  "icon-lg",
-] as const
+const BUTTON_SIZES = ["sm", "md", "lg"] as const
 
 function ChevronIconDemo() {
   const [open, setOpen] = useState(false)
@@ -150,22 +136,14 @@ export function ButtonsPanel() {
         </StateRow>
       ))}
       <StateRow label="button · sizes">
-        {BUTTON_SIZES.map((size) =>
-          size.startsWith("icon") ? (
-            <Sample key={size} name="Button">
-              <Button size={size} aria-label={`${size} button`}>
-                <DesignIcon name="plus" />
-              </Button>
-            </Sample>
-          ) : (
-            <Sample key={size} name="Button">
-              <Button size={size}>
-                <DesignIcon name="plus" data-icon="inline-start" />
-                Text
-              </Button>
-            </Sample>
-          )
-        )}
+        {BUTTON_SIZES.map((size) => (
+          <Sample key={size} name="Button">
+            <Button size={size}>
+              <DesignIcon name="plus" data-icon="inline-start" />
+              Text
+            </Button>
+          </Sample>
+        ))}
       </StateRow>
       <StateRow label="button · disabled">
         <Sample name="Button">

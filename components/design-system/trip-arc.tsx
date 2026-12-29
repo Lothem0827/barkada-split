@@ -10,11 +10,11 @@ import {
 import { TripArc, type TripArcItem } from "@/components/ui/trip-arc"
 
 const TRIPS: TripArcItem[] = [
-  { id: "elyu", name: "Elyu Trip", netCents: 4800 },
-  { id: "siargao", name: "Siargao Trip", netCents: 19167 },
-  { id: "baguio", name: "Baguio Trip", netCents: -2050 },
-  { id: "boracay", name: "Boracay Trip", netCents: 1200 },
-  { id: "cebu", name: "Cebu Trip", netCents: -800 },
+  { id: "elyu", name: "Elyu Trip", netCents: 4800, totalCents: 120000 },
+  { id: "siargao", name: "Siargao Trip", netCents: 19167, totalCents: 480000 },
+  { id: "baguio", name: "Baguio Trip", netCents: -2050, totalCents: 80000 },
+  { id: "boracay", name: "Boracay Trip", netCents: 1200, totalCents: 150000 },
+  { id: "cebu", name: "Cebu Trip", netCents: -800, totalCents: 60000 },
 ]
 
 export function TripArcPanel() {

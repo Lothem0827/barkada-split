@@ -19,7 +19,7 @@ function SeeAllButton({
       size="sm"
       data-slot="see-all-button"
       className={cn(
-        "font-medium text-text-subtitle hover:text-text-subtitle/80",
+        "h-5 gap-1.5 px-0 text-sm leading-5 font-medium text-text-subtitle hover:text-text-subtitle/80",
         className
       )}
       {...props}

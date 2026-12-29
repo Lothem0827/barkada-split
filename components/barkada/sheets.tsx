@@ -157,7 +157,7 @@ export function MemberSheet({
           </FieldGroup>
         </div>
         <DrawerFooter>
-          <Button size="cta" onClick={submit}>
+          <Button className="w-full" size="lg" onClick={submit}>
             {memberId ? t(lang, "save") : t(lang, "addToRoster")}
           </Button>
         </DrawerFooter>
@@ -252,9 +252,9 @@ export function JoinSheet({
         </div>
         <DrawerFooter>
           {mode === "scan" ? (
-            <Button
+            <Button className="w-full"
               type="button"
-              size="cta"
+              size="lg"
               variant="outline"
               onClick={() => {
                 setError("")
@@ -265,12 +265,12 @@ export function JoinSheet({
             </Button>
           ) : (
             <>
-              <Button size="cta" onClick={go}>
+              <Button className="w-full" size="lg" onClick={go}>
                 {t(lang, "obJoinIn")}
               </Button>
-              <Button
+              <Button className="w-full"
                 type="button"
-                size="cta"
+                size="lg"
                 variant="outline"
                 onClick={() => {
                   setError("")
@@ -317,7 +317,7 @@ export function CopySheet({
           />
         </div>
         <DrawerFooter>
-          <Button size="cta" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button className="w-full" size="lg" variant="outline" onClick={() => onOpenChange(false)}>
             {t(lang, "done")}
           </Button>
         </DrawerFooter>
@@ -386,9 +386,9 @@ export function EstimatorSheet({
                 }}
               />
               <Button
-                size="icon"
+                size="md"
                 variant="outline"
-                className="size-11"
+                className="size-11 px-0"
                 aria-label={t(lang, "del")}
                 onClick={() => setDraft({ ...draft, rows: draft.rows.filter((_, i) => i !== index) })}
               >
@@ -397,7 +397,7 @@ export function EstimatorSheet({
             </div>
           ))}
           <Button
-            size="touch"
+            size="md"
             variant="outline"
             onClick={() => setDraft({ ...draft, rows: [...draft.rows, { name: "", price: "" }] })}
           >
@@ -488,7 +488,8 @@ export function EstimatorSheet({
         </div>
         <DrawerFooter>
           <CopyAction
-            size="cta"
+            size="lg"
+            className="w-full"
             disabled={!calc.total || !calc.n}
             copiedLabel={t(lang, "copyDone")}
             onCopy={() =>

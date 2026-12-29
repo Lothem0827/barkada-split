@@ -9,6 +9,8 @@ const buttonVariants = cva(
       variant: {
         default:
           "bg-button-primary text-icon-light-fill hover:bg-button-primary/90",
+        primary:
+          "bg-button-primary text-icon-light-fill hover:bg-button-primary/90",
         outline:
           "bg-surface-neutral text-text-heading hover:bg-surface-neutral/80",
         secondary:
@@ -17,30 +19,16 @@ const buttonVariants = cva(
         destructive:
           "text-alert-error-foreground hover:text-alert-error-foreground/80",
         link: "text-brand-strong hover:text-brand-strong/80",
-        brand:
-          "bg-button-primary text-icon-light-fill hover:bg-button-primary/90",
-        inverse:
-          "bg-icon-dark-fill text-icon-light-fill hover:bg-icon-dark-fill/90",
-        brandLink: "text-brand-strong hover:text-brand-strong/80",
       },
       size: {
-        default:
-          "h-11 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
-        xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 gap-1.5 px-4 text-sm [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-14 gap-2 px-6",
-        touch: "min-h-11 min-w-11 gap-1.5 px-3.5",
-        cta: "min-h-[50px] w-full gap-2 px-4 text-base font-bold",
-        dock: "min-h-14 flex-1 gap-2 px-6 py-4 text-base font-semibold",
-        icon: "size-8",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-lg": "size-9",
+        md: "h-11 gap-1.5 px-4 text-base has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+        lg: "h-14 gap-2 px-6 text-base",
       },
     },
     defaultVariants: {
       variant: "default",
-      size: "default",
+      size: "md",
     },
   }
 )
@@ -48,7 +36,7 @@ const buttonVariants = cva(
 function Button({
   className,
   variant = "default",
-  size = "default",
+  size = "md",
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (

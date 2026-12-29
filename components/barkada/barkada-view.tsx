@@ -287,7 +287,7 @@ export function BarkadaView({
           {canManage ? (
             <Button
               type="button"
-              variant="brandLink"
+              variant="ghost"
               className="h-auto shrink-0 gap-1.5 p-0"
               onClick={() => openFriend(null)}
             >
@@ -377,12 +377,12 @@ function FriendActionsSheet({
         </DrawerHeader>
         <div className="flex flex-col gap-2 px-4 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
           {member && canEdit ? (
-            <Button size="cta" variant="outline" onClick={() => onEdit(member.id)}>
+            <Button className="w-full" size="lg" variant="outline" onClick={() => onEdit(member.id)}>
               {t(lang, "edit")}
             </Button>
           ) : null}
           {member && canRemove ? (
-            <Button size="cta" variant="destructive" onClick={() => onRemove(member.id)}>
+            <Button className="w-full" size="lg" variant="destructive" onClick={() => onRemove(member.id)}>
               {t(lang, "removeMember")}
             </Button>
           ) : null}

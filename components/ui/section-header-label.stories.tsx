@@ -20,7 +20,7 @@ const meta = preview.meta({
   },
   decorators: [
     (Story) => (
-      <div className="w-screen bg-background">
+      <div className="w-full bg-background">
         <Story />
       </div>
     ),
@@ -33,7 +33,7 @@ export const Default = meta.story({
       '[data-slot="section-header-label"]'
     )
     await expect(header).toBeTruthy()
-    await expect(header!.getBoundingClientRect().width).toBe(window.innerWidth)
+    await expect(header!.getBoundingClientRect().width).toBe(window.innerWidth - 24)
     await expect(canvas.getByText("Quick Actions")).toBeVisible()
     await userEvent.click(canvas.getByRole("button", { name: "See all" }))
     await expect(onSeeAll).toHaveBeenCalled()

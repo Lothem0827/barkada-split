@@ -13,6 +13,7 @@ import { MemberAvatarStack } from "@/components/barkada/member-avatar"
 import { MemberAmountRow } from "@/components/barkada/member-share-row"
 import { avatarToneAt } from "@/lib/avatar-tones"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { AvatarStack } from "@/components/ui/avatar-stack"
 import { InvitationMascotAvatar } from "@/components/ui/tally-avatar-compose"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 
@@ -116,6 +117,15 @@ export function AvatarsPanel() {
         <PreviewFrame className="border-0 bg-surface">
           <Sample name="InvitationMascotAvatar">
             <InvitationMascotAvatar />
+          </Sample>
+        </PreviewFrame>
+      </StateRow>
+      <StateRow label="avatar stack">
+        <PreviewFrame className="border-0 bg-surface">
+          <Sample name="AvatarStack">
+            <AvatarStack
+              avatars={NO_IMAGE_NAMES.map((name) => ({ name }))}
+            />
           </Sample>
         </PreviewFrame>
       </StateRow>

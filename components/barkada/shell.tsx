@@ -699,14 +699,14 @@ function AppFrame({
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter>
-            <Button
-              size="cta"
+            <Button className="w-full"
+              size="lg"
               variant={confirm?.kind === "delete" ? "destructive" : "default"}
               onClick={runConfirm}
             >
               {confirm?.kind === "delete" ? t(lang, "del") : t(lang, "save")}
             </Button>
-            <Button size="cta" variant="outline" onClick={() => setDialogOpen(false)}>
+            <Button className="w-full" size="lg" variant="outline" onClick={() => setDialogOpen(false)}>
               {t(lang, "cancel")}
             </Button>
           </DrawerFooter>

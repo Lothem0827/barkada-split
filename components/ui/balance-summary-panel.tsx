@@ -96,7 +96,7 @@ function BalanceSummaryPanel({
         <div className="flex items-center justify-center p-3">
           <Button
             type="button"
-            variant="brandLink"
+            variant="ghost"
             className="h-auto min-h-0 gap-1.5 px-0 text-base"
             onClick={onSettle}
           >

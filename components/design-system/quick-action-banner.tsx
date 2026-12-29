@@ -1,8 +1,5 @@
 "use client"
 
-import { useState } from "react"
-
-import { DesignIcon } from "@/components/design-system/icons"
 import {
   InteractiveRow,
   PreviewFrame,
@@ -10,83 +7,98 @@ import {
   Section,
   StateRow,
 } from "@/components/design-system/section"
-import { NudgeButton } from "@/components/ui/tally-button-compose"
+import { ChevronIconButton } from "@/components/ui/icon-button"
 import { QuickActionBanner } from "@/components/ui/quick-action-banner"
-import { TallyButton } from "@/components/ui/tally-button"
 
-const TITLE = "3 friends owe you \n$400 across 2 lakads"
-const MEMBERS = [{ name: "Ana" }, { name: "Ben" }, { name: "Cara" }, { name: "Dex" }]
+const SLIDES = [
+  {
+    key: "nudge",
+    label: "Nudge",
+    icon: "nudge",
+    iconClassName: "text-icon-nudge",
+    title: "Collect $300 debts\nacross 4 trips",
+    subtitle: "Siargao Trip & Bantayan Escape",
+    members: [{ name: "Ana" }, { name: "Ben" }, { name: "Cara" }, { name: "Dex" }],
+    memberCountLabel: "4 friends",
+  },
+  {
+    key: "approval",
+    label: "Approval",
+    icon: "review",
+    iconClassName: "text-brand",
+    title: "2 pending expenses\nwaiting for approval",
+    subtitle: "Siargao Trip",
+  },
+  {
+    key: "confirm",
+    label: "Confirm",
+    icon: "expenses",
+    iconClassName: "text-brand",
+    title: "Jigs marked “Jollibee”\n$500 as paid",
+    subtitle: "Elyu Surf & Grill",
+  },
+] as const
+
+function slideAction(label: string) {
+  return (
+    <ChevronIconButton
+      size="lg"
+      aria-label={`Open ${label}`}
+      aria-expanded={undefined}
+      className="-rotate-90"
+    />
+  )
+}
 
 export function QuickActionBannerPanel() {
-  const [pressed, setPressed] = useState(false)
-
   return (
     <Section
       id="quick-action-banner"
       title="Quick action banner"
-      description="optional avatars · subtitle · action slot"
+      description="full-width card · swipeable contents · category header · pager slider · subtitle/avatars · action slot"
     >
       <InteractiveRow>
         <PreviewFrame className="w-full max-w-md border-0 bg-surface">
           <Sample name="QuickActionBanner" className="w-full">
             <QuickActionBanner
-              title={TITLE}
-              members={MEMBERS}
-              memberCountLabel="4 friends"
-              action={
-                <NudgeButton
-                  aria-pressed={pressed}
-                  onClick={() => setPressed((value) => !value)}
-                />
-              }
+              lang="en"
+              aria-label="Quick actions"
+              items={SLIDES.map((slide) => ({
+                key: slide.key,
+                label: slide.label,
+                icon: slide.icon,
+                iconClassName: slide.iconClassName,
+                title: slide.title,
+                subtitle: "subtitle" in slide ? slide.subtitle : undefined,
+                members: "members" in slide ? [...slide.members] : undefined,
+                memberCountLabel:
+                  "memberCountLabel" in slide ? slide.memberCountLabel : undefined,
+                action: slideAction(slide.label),
+              }))}
             />
           </Sample>
         </PreviewFrame>
       </InteractiveRow>
-      <StateRow label="nudge">
-        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="QuickActionBanner" className="w-full">
-            <QuickActionBanner
-              title={TITLE}
-              members={MEMBERS}
-              memberCountLabel="4 friends"
-              action={<NudgeButton />}
-            />
-          </Sample>
-        </PreviewFrame>
-      </StateRow>
-      <StateRow label="confirm">
-        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="QuickActionBanner" className="w-full">
-            <QuickActionBanner
-              title={"Jigs marked “Jollibee”\n$500 as paid"}
-              subtitle="Elyu Surf & Grill"
-              action={
-                <TallyButton variant="secondary" size="sm">
-                  <DesignIcon name="expenses" data-icon="inline-start" />
-                  Confirm
-                </TallyButton>
-              }
-            />
-          </Sample>
-        </PreviewFrame>
-      </StateRow>
-      <StateRow label="review">
-        <PreviewFrame className="w-full max-w-md border-0 bg-surface">
-          <Sample name="QuickActionBanner" className="w-full">
-            <QuickActionBanner
-              title={"2 pending expenses\nwaiting for approval"}
-              subtitle="Siargao Trip"
-              action={
-                <TallyButton variant="secondary" size="sm">
-                  <DesignIcon name="review" data-icon="inline-start" />
-                  Review
-                </TallyButton>
-              }
-            />
-          </Sample>
-        </PreviewFrame>
-      </StateRow>
+      {SLIDES.map((slide) => (
+        <StateRow key={slide.key} label={slide.key}>
+          <PreviewFrame className="w-full max-w-md border-0 bg-surface">
+            <Sample name="QuickActionBanner" className="w-full">
+              <QuickActionBanner
+                label={slide.label}
+                icon={slide.icon}
+                iconClassName={slide.iconClassName}
+                title={slide.title}
+                subtitle={"subtitle" in slide ? slide.subtitle : undefined}
+                members={"members" in slide ? [...slide.members] : undefined}
+                memberCountLabel={
+                  "memberCountLabel" in slide ? slide.memberCountLabel : undefined
+                }
+                action={slideAction(slide.label)}
+              />
+            </Sample>
+          </PreviewFrame>
+        </StateRow>
+      ))}
     </Section>
   )
 }

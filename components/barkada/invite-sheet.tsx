@@ -174,9 +174,9 @@ export function InviteBarkadaSheet({
 
         <DrawerFooter className="gap-2 border-0 bg-transparent px-4 pt-2 backdrop-blur-none">
           <Button
-            size="dock"
-            variant="inverse"
-            className="w-full"
+            size="lg"
+            variant="secondary"
+            className="w-full flex-1"
             onClick={() => void share()}
             disabled={!url}
           >
@@ -188,9 +188,9 @@ export function InviteBarkadaSheet({
                 : t(lang, "shareInvite")}
           </Button>
           <Button
-            size="dock"
+            size="lg"
             variant="outline"
-            className="w-full"
+            className="w-full flex-1"
             onClick={() => void copyMessage()}
             disabled={!url}
           >
@@ -199,9 +199,9 @@ export function InviteBarkadaSheet({
           </Button>
           {showSkip ? (
             <Button
-              size="dock"
+              size="lg"
               variant="ghost"
-              className="w-full"
+              className="w-full flex-1"
               onClick={() => {
                 onOpenChange(false)
                 onSkip?.()

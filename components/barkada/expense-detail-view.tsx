@@ -254,10 +254,10 @@ export function ExpenseDetailView({
         </div>
       ) : canReview ? (
         <div className="fixed inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-[max(8px,env(safe-area-inset-bottom))]">
-          <Button size="cta" className="w-full" onClick={runApproveEdit}>
+          <Button size="lg" className="w-full" onClick={runApproveEdit}>
             {t(lang, "approveEdit")}
           </Button>
-          <Button size="cta" variant="outline" className="h-auto min-h-12 w-full whitespace-normal py-3" onClick={runRejectEdit}>
+          <Button size="lg" variant="outline" className="h-auto min-h-12 w-full whitespace-normal py-3" onClick={runRejectEdit}>
             {t(lang, "rejectEdit")}
           </Button>
         </div>
@@ -297,10 +297,10 @@ export function ExpenseDetailView({
             <DrawerDescription>{t(lang, "deleteBody")}</DrawerDescription>
           </DrawerHeader>
           <DrawerFooter>
-            <Button size="cta" variant="destructive" onClick={runDelete}>
+            <Button className="w-full" size="lg" variant="destructive" onClick={runDelete}>
               {t(lang, "del")}
             </Button>
-            <Button size="cta" variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button className="w-full" size="lg" variant="outline" onClick={() => setConfirmOpen(false)}>
               {t(lang, "cancel")}
             </Button>
           </DrawerFooter>

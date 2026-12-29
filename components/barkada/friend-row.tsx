@@ -73,9 +73,9 @@ export function FriendRow({
           onLock ? (
             <Button
               type="button"
-              size="icon-sm"
+              size="sm"
               variant="ghost"
-              className="size-6 rounded-lg bg-card text-foreground hover:bg-card"
+              className="size-6 rounded-lg bg-card px-0 text-foreground hover:bg-card"
               aria-label={t(lang, "resetLock")}
               onClick={onLock}
             >
@@ -90,9 +90,9 @@ export function FriendRow({
         {showMenu && onMenu ? (
           <Button
             type="button"
-            size="icon-sm"
+            size="sm"
             variant="ghost"
-            className="size-6"
+            className="size-6 px-0"
             aria-label={name}
             onClick={onMenu}
           >

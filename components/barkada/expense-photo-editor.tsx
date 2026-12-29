@@ -67,11 +67,11 @@ export function ExpensePhotoEditor({
             {selected.id === thumbId ? (
               <p className="text-xs font-semibold text-muted-foreground">{t(lang, "thumbnailPhoto")}</p>
             ) : (
-              <Button type="button" size="xs" variant="outline" onClick={() => onSetThumb(selected.id)}>
+              <Button type="button" size="sm" variant="outline" onClick={() => onSetThumb(selected.id)}>
                 {t(lang, "setThumbnail")}
               </Button>
             )}
-            <Button type="button" size="xs" variant="ghost" onClick={() => onRemove(selected.id)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => onRemove(selected.id)}>
               <DesignIcon name="close" data-icon="inline-start" />
               {t(lang, "removePhoto")}
             </Button>
@@ -105,11 +105,11 @@ export function ExpensePhotoEditor({
       <div className="flex w-full flex-col gap-2">
         <p className="text-sm font-semibold text-muted-foreground">{t(lang, "addMorePhotos")}</p>
         <div className="flex w-full flex-col gap-2">
-          <Button type="button" variant="outline" size="touch" className="w-full" disabled={busy || atCap} onClick={onTakePhoto}>
+          <Button type="button" variant="outline" size="md" className="w-full" disabled={busy || atCap} onClick={onTakePhoto}>
             <CameraIcon data-icon="inline-start" />
             {t(lang, "takePhoto")}
           </Button>
-          <Button type="button" variant="outline" size="touch" className="w-full" disabled={busy || atCap} onClick={onUpload}>
+          <Button type="button" variant="outline" size="md" className="w-full" disabled={busy || atCap} onClick={onUpload}>
             <DesignIcon name="image" data-icon="inline-start" />
             {t(lang, "uploadPhoto")}
           </Button>

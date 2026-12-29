@@ -453,7 +453,7 @@ export function ExpenseSheet({
                                     !on && billTotal > 0 && payerDiff > 0 ? (
                                       <Button
                                         type="button"
-                                        size="xs"
+                                        size="sm"
                                         variant="outline"
                                         onClick={() =>
                                           patchSplit({
@@ -515,7 +515,7 @@ export function ExpenseSheet({
                               />
                             ))}
                           </div>
-                          <Button type="button" size="touch" variant="outline" onClick={() => setMultiPayers(true)}>
+                          <Button type="button" size="md" variant="outline" onClick={() => setMultiPayers(true)}>
                             {t(lang, "multiplePayers")}
                           </Button>
                         </>
@@ -645,9 +645,9 @@ export function ExpenseSheet({
                                   }}
                                 />
                                 <Button
-                                  size="icon"
+                                  size="md"
                                   variant="outline"
-                                  className="size-11"
+                                  className="size-11 px-0"
                                   aria-label={t(lang, "del")}
                                   onClick={() => patchSplit({ items: draft.items.filter((_, i) => i !== index) })}
                                 >
@@ -697,7 +697,7 @@ export function ExpenseSheet({
                           )
                         })}
                         <Button
-                          size="touch"
+                          size="md"
                           variant="outline"
                           onClick={() => patchSplit({ items: [...draft.items, newItemDraft(trip, draft.participants)] })}
                         >
@@ -729,7 +729,7 @@ export function ExpenseSheet({
                                 {t(lang, "sukli")}: {peso(remainder)}
                               </AlertTitle>
                               <AlertAction>
-                                <Button variant="outline" size="touch" onClick={splitRemainder}>
+                                <Button variant="outline" size="md" onClick={splitRemainder}>
                                   {t(lang, "splitRest")}
                                 </Button>
                               </AlertAction>
@@ -803,7 +803,7 @@ export function ExpenseSheet({
                         {draft.customKind === "amount" ? (
                           <Button
                             type="button"
-                            size="touch"
+                            size="md"
                             variant="outline"
                             onClick={() => {
                               const bill = parsePeso(draft.amount)
@@ -1045,7 +1045,7 @@ export function ExpenseSheet({
                     <Button
                       type="button"
                       variant="outline"
-                      size="touch"
+                      size="md"
                       className="w-full"
                       disabled={photoBusy}
                       onClick={() => cameraPhotoRef.current?.click()}
@@ -1056,7 +1056,7 @@ export function ExpenseSheet({
                     <Button
                       type="button"
                       variant="outline"
-                      size="touch"
+                      size="md"
                       className="w-full"
                       disabled={photoBusy}
                       onClick={() => galleryPhotoRef.current?.click()}
@@ -1091,8 +1091,8 @@ export function ExpenseSheet({
         {roster.length ? (
           <DrawerFooter className="items-center border-0 bg-transparent px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur-none">
             <Button
-              variant="brand"
-              size="dock"
+              variant="primary"
+              size="lg"
               disabled={saving}
               onClick={save}
               className="w-auto flex-none shadow-expense-cta"

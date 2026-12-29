@@ -309,7 +309,7 @@ export function ProfileSheet() {
             action={
               <Button
                 type="button"
-                variant="brandLink"
+                variant="ghost"
                 className="h-auto gap-1.5 p-0"
                 onClick={() => notify(t(lang, "addPaymentSoon"))}
               >
@@ -383,7 +383,7 @@ export function ProfileSheet() {
               <PreferenceField label={t(lang, "guestBadge")}>
                 <Button
                   type="button"
-                  variant="brandLink"
+                  variant="ghost"
                   className="h-auto justify-start gap-2 p-0"
                   onClick={linkAccount}
                 >
@@ -423,11 +423,11 @@ export function ProfileSheet() {
 
       <div className="shrink-0 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
         <div className="flex w-full gap-2">
-          <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
+          <Button className="flex-1" type="button" variant="secondary" size="lg" onClick={resetDrafts}>
             <DesignIcon name="reset" className="size-4" aria-hidden />
             {t(lang, "resetPrefs")}
           </Button>
-          <Button type="button" variant="brand" size="dock" onClick={saveAll}>
+          <Button className="flex-1" type="button" variant="primary" size="lg" onClick={saveAll}>
             <DesignIcon name="save" className="size-4" aria-hidden />
             {t(lang, "save")}
           </Button>

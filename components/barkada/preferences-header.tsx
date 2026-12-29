@@ -36,8 +36,8 @@ export function PreferencesHeader({
       <Button
         type="button"
         variant="ghost"
-        size="icon"
-        className={appHeaderIconButtonClassName}
+        size="md"
+        className={cn(appHeaderIconButtonClassName, "px-0")}
         aria-label={t(lang, "done")}
         onClick={onClose}
       >

@@ -29,7 +29,7 @@ export function DrawerPanel() {
               </DrawerHeader>
               <div className="px-4 py-3 text-sm">Drawer body</div>
               <DrawerFooter>
-                <DrawerClose render={<Button size="cta" variant="outline" />}>
+                <DrawerClose render={<Button className="w-full" size="lg" variant="outline" />}>
                   Close
                 </DrawerClose>
               </DrawerFooter>
