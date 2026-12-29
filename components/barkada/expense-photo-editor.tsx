@@ -1,6 +1,8 @@
 "use client"
 
-import { CameraIcon, ImagesIcon, XIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
+import { CameraIcon } from "lucide-react"
 
 import { ExpenseFormSection } from "@/components/barkada/expense-form-section"
 import { Button } from "@/components/ui/button"
@@ -70,7 +72,7 @@ export function ExpensePhotoEditor({
               </Button>
             )}
             <Button type="button" size="xs" variant="ghost" onClick={() => onRemove(selected.id)}>
-              <XIcon data-icon="inline-start" />
+              <DesignIcon name="close" data-icon="inline-start" />
               {t(lang, "removePhoto")}
             </Button>
           </div>
@@ -108,7 +110,7 @@ export function ExpensePhotoEditor({
             {t(lang, "takePhoto")}
           </Button>
           <Button type="button" variant="outline" size="touch" className="w-full" disabled={busy || atCap} onClick={onUpload}>
-            <ImagesIcon data-icon="inline-start" />
+            <DesignIcon name="image" data-icon="inline-start" />
             {t(lang, "uploadPhoto")}
           </Button>
         </div>

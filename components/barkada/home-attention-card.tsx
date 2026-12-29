@@ -1,11 +1,8 @@
 "use client"
 
-import {
-  BellRingIcon,
-  ChevronRightIcon,
-  CircleAlertIcon,
-  CircleCheckBigIcon,
-} from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
+import { ChevronRightIcon, CircleAlertIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import type { AttentionItem } from "@/lib/home-dashboard"
@@ -73,9 +70,9 @@ export function HomeAttentionCard({
     item.kind === "review" ? (
       <CircleAlertIcon className="size-4 text-[color:var(--color-owe-foreground)]" />
     ) : item.kind === "confirm" ? (
-      <CircleCheckBigIcon className="size-4 text-brand-muted" />
+      <DesignIcon name="selected" className="size-4 text-brand-muted" />
     ) : (
-      <BellRingIcon className="size-4 text-[color:var(--color-owed-foreground)]" />
+      <DesignIcon name="nudge" className="size-4 text-[color:var(--color-owed-foreground)]" />
     )
   const iconClass =
     item.kind === "review"

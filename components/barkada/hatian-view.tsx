@@ -1,13 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import {
-  BellIcon,
-  CopyIcon,
-  CrownIcon,
-  HourglassIcon,
-  PartyPopperIcon,
-} from "lucide-react"
+import { CopyIcon, CrownIcon, HourglassIcon, PartyPopperIcon } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
 import { DesignIcon } from "@/components/design-system/icons"
@@ -705,11 +699,7 @@ function NudgeCooldownSheet({
           </p>
           {ready ? (
             <Button type="button" size="cta" onClick={onNudgeNow}>
-              <DesignIcon
-                name="nudge"
-                data-icon="inline-start"
-                className="[&_path]:stroke-current"
-              />
+              <DesignIcon name="nudge" data-icon="inline-start" />
               {t(lang, "nudgeNow")}
             </Button>
           ) : (
@@ -815,7 +805,7 @@ function NudgeComposer({
             <FieldLabel htmlFor="nudge-message">{t(lang, "nudgeMessageLabel")}</FieldLabel>
             {nudgeLocked ? (
               <Badge variant="secondary">
-                <BellIcon className="size-3.5" aria-hidden />
+                <DesignIcon name="nudge" className="size-3.5" aria-hidden />
                 {t(lang, "nudgedPending")}
               </Badge>
             ) : seenCount > 0 ? (
@@ -845,11 +835,7 @@ function NudgeComposer({
           disabled={nudgeLocked}
           onClick={() => onNudge(outgoing)}
         >
-          <DesignIcon
-            name="nudge"
-            data-icon="inline-start"
-            className="[&_path]:stroke-current"
-          />
+          <DesignIcon name="nudge" data-icon="inline-start" />
           {nudgeLocked
             ? t(lang, "nudgedPending")
             : fromTreasurer

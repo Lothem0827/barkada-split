@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { cn } from "cn"
 
@@ -33,7 +33,7 @@ export function SplitMethodChip({
   const body = (
     <>
       <span className="truncate">{label}</span>
-      {selected ? <CheckIcon className="size-3.5 shrink-0 text-expense-amount" aria-hidden /> : null}
+      {selected ? <DesignIcon name="check" className="size-3.5 shrink-0 text-expense-amount" aria-hidden /> : null}
     </>
   )
 

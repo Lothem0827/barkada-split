@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import Image from "next/image"
-import { ChevronDownIcon, BanknoteIcon } from "lucide-react"
+import { BanknoteIcon } from "lucide-react"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
 import { DesignIcon } from "@/components/design-system/icons"
@@ -115,7 +115,7 @@ export function SettlementCard({
                 className="flex items-center justify-center gap-1 text-sm font-medium text-muted-foreground"
               >
                 <span className="whitespace-nowrap">{subtitle}</span>
-                <ChevronDownIcon
+                <DesignIcon name="expandProfileMenu"
                   className={cn("size-4 shrink-0 transition", expanded ? "rotate-180" : null)}
                 />
               </button>

@@ -1,6 +1,6 @@
 "use client"
 
-import { Link2Icon, UsersIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -46,7 +46,7 @@ export function HomeTripCard({
           <div className="min-w-0 flex flex-col gap-1">
             <p className="truncate text-base font-semibold text-foreground">{trip.name}</p>
             <div className="flex items-center gap-1.5 text-xs font-semibold tracking-code text-muted-foreground">
-              <Link2Icon className="size-4 shrink-0" aria-hidden />
+              <DesignIcon name="link" className="size-4 shrink-0" aria-hidden />
               <span className="uppercase">{trip.joinCode}</span>
             </div>
           </div>
@@ -56,7 +56,7 @@ export function HomeTripCard({
         </div>
         <div className="flex items-end justify-between gap-3">
           <div className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <UsersIcon className="size-4 shrink-0" aria-hidden />
+            <DesignIcon name="friends" className="size-4 shrink-0" aria-hidden />
             {t(lang, "homeFriendsCount").replace("{n}", String(members.length))}
           </div>
           <div className="shrink-0 text-right">

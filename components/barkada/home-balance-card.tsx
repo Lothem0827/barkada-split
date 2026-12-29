@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeftRightIcon, ChevronDownIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { Button } from "@/components/ui/button"
 import { peso, pesoParts } from "@/lib/calc"
@@ -51,7 +51,7 @@ export function HomeBalanceCard({
           <p className="text-lg font-medium text-muted-foreground">{t(lang, labelKey)}</p>
           <div className="inline-flex items-center gap-1 rounded-full bg-background px-3 py-1 text-sm font-semibold text-foreground">
             <span>{t(lang, "homeAcrossTrips")}</span>
-            <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+            <DesignIcon name="expandProfileMenu" className="size-3.5 text-muted-foreground" />
           </div>
         </div>
         <p className={`flex items-baseline gap-1 font-heading font-bold tabular-nums ${amountClass}`}>
@@ -98,7 +98,7 @@ export function HomeBalanceCard({
               className="h-auto min-h-0 px-0 text-base"
               onClick={onSettle}
             >
-              <ArrowLeftRightIcon className="size-3.5" data-icon="inline-start" />
+              <DesignIcon name="settlement" className="size-3.5" data-icon="inline-start" />
               {t(lang, "homeSettleNow")}
             </Button>
           </div>

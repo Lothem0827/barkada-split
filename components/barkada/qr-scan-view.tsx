@@ -1,7 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useEffect, useRef, useState } from "react"
-import { CameraIcon, ScanQrCodeIcon } from "lucide-react"
+import { CameraIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
@@ -241,7 +243,7 @@ export function QrScanView({
           className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-4 text-center text-xs leading-relaxed font-medium text-white"
           role="alert"
         >
-          <ScanQrCodeIcon className="size-7" aria-hidden />
+          <DesignIcon name="qr" className="size-7" aria-hidden />
           <span>{error}</span>
           {!blocked ? (
             <Button type="button" size="sm" variant="outline" onClick={tryAgain}>

@@ -1,7 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useState } from "react"
-import { CheckIcon, InboxIcon, SearchIcon, StarIcon } from "lucide-react"
+import { InboxIcon, StarIcon } from "lucide-react"
 
 import { ButtonsPanel } from "@/components/design-system/buttons"
 import { Section, StateRow } from "@/components/design-system/section"
@@ -288,7 +290,7 @@ export function UiGallery() {
         </InputGroup>
         <InputGroup>
           <InputGroupAddon align="inline-start">
-            <SearchIcon />
+            <DesignIcon name="search" />
           </InputGroupAddon>
           <InputGroupInput placeholder="Search" />
         </InputGroup>
@@ -359,7 +361,7 @@ export function UiGallery() {
           </Item>
           <Item variant="outline" size="sm">
             <ItemMedia variant="default">
-              <CheckIcon />
+              <DesignIcon name="check" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Outline sm</ItemTitle>

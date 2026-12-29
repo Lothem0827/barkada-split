@@ -2,15 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  CheckIcon,
-  ClockIcon,
-  CrownIcon,
-  LockIcon,
-  PlusIcon,
-  TriangleAlertIcon,
-  UserRoundIcon,
-} from "lucide-react"
+import { ClockIcon, CrownIcon, TriangleAlertIcon, UserRoundIcon } from "lucide-react"
 
 import { appHeaderClassName } from "@/components/barkada/app-header"
 import { PreferenceField } from "@/components/barkada/preference-field"
@@ -523,7 +515,7 @@ export function JoinView({
                           : "border-transparent bg-card"
                       }`}
                     >
-                      <PlusIcon className="size-4" />
+                      <DesignIcon name="plus" className="size-4" />
                       <span className="text-sm font-semibold">{t(lang, "addSelf")}</span>
                     </button>
                   ) : null}
@@ -672,9 +664,9 @@ function SeatCard({
     >
       <span className="flex items-center gap-1 text-sm font-semibold">
         {locked ? (
-          <LockIcon className="size-3.5" />
+          <DesignIcon name="memberAccessLock" className="size-3.5" />
         ) : selected ? (
-          <CheckIcon className="size-3.5" />
+          <DesignIcon name="check" className="size-3.5" />
         ) : treasurer ? (
           <CrownIcon className="size-3.5" />
         ) : (

@@ -1,7 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { Fragment, useMemo, useRef, useState, type ChangeEvent } from "react"
-import { CameraIcon, CircleDollarSignIcon, ImagePlusIcon, ImagesIcon, PlusIcon, XIcon } from "lucide-react"
+import { CameraIcon } from "lucide-react"
 
 import { ExpensePhotoEditor } from "@/components/barkada/expense-photo-editor"
 import {
@@ -649,7 +651,7 @@ export function ExpenseSheet({
                                   aria-label={t(lang, "del")}
                                   onClick={() => patchSplit({ items: draft.items.filter((_, i) => i !== index) })}
                                 >
-                                  <XIcon />
+                                  <DesignIcon name="close" />
                                 </Button>
                               </div>
                               <MemberChipRow
@@ -699,7 +701,7 @@ export function ExpenseSheet({
                           variant="outline"
                           onClick={() => patchSplit({ items: [...draft.items, newItemDraft(trip, draft.participants)] })}
                         >
-                          <PlusIcon data-icon="inline-start" />
+                          <DesignIcon name="plus" data-icon="inline-start" />
                           {t(lang, "addItem")}
                         </Button>
                         <Field>
@@ -1036,7 +1038,7 @@ export function ExpenseSheet({
               ) : (
                 <ExpenseFormSection padding="compact" className="gap-3">
                   <p className="inline-flex items-center justify-center gap-2 text-base font-semibold text-foreground">
-                    <ImagePlusIcon className="size-5" aria-hidden />
+                    <DesignIcon name="image" className="size-5" aria-hidden />
                     {t(lang, "addPhoto")}
                   </p>
                   <div className="flex w-full flex-col gap-2">
@@ -1059,7 +1061,7 @@ export function ExpenseSheet({
                       disabled={photoBusy}
                       onClick={() => galleryPhotoRef.current?.click()}
                     >
-                      <ImagesIcon data-icon="inline-start" />
+                      <DesignIcon name="image" data-icon="inline-start" />
                       {t(lang, "uploadPhoto")}
                     </Button>
                   </div>
@@ -1095,7 +1097,7 @@ export function ExpenseSheet({
               onClick={save}
               className="w-auto flex-none shadow-expense-cta"
             >
-              <CircleDollarSignIcon data-icon="inline-start" />
+              <DesignIcon name="expenses" data-icon="inline-start" />
               {saveLabel}
             </Button>
           </DrawerFooter>

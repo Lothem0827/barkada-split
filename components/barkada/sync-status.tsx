@@ -1,6 +1,8 @@
 "use client"
 
-import { CloudOffIcon, RefreshCwIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
+import { CloudOffIcon } from "lucide-react"
 
 import { t } from "@/lib/i18n"
 import { useBarkadaStore } from "@/lib/store"
@@ -45,7 +47,7 @@ export function SyncStatusPill({ className }: { className?: string }) {
       {phase === "offline" ? (
         <CloudOffIcon className="size-3 shrink-0" />
       ) : (
-        <RefreshCwIcon className={cn("size-3 shrink-0", phase === "syncing" && "animate-spin")} />
+        <DesignIcon name="reset" className={cn("size-3 shrink-0", phase === "syncing" && "animate-spin")} />
       )}
       <span className="truncate">{label}</span>
     </span>

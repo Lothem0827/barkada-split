@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { Button } from "@/components/ui/button"
 import { initial } from "@/lib/types"
@@ -38,7 +38,7 @@ export function MemberChipRow({
             )}
             onClick={() => onToggle(member.id)}
           >
-            {on ? <CheckIcon className="size-3.5" /> : null}
+            {on ? <DesignIcon name="check" className="size-3.5" /> : null}
             <span className="grid size-6 place-items-center rounded-full bg-muted text-xs font-bold text-foreground">
               {initial(member.name)}
             </span>

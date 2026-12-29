@@ -1,7 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useEffect, useMemo, useState } from "react"
-import { CopyIcon, Link2Icon, UsersIcon } from "lucide-react"
+import { CopyIcon } from "lucide-react"
 import { encode } from "uqr"
 
 import { InvitePass } from "@/components/barkada/invite-pass"
@@ -151,7 +153,7 @@ export function InviteBarkadaSheet({
                   selected={!activeSeat}
                   leading={
                     <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground">
-                      <UsersIcon className="size-2.5" aria-hidden />
+                      <DesignIcon name="friends" className="size-2.5" aria-hidden />
                     </span>
                   }
                   onClick={() => setSelectedSeat(null)}
@@ -178,7 +180,7 @@ export function InviteBarkadaSheet({
             onClick={() => void share()}
             disabled={!url}
           >
-            <Link2Icon data-icon="inline-start" />
+            <DesignIcon name="link" data-icon="inline-start" />
             {copied
               ? t(lang, "inviteCopiedGc")
               : target

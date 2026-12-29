@@ -1,4 +1,5 @@
-import { ChevronDownIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ComponentProps } from "react"
 
 import { cn } from "cn"
@@ -22,7 +23,7 @@ function DropdownSelect({
       {...props}
     >
       <span className="text-sm leading-5 font-semibold text-text-heading">{label}</span>
-      <ChevronDownIcon className="size-4 text-text-subtitle" />
+      <DesignIcon name="expandProfileMenu" className="size-4 text-text-subtitle" />
     </button>
   )
 }

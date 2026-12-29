@@ -1,7 +1,8 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import Link from "next/link"
-import { HouseIcon, Link2Icon, SettingsIcon } from "lucide-react"
 
 import {
   appHeaderClassName,
@@ -35,7 +36,7 @@ export function TripHeader({
         aria-label={t(lang, "home")}
         className="inline-flex size-10 shrink-0 items-center justify-center rounded-header bg-card text-foreground"
       >
-        <HouseIcon className="size-5" />
+        <DesignIcon name="home" className="size-5" />
       </Link>
       <div
         className={cn(
@@ -53,7 +54,7 @@ export function TripHeader({
               onClick={onJoinCode}
               className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold tracking-code text-foreground"
             >
-              <Link2Icon className="size-4 shrink-0 text-muted-foreground" />
+              <DesignIcon name="link" className="size-4 shrink-0 text-muted-foreground" />
               {joinCode}
             </button>
           ) : null}
@@ -68,7 +69,7 @@ export function TripHeader({
         title={t(lang, "settingsBtn")}
         onClick={onSettings}
       >
-        <SettingsIcon className="size-5" />
+        <DesignIcon name="settings" className="size-5" />
       </Button>
     </header>
   )

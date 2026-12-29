@@ -1,8 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { PlusIcon, ScanQrCodeIcon, XIcon } from "lucide-react"
 
 import { CopyAction } from "@/components/barkada/copy-action"
 import { QrScanView } from "@/components/barkada/qr-scan-view"
@@ -276,7 +277,7 @@ export function JoinSheet({
                   setMode("scan")
                 }}
               >
-                <ScanQrCodeIcon data-icon="inline-start" />
+                <DesignIcon name="qr" data-icon="inline-start" />
                 {t(lang, "joinScanCta")}
               </Button>
             </>
@@ -391,7 +392,7 @@ export function EstimatorSheet({
                 aria-label={t(lang, "del")}
                 onClick={() => setDraft({ ...draft, rows: draft.rows.filter((_, i) => i !== index) })}
               >
-                <XIcon />
+                <DesignIcon name="close" />
               </Button>
             </div>
           ))}
@@ -400,7 +401,7 @@ export function EstimatorSheet({
             variant="outline"
             onClick={() => setDraft({ ...draft, rows: [...draft.rows, { name: "", price: "" }] })}
           >
-            <PlusIcon data-icon="inline-start" />
+            <DesignIcon name="plus" data-icon="inline-start" />
             {t(lang, "estAdd")}
           </Button>
           <FieldGroup>

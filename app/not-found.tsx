@@ -1,9 +1,10 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 
-import { CompassIcon, HouseIcon } from "lucide-react"
+import { CompassIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -52,7 +53,7 @@ export default function NotFound() {
             Join trip
           </Button>
           <Button size="cta" variant="outline" onClick={() => router.push("/")}>
-            <HouseIcon data-icon="inline-start" />
+            <DesignIcon name="home" data-icon="inline-start" />
             Back home
           </Button>
         </div>

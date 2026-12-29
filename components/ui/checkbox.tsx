@@ -1,8 +1,8 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
 import { cn } from "cn"
-import { CheckIcon } from "lucide-react"
 
 function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   return (
@@ -18,7 +18,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current transition-none [&>svg]:size-3.5"
       >
-        <CheckIcon
+        <DesignIcon name="check"
         />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

@@ -1,7 +1,8 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ReactNode } from "react"
-import { CheckIcon } from "lucide-react"
 
 import { MemberAvatar } from "@/components/barkada/member-avatar"
 import { cn } from "cn"
@@ -39,7 +40,7 @@ export function PayerChip({
     <>
       {leading ?? <MemberAvatar name={name} tone={tone} />}
       <span className="max-w-36 truncate">{label ?? name}</span>
-      {selected ? <CheckIcon className="size-3.5 shrink-0 text-expense-amount" aria-hidden /> : null}
+      {selected ? <DesignIcon name="check" className="size-3.5 shrink-0 text-expense-amount" aria-hidden /> : null}
     </>
   )
 

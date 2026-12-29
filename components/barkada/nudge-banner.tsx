@@ -1,7 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ReactNode } from "react"
-import { BanknoteIcon, MegaphoneIcon, XIcon } from "lucide-react"
+import { BanknoteIcon, MegaphoneIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
@@ -107,7 +109,7 @@ export function NudgeBanner({
           className="-mt-1.5 -mr-1.5 shrink-0 rounded-full text-muted-foreground"
           onClick={onClose}
         >
-          <XIcon className="size-4" aria-hidden />
+          <DesignIcon name="close" className="size-4" aria-hidden />
         </Button>
       </div>
 

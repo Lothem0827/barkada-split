@@ -1,4 +1,4 @@
-import { FunnelIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { t } from "@/lib/i18n"
 import type { Lang } from "@/lib/types"
@@ -20,7 +20,7 @@ export function SectionFilterHeader({
         className="inline-flex shrink-0 items-center gap-1.5 text-base font-semibold text-brand-muted"
         onClick={onFilter}
       >
-        <FunnelIcon className="size-4" />
+        <DesignIcon name="filter" className="size-4" />
         {t(lang, "filterBy")}
       </button>
     </div>

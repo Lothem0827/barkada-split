@@ -38,11 +38,7 @@ function InviteLinkButton({ className, ...props }: ComposeButtonProps) {
 function NudgeButton({ className, ...props }: ComposeButtonProps) {
   return (
     <TallyButton variant="secondary" size="sm" className={className} {...props}>
-      <DesignIcon
-        name="nudge"
-        data-icon="inline-start"
-        className="[&_path]:stroke-current"
-      />
+      <DesignIcon name="nudge" data-icon="inline-start" />
       Nudge
     </TallyButton>
   )

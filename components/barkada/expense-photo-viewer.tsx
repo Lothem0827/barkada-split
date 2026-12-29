@@ -1,7 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useState } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon, XIcon } from "lucide-react"
+import { ChevronRightIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
@@ -49,7 +51,7 @@ export function ExpensePhotoViewer({
         aria-label={t(lang, "closePhotos")}
         onClick={onClose}
       >
-        <XIcon />
+        <DesignIcon name="close" />
       </Button>
       <div className="relative flex min-h-48 w-full items-center justify-center">
         {!loaded && !errored ? (
@@ -61,7 +63,7 @@ export function ExpensePhotoViewer({
               className="max-h-[75dvh] max-w-full object-contain opacity-60 blur-[1px]"
             />
           ) : (
-            <RefreshCwIcon className="size-6 animate-spin opacity-70" />
+            <DesignIcon name="reset" className="size-6 animate-spin opacity-70" />
           )
         ) : null}
         {!errored ? (
@@ -96,7 +98,7 @@ export function ExpensePhotoViewer({
             aria-label={t(lang, "prevPhoto")}
             onClick={() => onIndexChange((index - 1 + total) % total)}
           >
-            <ChevronLeftIcon />
+            <DesignIcon name="back" />
           </Button>
           <Button
             type="button"

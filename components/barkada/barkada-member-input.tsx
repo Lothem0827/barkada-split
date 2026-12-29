@@ -1,7 +1,8 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
-import { LightbulbIcon, XIcon } from "lucide-react"
+import { LightbulbIcon } from "lucide-react"
 
 import { FieldDescription } from "@/components/ui/field"
 import { SelectChip } from "@/components/ui/select-chip"
@@ -155,7 +156,7 @@ export function BarkadaMemberInput({
                   onChange(next)
                 }}
               >
-                <XIcon className="size-3.5" />
+                <DesignIcon name="close" className="size-3.5" />
               </button>
             </span>
           ))}

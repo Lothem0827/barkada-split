@@ -1,6 +1,7 @@
 "use client"
 
-import { ChevronDownIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ReactNode } from "react"
 
 import { cn } from "cn"
@@ -69,7 +70,7 @@ export function ExpenseFormSectionHeader({
       <span className="flex w-auto shrink-0 items-center gap-2">
         {showSelection}
         {interactive ? (
-          <ChevronDownIcon
+          <DesignIcon name="expandProfileMenu"
             className={cn(
               "size-5 shrink-0 text-muted-foreground transition-transform",
               expanded === false && "-rotate-90"

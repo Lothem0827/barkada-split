@@ -1,14 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { useState } from "react"
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ClockIcon,
-  PencilIcon,
-  TriangleAlertIcon,
-  Undo2Icon,
-} from "lucide-react"
+import { ClockIcon, TriangleAlertIcon } from "lucide-react"
 
 import { AmountDisplay } from "@/components/barkada/amount-display"
 import { ArmButton } from "@/components/barkada/arm-button"
@@ -232,7 +227,7 @@ export function ExpenseItem({
                   }}
                 >
                   {splitLabel(expense, lang)}
-                  <ChevronDownIcon
+                  <DesignIcon name="expandProfileMenu"
                     className={`size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
                   />
                 </button>
@@ -281,7 +276,7 @@ export function ExpenseItem({
           {expense.pendingEdit ? (
             <div className="flex flex-col gap-2 rounded-xl border border-amber-500/70 bg-amber-500/10 p-3">
               <Badge variant="secondary" className="h-auto whitespace-normal">
-                <PencilIcon className="size-3.5 shrink-0" />
+                <DesignIcon name="editExpense" className="size-3.5 shrink-0" />
                 {proposalActions
                   ? t(lang, "editProposed").replace("{name}", memberName(trip, expense.pendingEdit.editedBy))
                   : expense.addedBy === trip.treasurer
@@ -376,11 +371,11 @@ export function ExpenseItem({
               onClick={(event) => event.stopPropagation()}
             >
               <Button className={thumbClass} onClick={onApproveEdit}>
-                <CheckIcon data-icon="inline-start" />
+                <DesignIcon name="check" data-icon="inline-start" />
                 {t(lang, "approveEdit")}
               </Button>
               <Button variant="outline" className={thumbClass} onClick={onRejectEdit}>
-                <Undo2Icon data-icon="inline-start" />
+                <DesignIcon name="reply" data-icon="inline-start" />
                 {t(lang, "rejectEdit")}
               </Button>
             </div>
@@ -414,7 +409,7 @@ export function ExpenseItem({
                   {t(lang, "approve")}
                 </Button>
                 <Button variant="outline" className={thumbClass} onClick={() => setReturning(true)}>
-                  <Undo2Icon data-icon="inline-start" />
+                  <DesignIcon name="reply" data-icon="inline-start" />
                   {t(lang, "returnReject")}
                 </Button>
               </div>

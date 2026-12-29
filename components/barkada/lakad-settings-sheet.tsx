@@ -1,15 +1,10 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { ViewTransition, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  RotateCcwIcon,
-  SaveIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { ChevronRightIcon } from "lucide-react"
 
 import { PreferenceField } from "@/components/barkada/preference-field"
 import { PreferenceSection } from "@/components/barkada/preference-section"
@@ -630,7 +625,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
               ) : (
                 <div className="flex w-full flex-col gap-4 rounded-3xl bg-card p-4">
                   <div className="flex items-center gap-2">
-                    <CheckIcon className="size-4 shrink-0 text-success-foreground" aria-hidden />
+                    <DesignIcon name="check" className="size-4 shrink-0 text-success-foreground" aria-hidden />
                     <p className="text-sm font-medium text-success-foreground">
                       {t(lang, "delTripSquare")}
                     </p>
@@ -649,7 +644,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                             router.push("/", { transitionTypes: [SLIDE_TO_RIGHT] })
                           }}
                         >
-                          <Trash2Icon className="size-4" aria-hidden />
+                          <DesignIcon name="delete" className="size-4" aria-hidden />
                           {t(lang, "delTripYes")}
                         </Button>
                         <Button
@@ -668,7 +663,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
                       className="w-full"
                       onClick={() => setConfirmingDelete(true)}
                     >
-                      <Trash2Icon className="size-4" aria-hidden />
+                      <DesignIcon name="delete" className="size-4" aria-hidden />
                       {t(lang, "delTripForever")}
                     </Button>
                   )}
@@ -681,7 +676,7 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
             <details open className="group flex w-full flex-col items-stretch">
               <summary className="flex cursor-pointer list-none items-center justify-between px-2 py-4 text-base font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
                 <span>{t(lang, "emergencyHistory")}</span>
-                <ChevronDownIcon
+                <DesignIcon name="expandProfileMenu"
                   className="size-5 transition group-open:rotate-180"
                   aria-hidden
                 />
@@ -715,11 +710,11 @@ export function LakadSettingsSheet({ tripId }: { tripId: string }) {
         ) : (
           <div className="flex w-full gap-2">
             <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
-              <RotateCcwIcon className="size-4" aria-hidden />
+              <DesignIcon name="reset" className="size-4" aria-hidden />
               {t(lang, "resetPrefs")}
             </Button>
             <Button type="button" variant="brand" size="dock" onClick={saveAll}>
-              <SaveIcon className="size-4" aria-hidden />
+              <DesignIcon name="save" className="size-4" aria-hidden />
               {t(lang, "save")}
             </Button>
           </div>

@@ -1,16 +1,10 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import { ViewTransition, useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  InfoIcon,
-  LogOutIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  SaveIcon,
-} from "lucide-react"
+import { ChevronRightIcon, InfoIcon } from "lucide-react"
 
 import { GcashMark, GoogleMark } from "@/components/barkada/brand-mark"
 import { NotificationSettings } from "@/components/barkada/notification-settings"
@@ -103,7 +97,7 @@ export function ProfilePill({ onClick }: { onClick: () => void }) {
       <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-brand-foreground">
         {mark}
       </span>
-      <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
+      <DesignIcon name="expandProfileMenu" className="size-4 text-muted-foreground" aria-hidden />
     </button>
   )
 }
@@ -319,7 +313,7 @@ export function ProfileSheet() {
                 className="h-auto gap-1.5 p-0"
                 onClick={() => notify(t(lang, "addPaymentSoon"))}
               >
-                <PlusIcon className="size-4.5" aria-hidden />
+                <DesignIcon name="plus" className="size-4.5" aria-hidden />
                 {t(lang, "addPaymentMethod")}
               </Button>
             }
@@ -374,7 +368,7 @@ export function ProfileSheet() {
                     disabled={busy}
                     onClick={() => setSignOutArmed(true)}
                   >
-                    <LogOutIcon className="size-4.5" aria-hidden />
+                    <DesignIcon name="signout" className="size-4.5" aria-hidden />
                     {t(lang, "signOut")}
                   </Button>
                 )
@@ -430,11 +424,11 @@ export function ProfileSheet() {
       <div className="shrink-0 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
         <div className="flex w-full gap-2">
           <Button type="button" variant="inverse" size="dock" onClick={resetDrafts}>
-            <RotateCcwIcon className="size-4" aria-hidden />
+            <DesignIcon name="reset" className="size-4" aria-hidden />
             {t(lang, "resetPrefs")}
           </Button>
           <Button type="button" variant="brand" size="dock" onClick={saveAll}>
-            <SaveIcon className="size-4" aria-hidden />
+            <DesignIcon name="save" className="size-4" aria-hidden />
             {t(lang, "save")}
           </Button>
         </div>

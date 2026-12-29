@@ -1,4 +1,4 @@
-import { Link2Icon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { Sample, Section, StateRow } from "@/components/design-system/section"
 import { TripCodeBadge } from "@/components/ui/trip-code-badge"
@@ -14,7 +14,7 @@ export function TripCodeBadgePanel() {
             <TripCodeBadge
               variant={variant}
               text="SIAG-26"
-              icon={<Link2Icon />}
+              icon={<DesignIcon name="link" />}
             />
           </Sample>
         ))}

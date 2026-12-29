@@ -1,6 +1,6 @@
 "use client"
 
-import { XIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import {
   appHeaderClassName,
@@ -41,7 +41,7 @@ export function PreferencesHeader({
         aria-label={t(lang, "done")}
         onClick={onClose}
       >
-        <XIcon className="size-5" />
+        <DesignIcon name="close" className="size-5" />
       </Button>
     </header>
   )

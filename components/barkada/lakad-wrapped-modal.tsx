@@ -1,5 +1,7 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import {
   useCallback,
   useEffect,
@@ -9,7 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
-import { PauseIcon, PlayIcon, Share2Icon, XIcon } from "lucide-react"
+import { PauseIcon, PlayIcon } from "lucide-react"
 
 import { TallyMascot } from "@/components/barkada/tally-mascot"
 import { WrappedCard } from "@/components/barkada/wrapped-card"
@@ -401,7 +403,7 @@ function LakadWrappedStory({
               </Button>
             ) : null}
             <Button className="h-11" variant="outline" onClick={() => void shareWrapped()}>
-              <Share2Icon data-icon="inline-start" />
+              <DesignIcon name="share" data-icon="inline-start" />
               {t(lang, "shareWrapped")}
             </Button>
             <Button className="h-11" variant="ghost" onClick={() => setShot(false)}>
@@ -487,7 +489,7 @@ function LakadWrappedStory({
                     onClose()
                   }}
                 >
-                  <XIcon />
+                  <DesignIcon name="close" />
                 </Button>
               </div>
             </div>
@@ -514,7 +516,7 @@ function LakadWrappedStory({
                 setShot(true)
               }}
             >
-              <Share2Icon data-icon="inline-start" />
+              <DesignIcon name="share" data-icon="inline-start" />
               {t(lang, "shareThisSlide")}
             </Button>
             <Button

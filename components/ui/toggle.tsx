@@ -1,8 +1,9 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle"
 import { cva, type VariantProps } from "class-variance-authority"
-import { CheckIcon } from "lucide-react"
+
 import { cn } from "cn"
 
 const toggleVariants = cva(
@@ -40,7 +41,7 @@ function Toggle({
       className={cn(toggleVariants({ variant, size, className }))}
       {...props}
     >
-      <CheckIcon className="hidden size-3.5 group-aria-pressed/toggle:block group-data-pressed/toggle:block" />
+      <DesignIcon name="check" className="hidden size-3.5 group-aria-pressed/toggle:block group-data-pressed/toggle:block" />
       {children}
     </TogglePrimitive>
   )

@@ -34,7 +34,7 @@ function IconButton({
 }
 
 const chevronIconButtonVariants = cva(
-  "px-0 text-icon-sub [&_svg]:fill-none [&_svg]:transition-transform [&_svg_path]:fill-none [&_svg_path]:stroke-current",
+  "px-0 text-icon-sub [&_svg]:transition-transform",
   {
     variants: {
       wrapper: {

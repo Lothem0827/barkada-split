@@ -3,25 +3,20 @@
 import { useMemo, useState, type ComponentType } from "react"
 import {
   BanknoteIcon,
-  CircleCheckIcon,
   CrownIcon,
-  EyeIcon,
   HandIcon,
   HashIcon,
-  LockIcon,
-  PencilIcon,
-  PlusIcon,
   ReceiptIcon,
   SirenIcon,
   SparklesIcon,
-  Trash2Icon,
-  Undo2Icon,
-  UnlockIcon,
-  UsersIcon,
   type LucideProps,
 } from "lucide-react"
 
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
+import {
+  DesignIcon,
+  type DesignIconName,
+} from "@/components/design-system/icons"
 import { WrappedCta } from "@/components/barkada/wrapped-cta"
 import { ActiveFilterChip, FilteredEmpty } from "@/components/ui/active-filter"
 import { Button } from "@/components/ui/button"
@@ -38,24 +33,36 @@ import { cn } from "@/lib/utils"
 
 type LucideIcon = ComponentType<LucideProps>
 
+type Glyph =
+  | { kind: "lucide"; Icon: LucideIcon }
+  | { kind: "design"; name: DesignIconName }
+
+function GlyphIcon({ glyph, className }: { glyph: Glyph; className?: string }) {
+  if (glyph.kind === "design") {
+    return <DesignIcon name={glyph.name} className={className} aria-hidden />
+  }
+  const Icon = glyph.Icon
+  return <Icon className={className} aria-hidden />
+}
+
 type BadgeTone = "unlock" | "lock" | "edit" | "expense" | "member" | "muted"
 
-const ACTIVITY_ICONS: Record<string, LucideIcon> = {
-  "🧾": BanknoteIcon,
-  "✓": CircleCheckIcon,
-  "✅": CircleCheckIcon,
-  "↩️": Undo2Icon,
-  "✏️": PencilIcon,
-  "🗑️": Trash2Icon,
-  "🙋‍♂️": HandIcon,
-  "👀": EyeIcon,
-  "➕": PlusIcon,
-  "👋": HandIcon,
-  "🔓": UnlockIcon,
-  "🔒": LockIcon,
-  "🔢": HashIcon,
-  "👑": CrownIcon,
-  "🚨": SirenIcon,
+const ACTIVITY_ICONS: Record<string, Glyph> = {
+  "🧾": { kind: "lucide", Icon: BanknoteIcon },
+  "✓": { kind: "design", name: "selected" },
+  "✅": { kind: "design", name: "selected" },
+  "↩️": { kind: "design", name: "reply" },
+  "✏️": { kind: "design", name: "editExpense" },
+  "🗑️": { kind: "design", name: "delete" },
+  "🙋‍♂️": { kind: "lucide", Icon: HandIcon },
+  "👀": { kind: "design", name: "view" },
+  "➕": { kind: "design", name: "plus" },
+  "👋": { kind: "lucide", Icon: HandIcon },
+  "🔓": { kind: "design", name: "approvalUnlocked" },
+  "🔒": { kind: "design", name: "memberAccessLock" },
+  "🔢": { kind: "lucide", Icon: HashIcon },
+  "👑": { kind: "lucide", Icon: CrownIcon },
+  "🚨": { kind: "lucide", Icon: SirenIcon },
 }
 
 const BADGE_TONE_CLASS: Record<BadgeTone, string> = {
@@ -71,12 +78,12 @@ const FILTERS: {
   id: "all" | ActivityCategory
   label: "activityAll" | "activityGastos" | "activityBayad" | "activityAdmin"
   empty: "activityEmpty" | "activityEmptyGastos" | "activityEmptyBayad" | "activityEmptyAdmin"
-  icon: LucideIcon
+  icon: Glyph
 }[] = [
-  { id: "all", label: "activityAll", empty: "activityEmpty", icon: SparklesIcon },
-  { id: "gastos", label: "activityGastos", empty: "activityEmptyGastos", icon: ReceiptIcon },
-  { id: "bayad", label: "activityBayad", empty: "activityEmptyBayad", icon: BanknoteIcon },
-  { id: "admin", label: "activityAdmin", empty: "activityEmptyAdmin", icon: UsersIcon },
+  { id: "all", label: "activityAll", empty: "activityEmpty", icon: { kind: "lucide", Icon: SparklesIcon } },
+  { id: "gastos", label: "activityGastos", empty: "activityEmptyGastos", icon: { kind: "lucide", Icon: ReceiptIcon } },
+  { id: "bayad", label: "activityBayad", empty: "activityEmptyBayad", icon: { kind: "lucide", Icon: BanknoteIcon } },
+  { id: "admin", label: "activityAdmin", empty: "activityEmptyAdmin", icon: { kind: "design", name: "friends" } },
 ]
 
 function badgeToneFor(item: ActivityLogItem): BadgeTone {
@@ -91,7 +98,7 @@ function badgeToneFor(item: ActivityLogItem): BadgeTone {
 }
 
 function ActivityIconBadge({ item }: { item: ActivityLogItem }) {
-  const Icon = ACTIVITY_ICONS[item.icon] ?? ACTIVITY_ICONS[item.icon.replace(/\uFE0F/g, "")]
+  const glyph = ACTIVITY_ICONS[item.icon] ?? ACTIVITY_ICONS[item.icon.replace(/\uFE0F/g, "")]
   const tone = badgeToneFor(item)
   return (
     <span
@@ -100,7 +107,7 @@ function ActivityIconBadge({ item }: { item: ActivityLogItem }) {
         BADGE_TONE_CLASS[tone]
       )}
     >
-      {Icon ? <Icon className="size-4" /> : item.icon}
+      {glyph ? <GlyphIcon glyph={glyph} className="size-4" /> : item.icon}
     </span>
   )
 }
@@ -136,7 +143,10 @@ export function ActivityLogCard({
   const items = useMemo(() => tripActivityLog(trip), [trip])
   const active = FILTERS.find((pill) => pill.id === filter) ?? FILTERS[0]
   const filtered = filter === "all" ? items : items.filter((item) => item.category === filter)
-  const EmptyIcon = active.empty === "activityEmptyBayad" ? EyeIcon : active.icon
+  const EmptyGlyph: Glyph =
+    active.empty === "activityEmptyBayad"
+      ? { kind: "design", name: "view" }
+      : active.icon
   const counts = useMemo(
     () =>
       Object.fromEntries(
@@ -193,7 +203,7 @@ export function ActivityLogCard({
         </ul>
       ) : filter !== "all" && items.length ? (
         <FilteredEmpty
-          icon={<EmptyIcon />}
+          icon={<GlyphIcon glyph={EmptyGlyph} />}
           message={t(lang, active.empty)}
           showAllLabel={t(lang, "filterShowAll")}
           onShowAll={() => setFilter("all")}
@@ -201,7 +211,7 @@ export function ActivityLogCard({
         />
       ) : (
         <p className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
-          <EmptyIcon className="size-3.5 shrink-0" />
+          <GlyphIcon glyph={EmptyGlyph} className="size-3.5 shrink-0" />
           {t(lang, active.empty)}
         </p>
       )}

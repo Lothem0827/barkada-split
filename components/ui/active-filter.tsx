@@ -1,7 +1,8 @@
 "use client"
 
+import { DesignIcon } from "@/components/design-system/icons"
+
 import type { ReactNode } from "react"
-import { XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -36,7 +37,7 @@ function ActiveFilterChip({
       )}
     >
       <span className="truncate">{label}</span>
-      <XIcon aria-hidden className="size-3.5" />
+      <DesignIcon name="close" aria-hidden className="size-3.5" />
     </button>
   )
 }

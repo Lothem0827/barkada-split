@@ -1,6 +1,6 @@
 "use client"
 
-import { ImagePlusIcon } from "lucide-react"
+import { DesignIcon } from "@/components/design-system/icons"
 
 import { TallyMascot } from "@/components/barkada/tally-mascot"
 import { WrappedCard } from "@/components/barkada/wrapped-card"
@@ -195,7 +195,7 @@ function MemoriesSlide({
               onAddPhotos()
             }}
           >
-            <ImagePlusIcon data-icon="inline-start" />
+            <DesignIcon name="image" data-icon="inline-start" />
             {photos.length ? t(lang, "wrappedAddPhotos") : t(lang, "wrappedAddMemories")}
           </Button>
         ) : null}
