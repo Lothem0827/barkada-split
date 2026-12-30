@@ -28,16 +28,19 @@ import { cn } from "@/lib/utils"
 export function RestoreSeatSheet({
   open,
   oldMemberId,
+  mode,
   trip,
   viewerId,
   onOpenChange,
 }: {
   open: boolean
   oldMemberId: string
+  mode: "restore" | "merge"
   trip: Trip
   viewerId: string
   onOpenChange: (open: boolean) => void
 }) {
+  const merging = mode === "merge"
   const { state, restoreMemberSeat } = useBarkada()
   const { lang } = state
   const suggestedId = suggestedRestoreSourceId(trip, oldMemberId)
@@ -56,7 +59,8 @@ export function RestoreSeatSheet({
     trip,
     oldMemberId,
     sourceId || null,
-    viewerId
+    viewerId,
+    merging ? { allowActiveTarget: true } : undefined
   )
   const plan = checked.ok ? checked.plan : null
   const error = checked.ok
@@ -75,7 +79,12 @@ export function RestoreSeatSheet({
     if (!plan || busyRef.current) return
     busyRef.current = true
     setBusy(true)
-    const result = restoreMemberSeat(oldMemberId, sourceId || undefined)
+    const result = restoreMemberSeat(
+      oldMemberId,
+      sourceId || undefined,
+      undefined,
+      merging
+    )
     toast.add({ title: result.message, timeout: 2400 })
     if (result.ok) onOpenChange(false)
     busyRef.current = false
@@ -92,9 +101,14 @@ export function RestoreSeatSheet({
       <DrawerContent className="mx-auto">
         <DrawerHeader>
           <DrawerTitle>
-            {t(lang, "restoreSeatTitle").replace("{name}", oldName)}
+            {t(lang, merging ? "mergeSeatTitle" : "restoreSeatTitle").replace(
+              "{name}",
+              oldName
+            )}
           </DrawerTitle>
-          <DrawerDescription>{t(lang, "restoreSeatBody")}</DrawerDescription>
+          <DrawerDescription>
+            {t(lang, merging ? "mergeSeatBody" : "restoreSeatBody")}
+          </DrawerDescription>
         </DrawerHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
@@ -116,21 +130,23 @@ export function RestoreSeatSheet({
 
           <div className="flex flex-col gap-2">
             <p className="text-sm font-semibold text-foreground">
-              {t(lang, "restoreMergeTitle")}
+              {t(lang, merging ? "mergeSeatPickTitle" : "restoreMergeTitle")}
             </p>
-            <button
-              type="button"
-              aria-pressed={sourceId === ""}
-              onClick={() => setSourceId("")}
-              className={cn(
-                "flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left text-sm font-semibold transition outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                sourceId === ""
-                  ? "border-brand bg-brand/5 text-foreground"
-                  : "border-border bg-card text-muted-foreground"
-              )}
-            >
-              <span>{t(lang, "restoreMergeNone")}</span>
-            </button>
+            {!merging ? (
+              <button
+                type="button"
+                aria-pressed={sourceId === ""}
+                onClick={() => setSourceId("")}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left text-sm font-semibold transition outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  sourceId === ""
+                    ? "border-brand bg-brand/5 text-foreground"
+                    : "border-border bg-card text-muted-foreground"
+                )}
+              >
+                <span>{t(lang, "restoreMergeNone")}</span>
+              </button>
+            ) : null}
             {candidates.map((member) => {
               const name = titleCaseName(member.name)
               const selected = sourceId === member.id
@@ -206,9 +222,11 @@ export function RestoreSeatSheet({
             disabled={busy || !plan}
             onClick={submit}
           >
-            {sourceId
-              ? t(lang, "restoreAndMergeSeat")
-              : t(lang, "restoreOldSeat")}
+            {merging
+              ? t(lang, "mergeSeatAction")
+              : sourceId
+                ? t(lang, "restoreAndMergeSeat")
+                : t(lang, "restoreOldSeat")}
           </Button>
           <Button
             type="button"

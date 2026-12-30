@@ -41,6 +41,11 @@ export type SeatRestoreFailure = {
   detail?: string
 }
 
+export type SeatRestoreOptions = {
+  /** Allow merging a duplicate into a seat that is already active (recovery path). */
+  allowActiveTarget?: boolean
+}
+
 export type SeatRestorePlan = {
   oldMember: Member
   sourceMember: Member | null
@@ -417,11 +422,9 @@ export function suggestedRestoreSourceId(
   trip: Trip,
   oldMemberId: string
 ): string | null {
-  const old = trip.members.find(
-    (member) => member.id === oldMemberId && !!member.leftAt
-  )
+  const old = trip.members.find((member) => member.id === oldMemberId)
   if (!old) return null
-  const active = activeMembers(trip)
+  const active = activeMembers(trip).filter((member) => member.id !== old.id)
   const uid = cleanUid(old)
   if (uid) {
     const sameAccount = active.find((member) => cleanUid(member) === uid)
@@ -442,12 +445,16 @@ export function buildSeatRestorePlan(
   trip: Trip,
   oldMemberId: string,
   sourceMemberId: string | null | undefined,
-  actorId: string
+  actorId: string,
+  options?: SeatRestoreOptions
 ): { ok: true; plan: SeatRestorePlan } | SeatRestoreFailure {
   if (actorId !== trip.treasurer) return { ok: false, code: "not_allowed" }
   const oldMember = trip.members.find((member) => member.id === oldMemberId)
   if (!oldMember) return { ok: false, code: "old_missing" }
-  if (!oldMember.leftAt) return { ok: false, code: "old_not_removed" }
+  const oldRemoved = !!oldMember.leftAt
+  if (!oldRemoved && !options?.allowActiveTarget) {
+    return { ok: false, code: "old_not_removed" }
+  }
 
   let sourceMember: Member | null = null
   if (sourceMemberId) {
@@ -457,6 +464,7 @@ export function buildSeatRestorePlan(
       return { ok: false, code: "source_missing" }
     if (sourceMember.leftAt) return { ok: false, code: "source_not_active" }
   }
+  if (!oldRemoved && !sourceMember) return { ok: false, code: "source_missing" }
 
   const oldUid = cleanUid(oldMember)
   const sourceUid = cleanUid(sourceMember)
@@ -466,7 +474,7 @@ export function buildSeatRestorePlan(
     sourceMember && sourceUid && sourceUid !== keepUid ? sourceUid : null
 
   const activeOthers = activeMembers(trip).filter(
-    (member) => member.id !== sourceMember?.id
+    (member) => member.id !== sourceMember?.id && member.id !== oldMember.id
   )
   if (keepUid && activeOthers.some((member) => cleanUid(member) === keepUid)) {
     return { ok: false, code: "source_required" }
@@ -527,13 +535,15 @@ export function applySeatRestore(
   oldMemberId: string,
   sourceMemberId: string | null | undefined,
   actorId: string,
-  now: number
+  now: number,
+  options?: SeatRestoreOptions
 ): SeatRestoreResult {
   const checked = buildSeatRestorePlan(
     trip,
     oldMemberId,
     sourceMemberId,
-    actorId
+    actorId,
+    options
   )
   if (!checked.ok) return checked
   const { plan } = checked
