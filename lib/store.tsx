@@ -21,7 +21,7 @@ import {
   roundToActivity,
   seenZonedActivity,
 } from "@/lib/activity"
-import { canMemberLeaveTrip, daysOwed, draftErrorMessage, draftToExpense, getTripDeleteStatus, memberCanRemove } from "@/lib/calc"
+import { canMemberLeaveTrip, draftErrorMessage, draftToExpense, getTripDeleteStatus, memberCanRemove, peso, transfers } from "@/lib/calc"
 import {
   applyExpenseEditToTrip,
   applyPendingEdit,
@@ -40,11 +40,12 @@ import { makeJoinCode } from "@/lib/join-code"
 import { titleCaseName } from "@/lib/member-names"
 import { baselineOf, isSeedTripId, mergeSeatRequests, mergeTrip, omitExpense, shouldClearDirty } from "@/lib/merge-trip"
 import {
+  applyInstallmentSent,
   applyUndoPayment,
-  canMarkTransferSent,
   canNudgeTransfer,
   canRevertConfirmed,
   makeFakeNewsNudge,
+  type InstallmentErrorCode,
 } from "@/lib/payments"
 import { hashPin, isPin, pinKey, pinsMatch } from "@/lib/pin"
 import { seed } from "@/lib/seed"
@@ -123,6 +124,14 @@ export type OnboardDraft = {
 }
 
 export type ActionResult = { ok: true; message: string; tripId?: string } | { ok: false; message: string }
+
+function installmentErrorMessage(lang: Lang, code: InstallmentErrorCode, remaining: number) {
+  if (code === "no_transfer") return t(lang, "payNothingDue")
+  if (code === "pending") return t(lang, "payPendingExists")
+  if (code === "invalid_amount") return t(lang, "payInvalidAmount")
+  if (code === "over_limit") return t(lang, "payOverRemaining").replace("{amt}", peso(remaining))
+  return t(lang, "onlyT")
+}
 
 function applyDraft(state: AppState, draft?: OnboardDraft): AppState {
   if (!draft) return state
@@ -1415,38 +1424,23 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const blocked = removedBlock(state, active)
           if (blocked) return blocked
           if (!active) return { ok: false, message: t(state.lang, "onlyT") }
-          if (!canMarkTransferSent(state.as, active.treasurer, from, to)) {
-            return { ok: false, message: t(state.lang, "onlyT") }
-          }
-          if (active.payments.some((payment) => payment.status === "sent" && payment.from === from && payment.to === to)) {
-            return { ok: false, message: t(state.lang, "onlyT") }
-          }
+          const remaining = transfers(active).find((row) => row.from === from && row.to === to)?.amount ?? 0
           const stamp = nowTs(state)
-          const payment = {
-            id: uid("p"),
-            from,
-            to,
-            amount,
-            status: "sent" as const,
-            ts: stamp,
-            daysLate: daysOwed(active, from, stamp),
+          const result = applyInstallmentSent(active, from, to, amount, state.as, stamp)
+          if (!result.ok) {
+            return { ok: false, message: installmentErrorMessage(state.lang, result.code, remaining) }
           }
           set({
-            state: withTrip(state, active.id, (trip) =>
-              logActivity(
-                {
-                  ...trip,
-                  payments: [
-                    ...trip.payments,
-                    { ...payment, daysLate: daysOwed(trip, from, stamp) },
-                  ],
-                  nudges: resolvePairNudges(trip.nudges, from, to, trip.treasurer),
-                },
-                paymentSentActivity(trip, payment)
-              )
+            state: withTrip(state, active.id, () =>
+              logActivity(result.trip, paymentSentActivity(result.trip, result.payment))
             ),
           })
-          return { ok: true, message: t(state.lang, "markedSent") + " " + memberName(active, to) }
+          return {
+            ok: true,
+            message: t(state.lang, "sentWaitConfirm")
+              .replace("{amt}", peso(result.payment.amount))
+              .replace("{name}", memberName(active, to)),
+          }
         },
         confirmPayment: (id) => {
           const { state } = get()

@@ -6,6 +6,11 @@ import { CopyIcon, CrownIcon, HourglassIcon, PartyPopperIcon } from "lucide-reac
 import { CopyAction } from "@/components/barkada/copy-action"
 import { DesignIcon } from "@/components/design-system/icons"
 import { HatianActionSheet } from "@/components/barkada/hatian-action-sheet"
+import { InstallmentSheet } from "@/components/barkada/installment-sheet"
+import {
+  MemberConsumptionBreakdown,
+  TripConsumptionSection,
+} from "@/components/barkada/member-consumption-breakdown"
 import { PaymentHistoryCard } from "@/components/barkada/payment-history-card"
 import { SectionFilterHeader } from "@/components/barkada/section-filter-header"
 import {
@@ -32,14 +37,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { TallyAvatar } from "@/components/ui/tally-avatar"
 import { toast } from "@/components/ui/toast"
-import {
-  balances,
-  daysOwed,
-  explainMemberBalance,
-  fmtDate,
-  peso,
-  transfers,
-} from "@/lib/calc"
+import { daysOwed, fmtDate, peso, transfers } from "@/lib/calc"
 import { signTaliNudge } from "@/lib/companion-ai"
 import { sulkMeta, t, type CopyKey } from "@/lib/i18n"
 import {
@@ -95,12 +93,13 @@ export function HatianView({
   onOpenWrapped: () => void
 }) {
   const store = useBarkada()
-  const { state, trip, now, markPaid, confirmPayment, undoPayment, sendNudge } = store
+  const { state, trip, now, confirmPayment, undoPayment, sendNudge } = store
   const offset = state.offset || 0
   const readOnly = !!trip && isRemovedViewer(state, trip)
   const treasurer = trip && !readOnly ? isTreasurer(state, trip) : false
   const [hatianScope, setHatianScope] = useState<HatianScope>(treasurer ? "all" : "mine")
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
+  const [installmentKey, setInstallmentKey] = useState<string | null>(null)
   const [expandedMathId, setExpandedMathId] = useState<string | null>(null)
   const [nudgeKey, setNudgeKey] = useState<string | null>(null)
   const [cooldownKey, setCooldownKey] = useState<string | null>(null)
@@ -158,6 +157,9 @@ export function HatianView({
     .slice()
     .sort((a, b) => b.ts - a.ts)
   const selectedPayment = trip.payments.find((payment) => payment.id === selectedPaymentId) ?? null
+  const installmentRow = installmentKey
+    ? (list.find((row) => row.from + ">" + row.to === installmentKey) ?? null)
+    : null
 
   function keyOf(row: Transfer) {
     return row.from + ">" + row.to
@@ -276,6 +278,15 @@ export function HatianView({
                 showMarkPaid && (role === "creditor" || role === "treasurer_overseeing")
               const showUndo = !readOnly && !!pending && canCancelSent(as, trip, pending)
               const showWaiting = !readOnly && !!pending && role === "debtor"
+              const pendingNote = pending
+                ? showWaiting
+                  ? t(lang, "sentWaitConfirm")
+                      .replace("{amt}", peso(pending.amount))
+                      .replace("{name}", toName)
+                  : showConfirm
+                    ? t(lang, "paymentPendingYourConfirm").replace("{amt}", peso(pending.amount))
+                    : undefined
+                : undefined
               const showNudge =
                 !readOnly && canNudgeTransfer(as, trip.treasurer, row.from, row.to) && !pending
               const showSulk = meta.level >= 3 && !pending
@@ -319,11 +330,7 @@ export function HatianView({
                   expanded={expanded}
                   showNudge={showNudge}
                   payBusy={payBusy}
-                  waitingText={
-                    showWaiting
-                      ? t(lang, "sentWait").replace("{name}", toName)
-                      : undefined
-                  }
+                  waitingText={pendingNote}
                   undoLabel={
                     showUndo
                       ? role === "debtor"
@@ -358,7 +365,7 @@ export function HatianView({
                   }
                   onMarkPaid={() => {
                     if (readOnly) return
-                    runPay(() => markPaid(row.from, row.to, row.amount))
+                    setInstallmentKey(key)
                   }}
                   onUndo={
                     pending && showUndo
@@ -375,7 +382,13 @@ export function HatianView({
                   }
                 >
                   {expanded ? (
-                    <MathBreakdown trip={trip} row={row} lang={lang} viewerId={as} />
+                    <MemberConsumptionBreakdown
+                      trip={trip}
+                      memberId={row.from}
+                      viewerId={as}
+                      lang={lang}
+                      row={row}
+                    />
                   ) : null}
                 </SettlementCard>
               )
@@ -417,6 +430,16 @@ export function HatianView({
           </Empty>
         )}
       </section>
+
+      {trip.expenses.some((expense) => expense.status === "approved") ? (
+        <TripConsumptionSection
+          key={trip.id + ":" + as}
+          trip={trip}
+          viewerId={as}
+          lang={lang}
+          settled={list.length === 0}
+        />
+      ) : null}
 
       {done.length ? (
         <section className="flex flex-col items-center gap-4">
@@ -471,6 +494,20 @@ export function HatianView({
         onOpenChange={(next) => {
           if (!next) setSelectedPaymentId(null)
         }}
+      />
+
+      <InstallmentSheet
+        key={
+          installmentRow && installmentKey
+            ? trip.id + ":" + installmentKey + ":" + installmentRow.amount
+            : "installment-closed"
+        }
+        open={!!installmentRow}
+        onOpenChange={(next) => {
+          if (!next) setInstallmentKey(null)
+        }}
+        trip={trip}
+        row={installmentRow}
       />
 
       <Drawer open={settleFilterOpen} onOpenChange={setSettleFilterOpen} swipeDirection="down" showSwipeHandle>
@@ -853,122 +890,5 @@ function NudgeComposer({
         </CopyAction>
       </DrawerFooter>
     </>
-  )
-}
-
-function signedPeso(cents: number) {
-  return (cents > 0 ? "+" : "") + peso(cents)
-}
-
-function MathBreakdown({
-  trip,
-  row,
-  lang,
-  viewerId,
-}: {
-  trip: Trip
-  row: Transfer
-  lang: Lang
-  viewerId: string
-}) {
-  const mine = viewerId === row.from
-  const fromName = memberName(trip, row.from)
-  const toName = memberName(trip, row.to)
-  const who = mine ? t(lang, "you") : fromName
-  const math = explainMemberBalance(trip, row.from)
-  const payNet = math.confirmedSentByMe - math.confirmedReceivedByMe
-
-  return (
-    <div className="w-full space-y-3 rounded-xl border border-border bg-background/70 p-3 font-mono text-xs">
-      <div className="space-y-1.5">
-        <p className="font-sans font-semibold">🧾 {t(lang, "mathReceipt")}</p>
-        {math.lineItems.map((item) => {
-          if (item.myShare > 0 && item.iPaid === 0) {
-            return (
-              <div key={item.id} className="flex items-start justify-between gap-2">
-                <span className="min-w-0 wrap-break-word">
-                  {item.title} ({t(lang, "mathPaidBy").replace("{name}", item.payerName)})
-                </span>
-                <span className="shrink-0 text-l3 tabular-nums">{peso(-item.myShare)}</span>
-              </div>
-            )
-          }
-          if (item.iPaid > 0) {
-            return (
-              <div key={item.id} className="flex items-start justify-between gap-2">
-                <span className="min-w-0 wrap-break-word">
-                  {item.title} (
-                  {t(lang, "mathFronted")
-                    .replace("{who}", who)
-                    .replace("{paid}", peso(item.iPaid))
-                    .replace("{share}", peso(item.myShare))}
-                  )
-                </span>
-                <span className="shrink-0 text-l0 tabular-nums">{signedPeso(item.netImpact)}</span>
-              </div>
-            )
-          }
-          if (item.isLibreForMe) {
-            return (
-              <div key={item.id} className="flex items-start justify-between gap-2">
-                <span className="min-w-0 wrap-break-word">
-                  🎁 {item.title} ({t(lang, "mathLibre")})
-                </span>
-                <span className="shrink-0 tabular-nums">{peso(0)}</span>
-              </div>
-            )
-          }
-          return null
-        })}
-        {math.confirmedSentByMe > 0 || math.confirmedReceivedByMe > 0 ? (
-          <div className="flex items-start justify-between gap-2">
-            <span className="min-w-0 wrap-break-word">✅ {t(lang, "mathConfirmedPays")}</span>
-            <span className="shrink-0 tabular-nums">{signedPeso(payNet)}</span>
-          </div>
-        ) : null}
-      </div>
-      <div className="space-y-1 border-t border-dashed border-border pt-2">
-        <p className="font-sans font-semibold">🧮 {t(lang, "mathFormula")}</p>
-        <div className="flex items-start justify-between gap-2">
-          <span className="min-w-0 wrap-break-word">{t(lang, "mathConsumed").replace("{who}", who)}</span>
-          <span className="shrink-0 tabular-nums">{peso(-math.totalMyConsumption)}</span>
-        </div>
-        <div className="flex items-start justify-between gap-2">
-          <span className="min-w-0 wrap-break-word">{t(lang, "mathAbono").replace("{who}", who)}</span>
-          <span className="shrink-0 text-l0 tabular-nums">{signedPeso(math.totalPaidByMe)}</span>
-        </div>
-        {math.confirmedSentByMe > 0 || math.confirmedReceivedByMe > 0 ? (
-          <div className="flex items-start justify-between gap-2">
-            <span className="min-w-0 wrap-break-word">{t(lang, "mathConfirmed")}</span>
-            <span className="shrink-0 tabular-nums">{signedPeso(payNet)}</span>
-          </div>
-        ) : null}
-        <div className="flex items-start justify-between gap-2 font-semibold">
-          <span className="min-w-0 wrap-break-word">
-            {mine
-              ? t(lang, "mathNetOweYou").replace("{amt}", peso(Math.abs(math.netBalance)))
-              : t(lang, "mathNetOweThem")
-                  .replace("{name}", fromName)
-                  .replace("{amt}", peso(Math.abs(math.netBalance)))}
-          </span>
-        </div>
-        {row.roundingDiff !== 0 ? (
-          <p className="min-w-0 wrap-break-word">
-            🪙{" "}
-            {t(lang, "mathButalAdj")
-              .replace("{diff}", signedPeso(row.roundingDiff))
-              .replace("{amt}", peso(row.pay))}
-          </p>
-        ) : null}
-      </div>
-      <div className="rounded-lg border border-primary/20 bg-primary/10 p-2.5 font-sans text-xs leading-relaxed">
-        🦦💡{" "}
-        {t(lang, "mathSmartSettle")
-          .replaceAll("{creditor}", toName)
-          .replace("{owed}", peso(balances(trip)[row.to] || 0))
-          .replace("{raw}", String(math.rawPairwiseCount))
-          .replace("{amt}", peso(row.pay))}
-      </div>
-    </div>
   )
 }

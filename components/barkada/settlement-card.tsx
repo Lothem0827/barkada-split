@@ -159,7 +159,7 @@ export function SettlementCard({
             className="w-full rounded-full"
           >
             <BanknoteIcon data-icon="inline-start" />
-            {t(lang, "ivePaid")}
+            {t(lang, "payInstallment")}
           </Button>
         ) : null}
 
