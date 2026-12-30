@@ -31,6 +31,7 @@ import { buildTripPushEvents, normalizePushPrefs } from "../lib/push-notify.ts"
 import { parseTripDeepLink } from "../lib/push-links.ts"
 import { activeIndexFor, stepIndex, swipeDirection } from "../lib/swipe.ts"
 import {
+  applyInstallmentSent,
   applyUndoPayment,
   canCancelSent,
   canConfirmPayment,
@@ -40,7 +41,9 @@ import {
   canNudgeTransfer,
   canRevertConfirmed,
   hatianViewerRole,
+  installmentAmountError,
   makeFakeNewsNudge,
+  pendingAmountFor,
 } from "../lib/payments.ts"
 import { fakeNewsReminder, reminder, sampleReminder } from "../lib/reminders.ts"
 import {
@@ -1835,6 +1838,229 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
     }
   }
   console.log("ok  undo/revert payment + fake news")
+}
+
+{
+  const base: Trip = {
+    id: "t-installment",
+    joinCode: "INST-00",
+    name: "Installment Trip",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "" },
+      { id: "b", name: "Ben", gcash: "" },
+      { id: "c", name: "Cara", gcash: "" },
+    ],
+    expenses: [
+      {
+        id: "e-inst",
+        title: "Dinner",
+        amount: 30000,
+        sc: false,
+        payer: "a",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "a",
+        status: "approved",
+        ts: 1,
+      },
+    ],
+    payments: [],
+  }
+  const confirm = (trip: Trip, id: string, ts: number): Trip => ({
+    ...trip,
+    payments: trip.payments.map((payment) =>
+      payment.id === id ? { ...payment, status: "confirmed" as const, ts } : payment
+    ),
+  })
+
+  assert.equal(installmentAmountError(0, 10000), "invalid_amount")
+  assert.equal(installmentAmountError(-5, 10000), "invalid_amount")
+  assert.equal(installmentAmountError(1.5, 10000), "invalid_amount")
+  assert.equal(installmentAmountError(Number.NaN, 10000), "invalid_amount")
+  assert.equal(installmentAmountError(10001, 10000), "over_limit")
+  assert.equal(installmentAmountError(10000, 10000), null)
+
+  const initialBalances = balances(base)
+  const first = applyInstallmentSent(base, "b", "a", 4000, "b", 100)
+  assert.equal(first.ok, true)
+  if (!first.ok) throw new Error("expected first installment")
+  assert.equal(first.payment.amount, 4000)
+  assert.equal(first.payment.status, "sent")
+  assert.equal(pendingAmountFor(first.trip, "b", "a"), 4000)
+  assert.deepEqual(balances(first.trip), initialBalances)
+  assert.equal(transfers(first.trip).find((row) => row.from === "b" && row.to === "a")?.amount, 10000)
+  checkTrip(first.trip, "first installment sent")
+
+  const duplicate = applyInstallmentSent(first.trip, "b", "a", 1000, "b", 110)
+  assert.equal(duplicate.ok, false)
+  if (duplicate.ok) throw new Error("expected pending guard")
+  assert.equal(duplicate.code, "pending")
+
+  const invalid = applyInstallmentSent(base, "b", "a", 0, "b", 100)
+  assert.equal(invalid.ok, false)
+  if (invalid.ok) throw new Error("expected invalid guard")
+  assert.equal(invalid.code, "invalid_amount")
+
+  const over = applyInstallmentSent(base, "b", "a", 10001, "b", 100)
+  assert.equal(over.ok, false)
+  if (over.ok) throw new Error("expected over-limit guard")
+  assert.equal(over.code, "over_limit")
+
+  const stranger = applyInstallmentSent(base, "b", "a", 1000, "c", 100)
+  assert.equal(stranger.ok, false)
+  if (stranger.ok) throw new Error("expected permission guard")
+  assert.equal(stranger.code, "not_allowed")
+
+  const noLeg = applyInstallmentSent(base, "a", "b", 1000, "a", 100)
+  assert.equal(noLeg.ok, false)
+  if (noLeg.ok) throw new Error("expected no-transfer guard")
+  assert.equal(noLeg.code, "no_transfer")
+
+  const firstConfirmed = confirm(first.trip, first.payment.id, 200)
+  assert.equal(balances(firstConfirmed).a, 16000)
+  assert.equal(balances(firstConfirmed).b, -6000)
+  assert.equal(transfers(firstConfirmed).find((row) => row.from === "b" && row.to === "a")?.amount, 6000)
+  checkTrip(firstConfirmed, "first installment confirmed")
+  assert.equal(canRevertConfirmed("a", firstConfirmed, firstConfirmed.payments[0]!), true)
+
+  const second = applyInstallmentSent(firstConfirmed, "b", "a", 2500, "a", 300)
+  assert.equal(second.ok, true)
+  if (!second.ok) throw new Error("expected second installment")
+  checkTrip(second.trip, "second installment sent")
+  assert.equal(canRevertConfirmed("a", second.trip, second.trip.payments[0]!), false)
+  assert.equal(
+    applyUndoPayment(second.trip, second.trip.payments[0]!, "a", 310).ok,
+    false,
+    "cannot revert an older confirmed installment while another is pending"
+  )
+  const cancelledSecond = applyUndoPayment(second.trip, second.payment, "b", 320)
+  assert.equal(cancelledSecond.ok, true)
+  if (!cancelledSecond.ok) throw new Error("expected second installment cancel")
+  assert.equal(canRevertConfirmed("a", cancelledSecond.trip, cancelledSecond.trip.payments[0]!), true)
+  checkTrip(cancelledSecond.trip, "second installment cancelled")
+
+  const secondConfirmed = confirm(second.trip, second.payment.id, 400)
+  assert.equal(transfers(secondConfirmed).find((row) => row.from === "b" && row.to === "a")?.amount, 3500)
+
+  const finalB = applyInstallmentSent(secondConfirmed, "b", "a", 3500, "b", 500)
+  assert.equal(finalB.ok, true)
+  if (!finalB.ok) throw new Error("expected final b installment")
+  const allSettled = confirm(finalB.trip, finalB.payment.id, 600)
+  const noMoreB = applyInstallmentSent(allSettled, "b", "a", 100, "b", 650)
+  assert.equal(noMoreB.ok, false)
+  if (noMoreB.ok) throw new Error("expected no remaining b leg")
+  assert.equal(noMoreB.code, "no_transfer")
+  const finalC = applyInstallmentSent(allSettled, "c", "a", 10000, "c", 700)
+  assert.equal(finalC.ok, true)
+  if (!finalC.ok) throw new Error("expected final c installment")
+  const settledTrip = confirm(finalC.trip, finalC.payment.id, 800)
+  assert.equal(transfers(settledTrip).length, 0)
+  assert.equal(isSettledTrip(settledTrip), true)
+  checkTrip(settledTrip, "all installments settled")
+
+  const benMath = explainMemberBalance(settledTrip, "b")
+  assert.equal(benMath.totalMyConsumption, 10000)
+  assert.equal(benMath.totalPaidByMe, 0)
+  assert.equal(benMath.confirmedSentByMe, 10000)
+  assert.equal(benMath.netBalance, 0)
+  assert.equal(benMath.lineItems.length, 1)
+  assert.equal(benMath.lineItems[0]?.title, "Dinner")
+  const anaMath = explainMemberBalance(settledTrip, "a")
+  assert.equal(anaMath.totalPaidByMe, 30000)
+  assert.equal(anaMath.totalMyConsumption, 10000)
+  assert.equal(anaMath.confirmedReceivedByMe, 20000)
+  assert.equal(anaMath.netBalance, 0)
+  assert.equal(anaMath.lineItems.length, 1)
+  assert.equal(settledTrip.payments.filter((payment) => payment.from === "b").length, 3)
+  assert.deepEqual(importTrip(exportTrip(settledTrip)), settledTrip)
+
+  const rounded: Trip = {
+    ...base,
+    id: "t-installment-round",
+    roundTo: 100,
+    members: base.members.slice(0, 2),
+    expenses: [{ ...base.expenses[0]!, id: "e-round", amount: 840 }],
+  }
+  const roundedLeg = transfers(rounded)[0]
+  assert.ok(roundedLeg)
+  assert.equal(roundedLeg.amount, 420)
+  assert.equal(roundedLeg.pay, 400)
+  const roundedOver = applyInstallmentSent(rounded, "b", "a", 421, "b", 900)
+  assert.equal(roundedOver.ok, false)
+  if (roundedOver.ok) throw new Error("expected exact-cap guard")
+  assert.equal(roundedOver.code, "over_limit")
+  const roundedExact = applyInstallmentSent(rounded, "b", "a", 420, "b", 910)
+  assert.equal(roundedExact.ok, true)
+  if (!roundedExact.ok) throw new Error("expected exact rounded-trip installment")
+  checkTrip(confirm(roundedExact.trip, roundedExact.payment.id, 920), "rounded installment settled")
+  console.log("ok  installment payments: partial, guards, settle, breakdown")
+}
+
+{
+  const memory = new Map<string, string>()
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => void memory.set(key, value),
+      removeItem: (key: string) => void memory.delete(key),
+      clear: () => memory.clear(),
+      key: (index: number) => Array.from(memory.keys())[index] ?? null,
+      get length() {
+        return memory.size
+      },
+    },
+  })
+  const { useBarkadaStore } = await import("../lib/store.tsx")
+  const store = useBarkadaStore
+  const initial = seed()
+  const trip = initial.lakads[1]!
+  const leg = transfers(trip)[0]!
+  assert.ok(leg)
+  store.setState({
+    state: {
+      ...initial,
+      lakads: [trip],
+      activeId: trip.id,
+      as: leg.from,
+      lang: "en",
+    },
+  })
+
+  const tooMuch = store.getState().markPaid(leg.from, leg.to, leg.amount + 1)
+  assert.equal(tooMuch.ok, false)
+  assert.ok(tooMuch.message.includes(peso(leg.amount)))
+  const zero = store.getState().markPaid(leg.from, leg.to, 0)
+  assert.equal(zero.ok, false)
+
+  const balancesBeforeStore = balances(trip)
+  const partial = store.getState().markPaid(leg.from, leg.to, 5000)
+  assert.equal(partial.ok, true)
+  const sentTrip = store.getState().state.lakads[0]!
+  assert.deepEqual(balances(sentTrip), balancesBeforeStore)
+  assert.equal(sentTrip.payments.at(-1)?.amount, 5000)
+  assert.equal(sentTrip.payments.at(-1)?.status, "sent")
+  assert.equal(store.getState().markPaid(leg.from, leg.to, 1000).ok, false)
+  assert.equal(store.getState().undoPayment(sentTrip.payments.at(-1)!.id).ok, true)
+  assert.equal(store.getState().state.lakads[0]!.payments.length, trip.payments.length)
+
+  assert.equal(store.getState().markPaid(leg.from, leg.to, 5000).ok, true)
+  const pending = store.getState().state.lakads[0]!.payments.at(-1)!
+  store.setState({ state: { ...store.getState().state, as: trip.treasurer } })
+  const confirmed = store.getState().confirmPayment(pending.id)
+  assert.equal(confirmed.ok, true)
+  const afterConfirm = store.getState().state.lakads[0]!
+  assert.equal(
+    transfers(afterConfirm).find((row) => row.from === leg.from && row.to === leg.to)?.amount,
+    leg.amount - 5000
+  )
+  console.log("ok  installment store flow: markPaid, guards, cancel, confirm")
 }
 
 {

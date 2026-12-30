@@ -1,8 +1,9 @@
-import { peso } from "@/lib/calc"
+import { daysOwed, peso, transfers } from "@/lib/calc"
 import { omitPayment } from "@/lib/merge-trip"
 import { fakeNewsReminder } from "@/lib/reminders"
 import {
   memberName,
+  resolvePairNudges,
   uid,
   type Lang,
   type Nudge,
@@ -18,8 +19,19 @@ export function canCancelSent(as: string, trip: Trip, payment: Payment) {
   )
 }
 
+export function pendingPaymentsFor(trip: Pick<Trip, "payments">, from: string, to: string) {
+  return trip.payments.filter(
+    (payment) => payment.status === "sent" && payment.from === from && payment.to === to
+  )
+}
+
+export function pendingAmountFor(trip: Pick<Trip, "payments">, from: string, to: string) {
+  return pendingPaymentsFor(trip, from, to).reduce((sum, payment) => sum + payment.amount, 0)
+}
+
 export function canRevertConfirmed(as: string, trip: Trip, payment: Payment) {
-  return payment.status === "confirmed" && (as === payment.to || as === trip.treasurer)
+  if (payment.status !== "confirmed" || !(as === payment.to || as === trip.treasurer)) return false
+  return pendingPaymentsFor(trip, payment.from, payment.to).every((item) => item.id === payment.id)
 }
 
 export function canUndoPayment(as: string, trip: Trip, payment: Payment) {
@@ -56,6 +68,61 @@ export function canMarkTransferSent(as: string, treasurerId: string, from: strin
 export function canConfirmTransfer(as: string, treasurerId: string, from: string, to: string) {
   const role = hatianViewerRole(as, treasurerId, from, to)
   return role === "creditor" || role === "treasurer_overseeing"
+}
+
+export type InstallmentErrorCode =
+  | "not_allowed"
+  | "no_transfer"
+  | "pending"
+  | "invalid_amount"
+  | "over_limit"
+
+export type InstallmentResult =
+  | { ok: true; trip: Trip; payment: Payment }
+  | { ok: false; code: InstallmentErrorCode }
+
+export function installmentAmountError(amount: number, remaining: number): "invalid_amount" | "over_limit" | null {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return "invalid_amount"
+  if (amount > remaining) return "over_limit"
+  return null
+}
+
+/** Record a full or partial payment as sent. Balances only move once it is confirmed. */
+export function applyInstallmentSent(
+  trip: Trip,
+  from: string,
+  to: string,
+  amount: number,
+  actorId: string,
+  now: number
+): InstallmentResult {
+  if (!canMarkTransferSent(actorId, trip.treasurer, from, to)) {
+    return { ok: false, code: "not_allowed" }
+  }
+  const row = transfers(trip).find((item) => item.from === from && item.to === to)
+  if (!row) return { ok: false, code: "no_transfer" }
+  if (pendingPaymentsFor(trip, from, to).length) return { ok: false, code: "pending" }
+  const error = installmentAmountError(amount, row.amount)
+  if (error) return { ok: false, code: error }
+  const payment: Payment = {
+    id: uid("p"),
+    from,
+    to,
+    amount,
+    status: "sent",
+    ts: now,
+    daysLate: daysOwed(trip, from, now),
+  }
+  const nudges = resolvePairNudges(trip.nudges, from, to, trip.treasurer)
+  return {
+    ok: true,
+    payment,
+    trip: {
+      ...trip,
+      payments: [...trip.payments, payment],
+      ...(nudges ? { nudges } : {}),
+    },
+  }
 }
 
 export function cancelSentPayment(trip: Trip, id: string): Trip {
