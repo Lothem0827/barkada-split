@@ -63,6 +63,7 @@ import {
   applySeatRestore,
   buildSeatRestorePlan,
   canonicalMemberAliases,
+  looksLikeDuplicateSeatName,
   memberExpenseCount,
   mergeMemberAliasMaps,
   seatRestoreErrorMessage,
@@ -98,6 +99,7 @@ import {
   sulkLevel,
   sulkStartForTrip,
   ackEmergencyLog,
+  activeMembers,
   appendEmergencyLog,
   logActivity,
   collectUniqueNicknames,
@@ -1540,6 +1542,107 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(normalizedAlias.expenses.find((expense) => expense.id === "e-new-custom")?.payer, "m-old")
   assert.deepEqual(normalizedAlias.mergedMemberIds, { "m-new": "m-old" })
   console.log("ok  member seat restore: merge, guards, stale aliases, account cases")
+}
+
+{
+  // Regression: rejoin seats renamed "Mel new" on another account must still be
+  // auto-suggested and merged so Friends doesn't list old and new Mel together.
+  const renamedTrip: Trip = {
+    id: "t-mel-renamed",
+    joinCode: "MELR-26",
+    name: "Mel Renamed",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+      { id: "m-old", name: "Mel", gcash: "", claimedByUid: "uid-old", leftAt: 100 },
+      { id: "m-new", name: "Mel new", gcash: "", claimedByUid: "uid-new" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Mel new"), true)
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Mel 2"), true)
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Mel (new)"), true)
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Melanie"), false)
+  assert.equal(suggestedRestoreSourceId(renamedTrip, "m-old"), "m-new")
+
+  const plainRenamed = buildSeatRestorePlan(renamedTrip, "m-old", null, "a")
+  assert.equal(plainRenamed.ok, false)
+  if (plainRenamed.ok) throw new Error("expected similar-name guard")
+  assert.equal(plainRenamed.code, "name_taken")
+  assert.equal(plainRenamed.detail, "Mel new")
+
+  const mergedRenamed = applySeatRestore(renamedTrip, "m-old", "m-new", "a", 1000)
+  assert.equal(mergedRenamed.ok, true)
+  if (!mergedRenamed.ok) throw new Error("expected renamed duplicate merge")
+  checkTrip(mergedRenamed.trip, "renamed mel duplicate merged")
+  assert.deepEqual(
+    activeMembers(mergedRenamed.trip).map((member) => member.id),
+    ["a", "m-old"]
+  )
+
+  // Recovery path: two seats are already active, so merge the duplicate into the original.
+  const bothActive: Trip = {
+    ...renamedTrip,
+    members: renamedTrip.members.map((member) => {
+      if (member.id !== "m-old") return member
+      const copy = { ...member }
+      delete copy.leftAt
+      return copy
+    }),
+  }
+  assert.equal(suggestedRestoreSourceId(bothActive, "m-old"), "m-new")
+  const blockedActive = buildSeatRestorePlan(bothActive, "m-old", "m-new", "a")
+  assert.equal(blockedActive.ok, false)
+  if (blockedActive.ok) throw new Error("expected active target guard")
+  assert.equal(blockedActive.code, "old_not_removed")
+  const mergedActive = applySeatRestore(
+    bothActive,
+    "m-old",
+    "m-new",
+    "a",
+    1200,
+    { allowActiveTarget: true }
+  )
+  assert.equal(mergedActive.ok, true)
+  if (!mergedActive.ok) throw new Error("expected active duplicate merge")
+  checkTrip(mergedActive.trip, "active duplicate mel merged")
+  assert.deepEqual(
+    activeMembers(mergedActive.trip).map((member) => member.id),
+    ["a", "m-old"]
+  )
+  assert.equal(
+    mergedActive.trip.members.find((member) => member.id === "m-new")?.leftAt,
+    1200
+  )
+  assert.equal(mergedActive.trip.mergedMemberIds?.["m-new"], "m-old")
+  assert.equal(mergedRenamed.trip.members.find((member) => member.id === "m-old")?.claimedByUid, "uid-old")
+  assert.equal(mergedRenamed.trip.members.find((member) => member.id === "m-new")?.leftAt, 1000)
+  assert.equal(viewerRemovedFromTrip(mergedRenamed.trip, "uid-new"), true)
+
+  const unclaimedRenamed: Trip = {
+    ...renamedTrip,
+    members: renamedTrip.members.map((member) =>
+      member.id === "m-old"
+        ? { ...member, claimedByUid: undefined }
+        : member.id === "m-new"
+          ? { ...member, claimedByUid: undefined }
+          : member
+    ),
+  }
+  assert.equal(suggestedRestoreSourceId(unclaimedRenamed, "m-old"), "m-new")
+  const mergedUnclaimed = applySeatRestore(unclaimedRenamed, "m-old", "m-new", "a", 1100)
+  assert.equal(mergedUnclaimed.ok, true)
+  if (!mergedUnclaimed.ok) throw new Error("expected unclaimed renamed merge")
+  checkTrip(mergedUnclaimed.trip, "unclaimed renamed mel merged")
+  assert.deepEqual(
+    activeMembers(mergedUnclaimed.trip).map((member) => member.id),
+    ["a", "m-old"]
+  )
+  console.log("ok  member seat restore: renamed duplicate regression")
 }
 
 {
@@ -5364,6 +5467,42 @@ console.log("ok  expense summary routes")
     assert.equal(afterSelf.pinHashes[selfOldPin], "old-pin")
     assert.equal(afterSelf.pinHashes[selfNewPin], undefined)
     checkTrip(afterSelfTrip, "store self restore merge")
+
+    // Recovery: both Mel seats are already active, so merge the duplicate via the active-seat action.
+    const bothActiveStoreTrip = makeTrip("t-merge-active-store", {
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-old", name: "Mel", gcash: "", claimedByUid: "uid-old" },
+        { id: "m-new", name: "Mel new", gcash: "", claimedByUid: "uid-new" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      ],
+    })
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [bothActiveStoreTrip],
+      activeId: bothActiveStoreTrip.id,
+    })
+    const blockedActiveStore = useBarkadaStore
+      .getState()
+      .restoreMemberSeat("m-old", "m-new")
+    assert.equal(blockedActiveStore.ok, false)
+    assert.equal(blockedActiveStore.message, t("en", "restoreErrAlreadyActive"))
+    const mergedActiveStore = useBarkadaStore
+      .getState()
+      .restoreMemberSeat("m-old", "m-new", undefined, true)
+    assert.equal(mergedActiveStore.ok, true)
+    assert.equal(mergedActiveStore.message, t("en", "seatMerged").replace("{name}", "Mel"))
+    const activeMergedTrip = useBarkadaStore.getState().state.lakads[0]
+    assert.deepEqual(
+      activeMembers(activeMergedTrip).map((member) => member.id),
+      ["m-a", "m-old", "m-b"]
+    )
+    assert.equal(activeMergedTrip.mergedMemberIds?.["m-new"], "m-old")
+    assert.ok(activeMergedTrip.activityLog?.[0]?.id.startsWith("al-mmerge-m-old-"))
+    assert.ok(activeMergedTrip.activityLog?.[0]?.message.includes("Mel new"))
+    assert.ok(activeMergedTrip.activityLog?.[0]?.message.includes("into Mel's seat"))
+    checkTrip(activeMergedTrip, "store active duplicate merge")
 
     console.log("ok  removed read-only, seat request actions, crown pass actions, and attention")
   } finally {

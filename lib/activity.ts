@@ -349,6 +349,43 @@ export function memberRestoredActivity(
   }
 }
 
+export function memberMergedActivity(
+  actorName: string,
+  actorId: string,
+  targetName: string,
+  sourceName: string,
+  targetId: string,
+  moved: { expenses: number; payments: number },
+  ts: number
+): ActivityLogItem {
+  const detail =
+    " (" +
+    moved.expenses +
+    " expense" +
+    (moved.expenses === 1 ? "" : "s") +
+    ", " +
+    moved.payments +
+    " payment" +
+    (moved.payments === 1 ? "" : "s") +
+    " moved)"
+  return {
+    id: "al-mmerge-" + targetId + "-" + ts,
+    category: "admin",
+    icon: "🔀",
+    actorId,
+    actorName,
+    message:
+      actorName +
+      " merged " +
+      sourceName +
+      "'s seat into " +
+      targetName +
+      "'s seat" +
+      detail,
+    ts,
+  }
+}
+
 export function memberRenamedActivity(
   actorName: string,
   actorId: string,

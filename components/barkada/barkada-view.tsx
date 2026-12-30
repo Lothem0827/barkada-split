@@ -97,7 +97,10 @@ export function BarkadaView({
   const [friendId, setFriendId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [hiddenId, setHiddenId] = useState<string | null>(null)
-  const [restoreOldId, setRestoreOldId] = useState<string | null>(null)
+  const [seatSheet, setSeatSheet] = useState<{
+    memberId: string
+    mode: "restore" | "merge"
+  } | null>(null)
   const [resolvingId, setResolvingId] = useState<string | null>(null)
   const pendingRemove = useRef<{ id: string; timer: number } | null>(null)
 
@@ -272,7 +275,12 @@ export function BarkadaView({
                             <Button
                               type="button"
                               size="sm"
-                              onClick={() => setRestoreOldId(request.removedMemberId || null)}
+                              onClick={() =>
+                                setSeatSheet({
+                                  memberId: request.removedMemberId || "",
+                                  mode: "restore",
+                                })
+                              }
                             >
                               {t(lang, "restoreOldSeat")}
                             </Button>
@@ -392,7 +400,9 @@ export function BarkadaView({
                     type="button"
                     size="sm"
                     className="shrink-0"
-                    onClick={() => setRestoreOldId(member.id)}
+                    onClick={() =>
+                      setSeatSheet({ memberId: member.id, mode: "restore" })
+                    }
                   >
                     {t(lang, "putBackOnSeat")}
                   </Button>
@@ -404,21 +414,23 @@ export function BarkadaView({
       ) : null}
 
       <MemberSheet open={friendOpen} memberId={friendId} onOpenChange={setFriendOpen} />
-      {restoreOldId ? (
+      {seatSheet ? (
         <RestoreSeatSheet
-          key={restoreOldId}
+          key={seatSheet.mode + ":" + seatSheet.memberId}
           open
-          oldMemberId={restoreOldId}
+          oldMemberId={seatSheet.memberId}
+          mode={seatSheet.mode}
           trip={live}
           viewerId={as}
           onOpenChange={(next) => {
-            if (!next) setRestoreOldId(null)
+            if (!next) setSeatSheet(null)
           }}
         />
       ) : null}
       <FriendActionsSheet
         member={live.members.find((member) => member.id === menuId) ?? null}
         canEdit={!readOnly && !!menuId && (treasurer || menuId === as)}
+        canMerge={!readOnly && !!menuId && treasurer}
         canRemove={!readOnly && !!menuId && treasurer && menuId !== live.treasurer}
         lang={lang}
         onOpenChange={(next) => {
@@ -427,6 +439,10 @@ export function BarkadaView({
         onEdit={(id) => {
           setMenuId(null)
           openFriend(id)
+        }}
+        onMerge={(id) => {
+          setMenuId(null)
+          setSeatSheet({ memberId: id, mode: "merge" })
         }}
         onRemove={(id) => {
           setMenuId(null)
@@ -440,18 +456,22 @@ export function BarkadaView({
 function FriendActionsSheet({
   member,
   canEdit,
+  canMerge,
   canRemove,
   lang,
   onOpenChange,
   onEdit,
+  onMerge,
   onRemove,
 }: {
   member: Member | null
   canEdit: boolean
+  canMerge: boolean
   canRemove: boolean
   lang: Lang
   onOpenChange: (open: boolean) => void
   onEdit: (id: string) => void
+  onMerge: (id: string) => void
   onRemove: (id: string) => void
 }) {
   return (
@@ -464,6 +484,11 @@ function FriendActionsSheet({
           {member && canEdit ? (
             <Button size="cta" variant="outline" onClick={() => onEdit(member.id)}>
               {t(lang, "edit")}
+            </Button>
+          ) : null}
+          {member && canMerge ? (
+            <Button size="cta" variant="outline" onClick={() => onMerge(member.id)}>
+              {t(lang, "mergeDuplicateSeat")}
             </Button>
           ) : null}
           {member && canRemove ? (

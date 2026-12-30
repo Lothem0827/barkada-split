@@ -41,6 +41,11 @@ export type SeatRestoreFailure = {
   detail?: string
 }
 
+export type SeatRestoreOptions = {
+  /** Allow merging a duplicate into a seat that is already active (recovery path). */
+  allowActiveTarget?: boolean
+}
+
 export type SeatRestorePlan = {
   oldMember: Member
   sourceMember: Member | null
@@ -402,34 +407,54 @@ function findRestoreCollision(
   return null
 }
 
+/** True for exact duplicate names and obvious rejoin labels like "Mel new", "Mel 2", or "Mel (old)". */
+export function looksLikeDuplicateSeatName(oldName: string, otherName: string) {
+  const a = nameKey(oldName)
+  const b = nameKey(otherName)
+  if (!a || !b) return false
+  if (a === b) return true
+  const extendsName = (short: string, long: string) =>
+    long.startsWith(short) && /^[\s\d._\-()#]+/.test(long.slice(short.length))
+  return extendsName(a, b) || extendsName(b, a)
+}
+
 export function suggestedRestoreSourceId(
   trip: Trip,
   oldMemberId: string
 ): string | null {
-  const old = trip.members.find(
-    (member) => member.id === oldMemberId && !!member.leftAt
-  )
+  const old = trip.members.find((member) => member.id === oldMemberId)
   if (!old) return null
-  const active = activeMembers(trip)
+  const active = activeMembers(trip).filter((member) => member.id !== old.id)
   const uid = cleanUid(old)
   if (uid) {
-    // Never auto-merge another account based only on a matching name.
-    return active.find((member) => cleanUid(member) === uid)?.id || null
+    const sameAccount = active.find((member) => cleanUid(member) === uid)
+    if (sameAccount) return sameAccount.id
   }
-  const key = nameKey(old.name)
-  return active.find((member) => nameKey(member.name) === key)?.id || null
+  const exact = active.filter(
+    (member) => nameKey(member.name) === nameKey(old.name)
+  )
+  if (exact.length === 1) return exact[0]!.id
+  if (exact.length > 1) return null
+  const similar = active.filter((member) =>
+    looksLikeDuplicateSeatName(old.name, member.name)
+  )
+  return similar.length === 1 ? similar[0]!.id : null
 }
 
 export function buildSeatRestorePlan(
   trip: Trip,
   oldMemberId: string,
   sourceMemberId: string | null | undefined,
-  actorId: string
+  actorId: string,
+  options?: SeatRestoreOptions
 ): { ok: true; plan: SeatRestorePlan } | SeatRestoreFailure {
   if (actorId !== trip.treasurer) return { ok: false, code: "not_allowed" }
   const oldMember = trip.members.find((member) => member.id === oldMemberId)
   if (!oldMember) return { ok: false, code: "old_missing" }
-  if (!oldMember.leftAt) return { ok: false, code: "old_not_removed" }
+  const oldRemoved = !!oldMember.leftAt
+  if (!oldRemoved && !options?.allowActiveTarget) {
+    return { ok: false, code: "old_not_removed" }
+  }
 
   let sourceMember: Member | null = null
   if (sourceMemberId) {
@@ -439,6 +464,7 @@ export function buildSeatRestorePlan(
       return { ok: false, code: "source_missing" }
     if (sourceMember.leftAt) return { ok: false, code: "source_not_active" }
   }
+  if (!oldRemoved && !sourceMember) return { ok: false, code: "source_missing" }
 
   const oldUid = cleanUid(oldMember)
   const sourceUid = cleanUid(sourceMember)
@@ -448,13 +474,13 @@ export function buildSeatRestorePlan(
     sourceMember && sourceUid && sourceUid !== keepUid ? sourceUid : null
 
   const activeOthers = activeMembers(trip).filter(
-    (member) => member.id !== sourceMember?.id
+    (member) => member.id !== sourceMember?.id && member.id !== oldMember.id
   )
   if (keepUid && activeOthers.some((member) => cleanUid(member) === keepUid)) {
     return { ok: false, code: "source_required" }
   }
-  const sameName = activeOthers.find(
-    (member) => nameKey(member.name) === nameKey(oldMember.name)
+  const sameName = activeOthers.find((member) =>
+    looksLikeDuplicateSeatName(oldMember.name, member.name)
   )
   if (sameName) return { ok: false, code: "name_taken", detail: sameName.name }
 
@@ -509,13 +535,15 @@ export function applySeatRestore(
   oldMemberId: string,
   sourceMemberId: string | null | undefined,
   actorId: string,
-  now: number
+  now: number,
+  options?: SeatRestoreOptions
 ): SeatRestoreResult {
   const checked = buildSeatRestorePlan(
     trip,
     oldMemberId,
     sourceMemberId,
-    actorId
+    actorId,
+    options
   )
   if (!checked.ok) return checked
   const { plan } = checked

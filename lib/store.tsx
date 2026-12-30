@@ -12,6 +12,7 @@ import {
   expenseRejectedActivity,
   joinApprovalActivity,
   logSeatClaimed,
+  memberMergedActivity,
   memberRemovedActivity,
   memberRenamedActivity,
   memberRestoredActivity,
@@ -442,7 +443,12 @@ type BarkadaStore = {
   rejectJoinRequest: (requestId: string, tripId?: string) => Promise<ActionResult>
   editMember: (id: string, name: string, gcash: string) => ActionResult
   removeMember: (id: string) => ActionResult
-  restoreMemberSeat: (oldMemberId: string, sourceMemberId?: string, tripId?: string) => ActionResult
+  restoreMemberSeat: (
+    oldMemberId: string,
+    sourceMemberId?: string,
+    tripId?: string,
+    allowActiveTarget?: boolean
+  ) => ActionResult
   setGcash: (gcash: string) => ActionResult
   renameTrip: (name: string) => ActionResult
   setTripPhotos: (
@@ -1871,7 +1877,7 @@ export const useBarkadaStore = create<BarkadaStore>()(
           })
           return { ok: true, message: t(state.lang, "removedMember").replace("{name}", name) }
         },
-        restoreMemberSeat: (oldMemberId, sourceMemberId, tripId) => {
+        restoreMemberSeat: (oldMemberId, sourceMemberId, tripId, allowActiveTarget) => {
           const { state } = get()
           const lang = state.lang
           const active = targetTrip(state, tripId)
@@ -1881,11 +1887,13 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const viewer = viewerSeatFor(state, active, !!tripId)
           if (!isTreasurer({ as: viewer }, active)) return { ok: false, message: t(lang, "onlyT") }
           const sourceId = sourceMemberId?.trim() || null
+          const options = allowActiveTarget ? { allowActiveTarget: true } : undefined
           const now = nowTs(state)
           const oldName = memberName(active, oldMemberId)
-          const checked = applySeatRestore(active, oldMemberId, sourceId, viewer, now)
+          const checked = applySeatRestore(active, oldMemberId, sourceId, viewer, now, options)
           if (!checked.ok) return { ok: false, message: seatRestoreErrorMessage(lang, checked, oldName) }
           const source = checked.plan.sourceMember
+          const activeMerge = !checked.plan.oldMember.leftAt
           let pinHashes = state.pinHashes
           if (source) {
             const sourceKey = pinKey(active.id, source.id)
@@ -1901,32 +1909,46 @@ export const useBarkadaStore = create<BarkadaStore>()(
           set({
             state: {
               ...withTrip(state, active.id, (trip) => {
-                const applied = applySeatRestore(trip, oldMemberId, sourceId, viewer, now)
+                const applied = applySeatRestore(trip, oldMemberId, sourceId, viewer, now, options)
                 if (!applied.ok) return trip
                 const actorId = applied.plan.sourceMember?.id === viewer ? oldMemberId : viewer
-                return logActivity(
-                  applied.trip,
-                  memberRestoredActivity(
-                    memberName(trip, viewer),
-                    actorId,
-                    memberName(trip, oldMemberId),
-                    oldMemberId,
-                    {
-                      expenses: applied.plan.movedExpenseCount,
-                      payments: applied.plan.movedPaymentCount,
-                    },
-                    now
-                  )
-                )
+                const moved = {
+                  expenses: applied.plan.movedExpenseCount,
+                  payments: applied.plan.movedPaymentCount,
+                }
+                const activity = activeMerge
+                  ? memberMergedActivity(
+                      memberName(trip, viewer),
+                      actorId,
+                      memberName(trip, oldMemberId),
+                      applied.plan.sourceMember ? memberName(trip, applied.plan.sourceMember.id) : "",
+                      oldMemberId,
+                      moved,
+                      now
+                    )
+                  : memberRestoredActivity(
+                      memberName(trip, viewer),
+                      actorId,
+                      memberName(trip, oldMemberId),
+                      oldMemberId,
+                      moved,
+                      now
+                    )
+                return logActivity(applied.trip, activity)
               }),
               pinHashes,
               as: affectsActiveViewer && source && viewer === source.id ? oldMemberId : state.as,
             },
           })
           const name = titleCaseName(checked.plan.oldMember.name)
+          const messageKey = activeMerge
+            ? "seatMerged"
+            : source
+              ? "seatRestoredMerged"
+              : "seatRestored"
           return {
             ok: true,
-            message: t(lang, source ? "seatRestoredMerged" : "seatRestored").replace("{name}", name),
+            message: t(lang, messageKey).replace("{name}", name),
           }
         },
         setGcash: (gcash) => {
