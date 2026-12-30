@@ -106,6 +106,7 @@ import {
   unackedCrownPass,
   findTakenMember,
   findTakenName,
+  canDeleteExpense,
   canEditExpense,
   canReviewExpenseEdit,
   crownPassState,
@@ -4509,6 +4510,73 @@ console.log("ok  expense summary routes")
 }
 
 {
+  const baseExpense: Expense = {
+    id: "e-own",
+    title: "Owner bill",
+    amount: 3000,
+    sc: false,
+    payer: "b",
+    method: "even",
+    ex: [],
+    items: [],
+    addedBy: "b",
+    status: "approved",
+    ts: 10,
+  }
+  const base: Trip = {
+    id: "t-owner-delete",
+    joinCode: "OWND-26",
+    name: "Owner Delete",
+    treasurer: "a",
+    gcash: "",
+    open: true,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+      { id: "b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      { id: "c", name: "Cara", gcash: "", claimedByUid: "uid-c" },
+    ],
+    expenses: [baseExpense],
+    payments: [],
+  }
+  assert.equal(canDeleteExpense({ as: "b" }, base, baseExpense), true, "owner deletes approved expense")
+  assert.equal(canDeleteExpense({ as: "a" }, base, baseExpense), true, "treasurer deletes any expense")
+  assert.equal(canDeleteExpense({ as: "c" }, base, baseExpense), false, "other member cannot delete")
+  for (const status of ["pending", "rejected"] as const) {
+    const row = { ...baseExpense, status, addedBy: "b" }
+    assert.equal(canDeleteExpense({ as: "b" }, base, row), true)
+    assert.equal(canDeleteExpense({ as: "a" }, base, row), true)
+    assert.equal(canDeleteExpense({ as: "c" }, base, row), false)
+  }
+  const withProposal: Expense = {
+    ...baseExpense,
+    pendingEdit: {
+      title: "Changed",
+      amount: 4000,
+      sc: false,
+      payer: "b",
+      method: "even",
+      ex: [],
+      items: [],
+      editedBy: "c",
+      ts: 20,
+      splitVersion: 2,
+      participants: ["a", "b", "c"],
+    },
+  }
+  assert.equal(canDeleteExpense({ as: "b" }, base, withProposal), false)
+  assert.equal(canDeleteExpense({ as: "a" }, base, withProposal), false)
+
+  const removedOwner: Trip = {
+    ...base,
+    members: base.members.map((member) => (member.id === "b" ? { ...member, leftAt: 30 } : member)),
+  }
+  assert.equal(canDeleteExpense({ as: "b" }, removedOwner, baseExpense), false)
+  assert.equal(canDeleteExpense({ as: "a" }, removedOwner, baseExpense), true)
+  console.log("ok  expense delete permission: owner + treasurer")
+}
+
+{
   // Node stores need a localStorage shim before exercising persisted actions.
   const memory = new Map<string, string>()
   const localStorageShim = {
@@ -5364,6 +5432,117 @@ console.log("ok  expense summary routes")
     assert.equal(afterSelf.pinHashes[selfOldPin], "old-pin")
     assert.equal(afterSelf.pinHashes[selfNewPin], undefined)
     checkTrip(afterSelfTrip, "store self restore merge")
+
+    // Expense owner (addedBy) can delete their own approved/pending expense; treasurer can delete any.
+    const ownerDeleteTrip = makeTrip("t-owner-delete-store", {
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+        { id: "m-c", name: "Cara", gcash: "", claimedByUid: "uid-c" },
+      ],
+      expenses: [
+        {
+          id: "e-own-approved",
+          title: "Own approved",
+          amount: 3000,
+          sc: false,
+          payer: "m-b",
+          method: "even",
+          ex: [],
+          items: [],
+          addedBy: "m-b",
+          status: "approved",
+          ts: 10,
+        },
+        {
+          id: "e-other-approved",
+          title: "Other approved",
+          amount: 1500,
+          sc: false,
+          payer: "m-c",
+          method: "even",
+          ex: [],
+          items: [],
+          addedBy: "m-c",
+          status: "approved",
+          ts: 20,
+        },
+        {
+          id: "e-own-pending",
+          title: "Own pending",
+          amount: 500,
+          sc: false,
+          payer: "m-b",
+          method: "even",
+          ex: [],
+          items: [],
+          addedBy: "m-b",
+          status: "pending",
+          ts: 30,
+        },
+        {
+          id: "e-own-proposal",
+          title: "Proposed edit",
+          amount: 700,
+          sc: false,
+          payer: "m-b",
+          method: "even",
+          ex: [],
+          items: [],
+          addedBy: "m-b",
+          status: "approved",
+          pendingEdit: {
+            title: "Changed title",
+            amount: 800,
+            sc: false,
+            payer: "m-b",
+            method: "even",
+            ex: [],
+            items: [],
+            editedBy: "m-c",
+            ts: 40,
+            splitVersion: 2,
+            participants: ["m-a", "m-b", "m-c"],
+          },
+          ts: 35,
+        },
+      ],
+    })
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [ownerDeleteTrip],
+      activeId: ownerDeleteTrip.id,
+    })
+    const ownerStore = useBarkadaStore.getState()
+    const deleteOwn = ownerStore.deleteExpense("e-own-approved")
+    assert.equal(deleteOwn.ok, true)
+    assert.equal(deleteOwn.message, t("en", "deleted"))
+    const afterOwnDelete = useBarkadaStore.getState().state.lakads[0]
+    assert.equal(afterOwnDelete.expenses.some((expense) => expense.id === "e-own-approved"), false)
+    assert.ok(afterOwnDelete.deletedExpenseIds?.includes("e-own-approved"))
+    const deleteOther = useBarkadaStore.getState().deleteExpense("e-other-approved")
+    assert.equal(deleteOther.ok, false)
+    assert.equal(deleteOther.message, t("en", "onlyOwnerOrTreasurer"))
+    const deletePending = useBarkadaStore.getState().deleteExpense("e-own-pending")
+    assert.equal(deletePending.ok, true)
+    assert.equal(deletePending.message, t("en", "withdrawn"))
+    const deleteProposal = useBarkadaStore.getState().deleteExpense("e-own-proposal")
+    assert.equal(deleteProposal.ok, false)
+    assert.equal(deleteProposal.message, t("en", "onlyOwnerOrTreasurer"))
+
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [ownerDeleteTrip],
+      activeId: ownerDeleteTrip.id,
+    })
+    const deleteAsTreasurer = useBarkadaStore.getState().deleteExpense("e-other-approved")
+    assert.equal(deleteAsTreasurer.ok, true)
+    assert.equal(
+      useBarkadaStore.getState().state.lakads[0].expenses.some((expense) => expense.id === "e-other-approved"),
+      false
+    )
 
     console.log("ok  removed read-only, seat request actions, crown pass actions, and attention")
   } finally {

@@ -26,11 +26,11 @@ import { expenseThumbUrl } from "@/lib/image-utils"
 import { t, type CopyKey } from "@/lib/i18n"
 import { useBarkada } from "@/lib/store"
 import {
+  canDeleteExpense,
   canEditExpense,
   canReviewExpenseEdit,
   editExpenseDraft,
   isRemovedViewer,
-  isTreasurer,
   memberName,
   photosOf,
   type Expense,
@@ -53,18 +53,6 @@ function expenseStamp(ts: number) {
     .replace(" ", "")
     .toUpperCase()
   return `${day} • ${time}`
-}
-
-function canDeleteExpense(
-  as: string,
-  treasurer: boolean,
-  expense: Expense
-) {
-  if (expense.status === "approved" && expense.pendingEdit) return false
-  if (expense.status === "rejected" || expense.status === "pending") {
-    return expense.addedBy === as || treasurer
-  }
-  return treasurer
 }
 
 export function ExpenseDetailView({
@@ -123,10 +111,9 @@ export function ExpenseDetailView({
   if (!expense) return null
 
   const readOnly = isRemovedViewer(state, trip)
-  const treasurer = !readOnly && isTreasurer(state, trip)
   const canEdit = !readOnly && canEditExpense(state, trip, expense)
   const canReview = !readOnly && canReviewExpenseEdit(state, trip, expense)
-  const canDelete = !readOnly && canDeleteExpense(as, treasurer, expense)
+  const canDelete = !readOnly && canDeleteExpense(state, trip, expense)
   const payers = payersOf(expense)
   const shares = sharesOf(trip, expense)
   const cents = totalOf(expense)
