@@ -277,6 +277,8 @@ export type Trip = {
   nudges?: Nudge[]
   seatRequests?: SeatRequest[]
   crownPass?: CrownPass
+  /** Retired member ID -> surviving member ID after a treasurer seat merge. */
+  mergedMemberIds?: Record<string, string>
   deletedExpenseIds?: string[]
   deletedPaymentIds?: string[]
   emergencyLog?: EmergencyLogEntry[]

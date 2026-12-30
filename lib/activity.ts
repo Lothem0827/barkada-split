@@ -318,6 +318,37 @@ export function memberRemovedActivity(
   }
 }
 
+export function memberRestoredActivity(
+  actorName: string,
+  actorId: string,
+  name: string,
+  memberId: string,
+  moved: { expenses: number; payments: number },
+  ts: number
+): ActivityLogItem {
+  const merged = moved.expenses > 0 || moved.payments > 0
+  const detail = merged
+    ? " and merged the new seat (" +
+      moved.expenses +
+      " expense" +
+      (moved.expenses === 1 ? "" : "s") +
+      ", " +
+      moved.payments +
+      " payment" +
+      (moved.payments === 1 ? "" : "s") +
+      " moved)"
+    : ""
+  return {
+    id: "al-mrestore-" + memberId + "-" + ts,
+    category: "admin",
+    icon: "↩️",
+    actorId,
+    actorName,
+    message: actorName + " restored " + name + "'s original seat" + detail,
+    ts,
+  }
+}
+
 export function memberRenamedActivity(
   actorName: string,
   actorId: string,

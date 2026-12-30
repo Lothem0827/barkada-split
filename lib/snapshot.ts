@@ -1,5 +1,6 @@
 import { isKeepablePhotoUrl } from "@/lib/image-utils"
 import { joinCodeFromId, normalizeJoinCode } from "@/lib/join-code"
+import { applyMemberAliasesToTrip, canonicalMemberAliases, MEMBER_ALIAS_CAP } from "@/lib/member-restore"
 import {
   ACTIVITY_LOG_CAP,
   EXPENSE_PHOTO_CAP,
@@ -661,6 +662,24 @@ export function sanitizeTrip(raw: unknown): Trip {
     }
   }
 
+  const rawAliases: Record<string, string> = {}
+  if (o.mergedMemberIds && typeof o.mergedMemberIds === "object" && !Array.isArray(o.mergedMemberIds)) {
+    for (const [from, to] of Object.entries(o.mergedMemberIds as Record<string, unknown>).slice(
+      0,
+      MEMBER_ALIAS_CAP * 2
+    )) {
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(from) || typeof to !== "string") continue
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(to) || from === to) continue
+      rawAliases[from] = to
+    }
+  }
+  const canonicalAliases = canonicalMemberAliases(rawAliases)
+  const keptAliases: Record<string, string> = {}
+  for (const [from, to] of Object.entries(canonicalAliases).slice(0, MEMBER_ALIAS_CAP)) {
+    if (has(to)) keptAliases[from] = to
+  }
+  const mergedMemberIds = Object.keys(keptAliases).length ? keptAliases : undefined
+
   const id = idOf(o.id, "trip id")
   const name = str(o.name, 60, "trip name") || "Lakad"
   const rawCode = typeof o.joinCode === "string" ? normalizeJoinCode(o.joinCode) : ""
@@ -677,7 +696,7 @@ export function sanitizeTrip(raw: unknown): Trip {
       })
   }
 
-  return {
+  const trip: Trip = {
     id,
     joinCode,
     name,
@@ -694,6 +713,7 @@ export function sanitizeTrip(raw: unknown): Trip {
     ...(nudges.length ? { nudges } : {}),
     ...(seatRequests.length ? { seatRequests } : {}),
     ...(crownPass ? { crownPass } : {}),
+    ...(mergedMemberIds ? { mergedMemberIds } : {}),
     ...(deletedExpenseIds.length ? { deletedExpenseIds } : {}),
     ...(deletedPaymentIds.length ? { deletedPaymentIds } : {}),
     ...(emergencyLog.length ? { emergencyLog } : {}),
@@ -702,6 +722,7 @@ export function sanitizeTrip(raw: unknown): Trip {
     ...(wrappedPhotos.length ? { wrappedPhotos } : {}),
     ...(Object.keys(photoThumbs).length ? { photoThumbs } : {}),
   }
+  return trip.mergedMemberIds ? applyMemberAliasesToTrip(trip, trip.mergedMemberIds) : trip
 }
 
 export async function shareOrCopy(url: string, title: string, text: string) {

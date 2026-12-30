@@ -285,6 +285,18 @@ export function buildTripPushEvents(prev: Trip | null, next: Trip): PushEvent[] 
   const prevMembers = new Map(prev.members.map((member) => [member.id, member]))
   for (const member of next.members) {
     const before = prevMembers.get(member.id)
+    if (before?.leftAt && !member.leftAt && member.claimedByUid) {
+      push({
+        id: "trip-restored:" + member.id + ":" + before.leftAt,
+        category: "trip",
+        tag: "trip-restore-" + member.id,
+        title: next.name + " · Seat restored",
+        body: "Your original seat is active again. Your trip history is back.",
+        url: tripLink(next.id, "tab=gastos"),
+        recipients: [member.id],
+      })
+      continue
+    }
     if (!before || !member.claimedByUid || before.claimedByUid || member.leftAt) continue
     if (member.id === next.treasurer) continue
     push({
