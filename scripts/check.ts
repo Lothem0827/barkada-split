@@ -63,6 +63,7 @@ import {
   applySeatRestore,
   buildSeatRestorePlan,
   canonicalMemberAliases,
+  looksLikeDuplicateSeatName,
   memberExpenseCount,
   mergeMemberAliasMaps,
   seatRestoreErrorMessage,
@@ -98,6 +99,7 @@ import {
   sulkLevel,
   sulkStartForTrip,
   ackEmergencyLog,
+  activeMembers,
   appendEmergencyLog,
   logActivity,
   collectUniqueNicknames,
@@ -1540,6 +1542,71 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
   assert.equal(normalizedAlias.expenses.find((expense) => expense.id === "e-new-custom")?.payer, "m-old")
   assert.deepEqual(normalizedAlias.mergedMemberIds, { "m-new": "m-old" })
   console.log("ok  member seat restore: merge, guards, stale aliases, account cases")
+}
+
+{
+  // Regression: rejoin seats renamed "Mel new" on another account must still be
+  // auto-suggested and merged so Friends doesn't list old and new Mel together.
+  const renamedTrip: Trip = {
+    id: "t-mel-renamed",
+    joinCode: "MELR-26",
+    name: "Mel Renamed",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+      { id: "m-old", name: "Mel", gcash: "", claimedByUid: "uid-old", leftAt: 100 },
+      { id: "m-new", name: "Mel new", gcash: "", claimedByUid: "uid-new" },
+    ],
+    expenses: [],
+    payments: [],
+  }
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Mel new"), true)
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Mel 2"), true)
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Mel (new)"), true)
+  assert.equal(looksLikeDuplicateSeatName("Mel", "Melanie"), false)
+  assert.equal(suggestedRestoreSourceId(renamedTrip, "m-old"), "m-new")
+
+  const plainRenamed = buildSeatRestorePlan(renamedTrip, "m-old", null, "a")
+  assert.equal(plainRenamed.ok, false)
+  if (plainRenamed.ok) throw new Error("expected similar-name guard")
+  assert.equal(plainRenamed.code, "name_taken")
+  assert.equal(plainRenamed.detail, "Mel new")
+
+  const mergedRenamed = applySeatRestore(renamedTrip, "m-old", "m-new", "a", 1000)
+  assert.equal(mergedRenamed.ok, true)
+  if (!mergedRenamed.ok) throw new Error("expected renamed duplicate merge")
+  checkTrip(mergedRenamed.trip, "renamed mel duplicate merged")
+  assert.deepEqual(
+    activeMembers(mergedRenamed.trip).map((member) => member.id),
+    ["a", "m-old"]
+  )
+  assert.equal(mergedRenamed.trip.members.find((member) => member.id === "m-old")?.claimedByUid, "uid-old")
+  assert.equal(mergedRenamed.trip.members.find((member) => member.id === "m-new")?.leftAt, 1000)
+  assert.equal(viewerRemovedFromTrip(mergedRenamed.trip, "uid-new"), true)
+
+  const unclaimedRenamed: Trip = {
+    ...renamedTrip,
+    members: renamedTrip.members.map((member) =>
+      member.id === "m-old"
+        ? { ...member, claimedByUid: undefined }
+        : member.id === "m-new"
+          ? { ...member, claimedByUid: undefined }
+          : member
+    ),
+  }
+  assert.equal(suggestedRestoreSourceId(unclaimedRenamed, "m-old"), "m-new")
+  const mergedUnclaimed = applySeatRestore(unclaimedRenamed, "m-old", "m-new", "a", 1100)
+  assert.equal(mergedUnclaimed.ok, true)
+  if (!mergedUnclaimed.ok) throw new Error("expected unclaimed renamed merge")
+  checkTrip(mergedUnclaimed.trip, "unclaimed renamed mel merged")
+  assert.deepEqual(
+    activeMembers(mergedUnclaimed.trip).map((member) => member.id),
+    ["a", "m-old"]
+  )
+  console.log("ok  member seat restore: renamed duplicate regression")
 }
 
 {

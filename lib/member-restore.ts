@@ -402,6 +402,17 @@ function findRestoreCollision(
   return null
 }
 
+/** True for exact duplicate names and obvious rejoin labels like "Mel new", "Mel 2", or "Mel (old)". */
+export function looksLikeDuplicateSeatName(oldName: string, otherName: string) {
+  const a = nameKey(oldName)
+  const b = nameKey(otherName)
+  if (!a || !b) return false
+  if (a === b) return true
+  const extendsName = (short: string, long: string) =>
+    long.startsWith(short) && /^[\s\d._\-()#]+/.test(long.slice(short.length))
+  return extendsName(a, b) || extendsName(b, a)
+}
+
 export function suggestedRestoreSourceId(
   trip: Trip,
   oldMemberId: string
@@ -413,11 +424,18 @@ export function suggestedRestoreSourceId(
   const active = activeMembers(trip)
   const uid = cleanUid(old)
   if (uid) {
-    // Never auto-merge another account based only on a matching name.
-    return active.find((member) => cleanUid(member) === uid)?.id || null
+    const sameAccount = active.find((member) => cleanUid(member) === uid)
+    if (sameAccount) return sameAccount.id
   }
-  const key = nameKey(old.name)
-  return active.find((member) => nameKey(member.name) === key)?.id || null
+  const exact = active.filter(
+    (member) => nameKey(member.name) === nameKey(old.name)
+  )
+  if (exact.length === 1) return exact[0]!.id
+  if (exact.length > 1) return null
+  const similar = active.filter((member) =>
+    looksLikeDuplicateSeatName(old.name, member.name)
+  )
+  return similar.length === 1 ? similar[0]!.id : null
 }
 
 export function buildSeatRestorePlan(
@@ -453,8 +471,8 @@ export function buildSeatRestorePlan(
   if (keepUid && activeOthers.some((member) => cleanUid(member) === keepUid)) {
     return { ok: false, code: "source_required" }
   }
-  const sameName = activeOthers.find(
-    (member) => nameKey(member.name) === nameKey(oldMember.name)
+  const sameName = activeOthers.find((member) =>
+    looksLikeDuplicateSeatName(oldMember.name, member.name)
   )
   if (sameName) return { ok: false, code: "name_taken", detail: sameName.name }
 

@@ -49,9 +49,9 @@ export function RestoreSeatSheet({
     trip.members.find((member) => member.id === oldMemberId) ?? null
   if (!oldMember) return null
   const oldName = titleCaseName(oldMember.name)
-  const candidates = activeMembers(trip).filter(
-    (member) => member.id !== oldMemberId
-  )
+  const candidates = activeMembers(trip)
+    .filter((member) => member.id !== oldMemberId)
+    .sort((a, b) => (a.id === suggestedId ? -1 : b.id === suggestedId ? 1 : 0))
   const checked = buildSeatRestorePlan(
     trip,
     oldMemberId,
@@ -183,6 +183,11 @@ export function RestoreSeatSheet({
                 </p>
               ) : null}
               <p className="font-medium text-muted-foreground">{accountLine}</p>
+              {!plan.sourceMember && candidates.length > 0 ? (
+                <p className="font-semibold text-destructive">
+                  {t(lang, "restoreNoMergeWarning")}
+                </p>
+              ) : null}
             </div>
           ) : (
             <p
