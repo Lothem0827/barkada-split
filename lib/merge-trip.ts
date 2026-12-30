@@ -1,4 +1,5 @@
 import { mergeActivityLog } from "@/lib/activity"
+import { applyMemberAliasesToTrip, mergeMemberAliasMaps } from "@/lib/member-restore"
 import {
   activityLogOf,
   emergencyLogOf,
@@ -315,7 +316,8 @@ function mergeMembers(
   remote: Trip["members"],
   base: TripBaseline | null | undefined,
   dirty: boolean,
-  remoteResetTargets: Set<string>
+  remoteResetTargets: Set<string>,
+  aliasTargets: Set<string>
 ): Member[] {
   const localById = new Map(local.map((member) => [member.id, member]))
   const baseById = new Map((base?.members || []).map((member) => [member.id, member]))
@@ -332,13 +334,20 @@ function mergeMembers(
           ? remoteClaim
           : localMember.claimedByUid || remoteMember.claimedByUid || null
         : remoteClaim
+      // A surviving alias target that is active on the server was restored;
+      // a stale local tombstone must not hide it again.
+      const restoredTarget = aliasTargets.has(remoteMember.id) && !remoteMember.leftAt
       return {
         ...remoteMember,
         name: dirty ? localMember.name || remoteMember.name : remoteMember.name,
         gcash: dirty ? localMember.gcash || remoteMember.gcash : remoteMember.gcash,
         claimedByUid,
         joinedAt: localMember.joinedAt ?? remoteMember.joinedAt,
-        leftAt: base ? (remoteMember.leftAt ?? localMember.leftAt) : (localMember.leftAt ?? remoteMember.leftAt),
+        leftAt: restoredTarget
+          ? remoteMember.leftAt
+          : base
+            ? (remoteMember.leftAt ?? localMember.leftAt)
+            : (localMember.leftAt ?? remoteMember.leftAt),
       }
     }
     const threeWayClaim = threeWay(
@@ -347,6 +356,7 @@ function mergeMembers(
       remoteMember.claimedByUid ?? null,
       "remote"
     )
+    const restoredTarget = aliasTargets.has(remoteMember.id) && !remoteMember.leftAt
     return {
       ...remoteMember,
       name: threeWay(baseMember.name, localMember.name, remoteMember.name, "local"),
@@ -355,7 +365,9 @@ function mergeMembers(
         ? remoteMember.claimedByUid || null
         : threeWayClaim,
       joinedAt: threeWay(baseMember.joinedAt, localMember.joinedAt, remoteMember.joinedAt, "local"),
-      leftAt: threeWay(baseMember.leftAt, localMember.leftAt, remoteMember.leftAt, "local"),
+      leftAt: restoredTarget
+        ? remoteMember.leftAt
+        : threeWay(baseMember.leftAt, localMember.leftAt, remoteMember.leftAt, "local"),
     }
   })
   local.forEach((localMember) => {
@@ -371,6 +383,11 @@ function mergeMembers(
 }
 
 export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: TripBaseline | null): Trip {
+  const mergedMemberIds = mergeMemberAliasMaps(local.mergedMemberIds, remote.mergedMemberIds)
+  if (Object.keys(mergedMemberIds).length) {
+    local = applyMemberAliasesToTrip(local, mergedMemberIds)
+    remote = applyMemberAliasesToTrip(remote, mergedMemberIds)
+  }
   const hasBase = !!base
   const baseValue = base
   const pick = <T>(baseVal: T | undefined, localVal: T, remoteVal: T): T => {
@@ -415,7 +432,8 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
       )
     : sulkStartForTrip(dirty ? local : remote)
 
-  const members = mergeMembers(local.members, remote.members, base, dirty, remoteResetTargets)
+  const aliasTargets = new Set(Object.values(mergedMemberIds))
+  const members = mergeMembers(local.members, remote.members, base, dirty, remoteResetTargets, aliasTargets)
 
   let coverPhotoUrl: string | null | undefined
   let wrappedPhotos: string[] | undefined
@@ -449,6 +467,7 @@ export function mergeTrip(local: Trip, remote: Trip, dirty: boolean, base?: Trip
     expenses: dropGone(unionById(local.expenses, remote.expenses, dirty), deletedExpenseIds),
     payments: dropGone(unionById(local.payments, remote.payments, dirty), deletedPaymentIds),
     nudges: mergeNudges(local.nudges, remote.nudges),
+    ...(Object.keys(mergedMemberIds).length ? { mergedMemberIds } : {}),
     deletedExpenseIds,
     deletedPaymentIds,
   }
@@ -510,6 +529,9 @@ function normalizeForSync(trip: Trip): Record<string, unknown> {
     if (Array.isArray(value) && value.length === 0) delete next[key]
   }
   if (next.requireJoinApproval === false) delete next.requireJoinApproval
+  if (next.mergedMemberIds && Object.keys(next.mergedMemberIds as Record<string, string>).length === 0) {
+    delete next.mergedMemberIds
+  }
   if (next.coverPhotoUrl === null || next.coverPhotoUrl === "") delete next.coverPhotoUrl
   if (next.photoThumbs && Object.keys(next.photoThumbs as Record<string, string>).length === 0) delete next.photoThumbs
   if (next.nudgeCooldownMs !== undefined && nudgeCooldownForTrip(trip) === NUDGE_COOLDOWN_MS) {

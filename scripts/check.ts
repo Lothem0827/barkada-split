@@ -59,6 +59,15 @@ import {
   wrappedRoastSeed,
 } from "../lib/companion-ai.ts"
 import { homeAttention, homeSeat, homeTotals, isActiveTrip, isSettledTrip, owedByTrip } from "../lib/home-dashboard.ts"
+import {
+  applySeatRestore,
+  buildSeatRestorePlan,
+  canonicalMemberAliases,
+  memberExpenseCount,
+  mergeMemberAliasMaps,
+  seatRestoreErrorMessage,
+  suggestedRestoreSourceId,
+} from "../lib/member-restore.ts"
 import { seed } from "../lib/seed.ts"
 import {
   activityAgo,
@@ -1049,6 +1058,488 @@ function liveExpense(id: string, addedBy: string, ts: number): Expense {
     "rejected"
   )
   console.log("ok  join approval flag, join requests, reject state, and sync merge")
+}
+
+{
+  const makeMelTrip = (): Trip => ({
+    id: "t-mel-merge",
+    joinCode: "MELM-26",
+    name: "Mel Merge",
+    treasurer: "a",
+    gcash: "",
+    open: false,
+    roundTo: 0,
+    members: [
+      { id: "a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+      { id: "m-old", name: "Mel", gcash: "09170000001", claimedByUid: "uid-mel", joinedAt: 100, leftAt: 500 },
+      { id: "m-new", name: "Mel", gcash: "09170000001", claimedByUid: "uid-mel", joinedAt: 700 },
+      { id: "b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+    ],
+    expenses: [
+      {
+        id: "e-old",
+        title: "Old dinner",
+        amount: 30000,
+        sc: false,
+        payer: "a",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "a",
+        status: "approved",
+        ts: 100,
+        at: 100,
+        splitVersion: 2,
+        participants: ["a", "m-old", "b"],
+      },
+      {
+        id: "e-new-even",
+        title: "New lunch",
+        amount: 12000,
+        sc: false,
+        payer: "a",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "m-new",
+        status: "approved",
+        ts: 800,
+        at: 800,
+        splitVersion: 2,
+        participants: ["a", "m-new", "b"],
+      },
+      {
+        id: "e-new-custom",
+        title: "New snacks",
+        amount: 10000,
+        sc: false,
+        payer: "m-new",
+        method: "custom",
+        ex: [],
+        items: [{ name: "Snack pack", price: 10000, eaters: ["m-new", "b"] }],
+        addedBy: "m-new",
+        status: "approved",
+        ts: 820,
+        at: 820,
+        splitVersion: 2,
+        participants: ["a", "m-new", "b"],
+        customKind: "amount",
+        custom: { a: 2000, "m-new": 5000, b: 3000 },
+        discounts: [{ id: "m-new", amount: 1000 }],
+        treats: [{ id: "m-new", amount: 1000, sponsors: ["a", "b"] }],
+      },
+    ],
+    payments: [
+      { id: "p-old-a", from: "m-old", to: "a", amount: 10000, status: "confirmed", ts: 400, daysLate: 0 },
+      { id: "p-old-b", from: "b", to: "a", amount: 10000, status: "confirmed", ts: 410, daysLate: 0 },
+      { id: "p-new-a", from: "b", to: "a", amount: 5500, status: "confirmed", ts: 900, daysLate: 0 },
+      { id: "p-new-mel", from: "b", to: "m-new", amount: 2000, status: "confirmed", ts: 910, daysLate: 0 },
+    ],
+    nudges: [
+      {
+        id: "n-new",
+        from: "b",
+        to: "m-new",
+        amount: 2000,
+        persona: "default",
+        message: "hi",
+        ts: 850,
+        read: true,
+        status: "read",
+      },
+    ],
+    activityLog: [
+      { id: "al-new", category: "bayad", icon: "🙋", actorId: "m-new", actorName: "Mel", message: "Mel marked paid", ts: 900 },
+    ],
+    seatRequests: [
+      {
+        id: "sr-old",
+        kind: "rejoin",
+        status: "approved",
+        requesterUid: "uid-mel",
+        removedMemberId: "m-old",
+        name: "Mel",
+        gcash: "",
+        ts: 300,
+        resolvedAt: 350,
+      },
+    ],
+  })
+
+  const before = makeMelTrip()
+  checkTrip(before, "pre-merge mel seats")
+  assert.equal(isSettledTrip(before), true)
+  assert.equal(memberExpenseCount(before, "m-old"), 1)
+  assert.equal(memberExpenseCount(before, "m-new"), 2)
+  assert.equal(suggestedRestoreSourceId(before, "m-old"), "m-new")
+
+  const needSource = buildSeatRestorePlan(before, "m-old", null, "a")
+  assert.equal(needSource.ok, false)
+  if (needSource.ok) throw new Error("expected source_required")
+  assert.equal(needSource.code, "source_required")
+  assert.equal(seatRestoreErrorMessage("en", needSource, "Mel"), t("en", "restoreErrSourceRequired").replace("{name}", "Mel"))
+
+  const notTreasurer = buildSeatRestorePlan(before, "m-old", "m-new", "b")
+  assert.equal(notTreasurer.ok, false)
+  if (notTreasurer.ok) throw new Error("expected not_allowed")
+  assert.equal(notTreasurer.code, "not_allowed")
+
+  const applied = applySeatRestore(before, "m-old", "m-new", "a", 1000)
+  assert.equal(applied.ok, true)
+  if (!applied.ok) throw new Error("expected mel merge")
+  const merged = applied.trip
+  assert.equal(applied.plan.oldExpenseCount, 1)
+  assert.equal(applied.plan.movedExpenseCount, 2)
+  assert.equal(applied.plan.movedPaymentCount, 1)
+  assert.equal(applied.plan.movedNudgeCount, 1)
+  assert.equal(applied.plan.keepUid, "uid-mel")
+  assert.equal(applied.plan.retireSourceUid, null)
+  assert.deepEqual(merged.mergedMemberIds, { "m-new": "m-old" })
+  assert.deepEqual(merged.members.map((member) => member.id), ["a", "m-old", "b"])
+  const oldMel = merged.members.find((member) => member.id === "m-old")
+  assert.ok(oldMel)
+  assert.equal(oldMel?.leftAt, undefined)
+  assert.equal(oldMel?.claimedByUid, "uid-mel")
+  assert.equal(oldMel?.joinedAt, 100)
+  assert.equal(merged.members.filter((member) => member.claimedByUid === "uid-mel" && !member.leftAt).length, 1)
+
+  const remappedExpense = merged.expenses.find((expense) => expense.id === "e-new-custom")
+  assert.ok(remappedExpense)
+  assert.equal(remappedExpense?.payer, "m-old")
+  assert.equal(remappedExpense?.addedBy, "m-old")
+  assert.deepEqual(remappedExpense?.participants, ["a", "m-old", "b"])
+  assert.deepEqual(remappedExpense?.items[0]?.eaters, ["m-old", "b"])
+  assert.deepEqual(remappedExpense?.custom, { a: 2000, "m-old": 5000, b: 3000 })
+  assert.deepEqual(remappedExpense?.discounts, [{ id: "m-old", amount: 1000 }])
+  assert.deepEqual(remappedExpense?.treats, [{ id: "m-old", amount: 1000, sponsors: ["a", "b"] }])
+  assert.equal(merged.payments.find((payment) => payment.id === "p-new-mel")?.to, "m-old")
+  assert.equal(merged.nudges?.[0]?.to, "m-old")
+  assert.equal(merged.activityLog?.[0]?.actorId, "m-old")
+  assert.equal(JSON.stringify(merged.expenses).includes("m-new"), false)
+  checkTrip(merged, "merged mel seats")
+  assert.equal(isSettledTrip(merged), true)
+
+  const oldMath = explainMemberBalance(merged, "m-old")
+  assert.deepEqual(oldMath.lineItems.map((item) => item.id).sort(), ["e-new-custom", "e-new-even", "e-old"])
+  assert.equal(oldMath.totalMyConsumption, 17000)
+  assert.equal(oldMath.totalPaidByMe, 9000)
+  assert.equal(oldMath.confirmedSentByMe, 10000)
+  assert.equal(oldMath.confirmedReceivedByMe, 2000)
+  assert.equal(oldMath.netBalance, 0)
+  assert.equal(importTrip(exportTrip(merged)).mergedMemberIds?.["m-new"], "m-old")
+
+  const restoredEvents = buildTripPushEvents(before, merged)
+  const restoredEvent = restoredEvents.find((event) => event.id.startsWith("trip-restored:m-old:"))
+  assert.ok(restoredEvent)
+  assert.ok(restoredEvent?.recipients.includes("m-old"))
+
+  const staleExpense: Expense = {
+    id: "e-stale",
+    title: "Stale coffee",
+    amount: 3000,
+    sc: false,
+    payer: "m-new",
+    method: "even",
+    ex: [],
+    items: [],
+    addedBy: "m-new",
+    status: "approved",
+    ts: 1000,
+    at: 1000,
+    splitVersion: 2,
+    participants: ["a", "m-new", "b"],
+  }
+  const stale: Trip = { ...before, expenses: [...before.expenses, staleExpense] }
+  const mergedStale = importTrip(exportTrip(mergeTrip(stale, merged, true, baselineOf(before))))
+  checkTrip(mergedStale, "stale device merged into old mel")
+  const mergedStaleNoBase = importTrip(exportTrip(mergeTrip(stale, merged, true)))
+  assert.equal(mergedStaleNoBase.members.find((member) => member.id === "m-old")?.leftAt, undefined)
+  checkTrip(mergedStaleNoBase, "stale device merged without base")
+  assert.equal(mergedStale.members.some((member) => member.id === "m-new"), false)
+  const staleAfter = mergedStale.expenses.find((expense) => expense.id === "e-stale")
+  assert.equal(staleAfter?.payer, "m-old")
+  assert.equal(staleAfter?.addedBy, "m-old")
+  assert.deepEqual(staleAfter?.participants, ["a", "m-old", "b"])
+  assert.equal(mergedStale.expenses.filter((expense) => expense.id === "e-stale").length, 1)
+  assert.equal(mergedStale.mergedMemberIds?.["m-new"], "m-old")
+
+  // Metadata, pending edits, multi-payer rows, crown pass, emergency log, and stale join requests.
+  const metadataTrip: Trip = {
+    ...before,
+    expenses: [
+      ...before.expenses.map((expense) =>
+        expense.id === "e-old"
+          ? {
+              ...expense,
+              edits: [{ ts: 150, by: "m-new", note: "Treasurer tweak" }],
+              pendingEdit: {
+                title: "Old dinner fixed",
+                amount: 30000,
+                sc: false,
+                payer: "a",
+                method: "even" as const,
+                ex: [],
+                items: [],
+                editedBy: "m-new",
+                ts: 160,
+                splitVersion: 2 as const,
+                participants: ["a", "m-old", "b"],
+              },
+            }
+          : expense
+      ),
+      {
+        id: "e-new-multi",
+        title: "Multi-payer snacks",
+        amount: 5000,
+        sc: false,
+        payer: "m-new",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "m-new",
+        status: "approved",
+        ts: 830,
+        at: 830,
+        splitVersion: 2,
+        participants: ["a", "m-new", "b"],
+        payers: [
+          { id: "m-new", amount: 2000 },
+          { id: "a", amount: 3000 },
+        ],
+      },
+    ],
+    crownPass: { id: "cp-mel", fromMemberId: "m-new", toMemberId: "b", ts: 170, status: "pending" },
+    emergencyLog: [
+      {
+        id: "em-mel",
+        action: "lock_reset",
+        actorMemberId: "a",
+        actorName: "Ana",
+        details: "Reset device lock for Mel",
+        ts: 180,
+        memberId: "m-new",
+      },
+    ],
+    seatRequests: [
+      ...(before.seatRequests || []),
+      {
+        id: "jr-stale-mel",
+        kind: "join",
+        status: "pending",
+        requesterUid: "uid-stranger",
+        memberId: "m-new",
+        name: "Stranger",
+        gcash: "",
+        ts: 190,
+      },
+    ],
+  }
+  const mergedMeta = applySeatRestore(metadataTrip, "m-old", "m-new", "a", 2400)
+  assert.equal(mergedMeta.ok, true)
+  if (!mergedMeta.ok) throw new Error("expected metadata merge")
+  const oldExpenseAfter = mergedMeta.trip.expenses.find((expense) => expense.id === "e-old")
+  assert.equal(oldExpenseAfter?.pendingEdit?.editedBy, "m-old")
+  assert.equal(oldExpenseAfter?.edits?.[0]?.by, "m-old")
+  const multiAfter = mergedMeta.trip.expenses.find((expense) => expense.id === "e-new-multi")
+  assert.deepEqual(multiAfter?.payers, [
+    { id: "m-old", amount: 2000 },
+    { id: "a", amount: 3000 },
+  ])
+  assert.equal(mergedMeta.trip.crownPass?.fromMemberId, "m-old")
+  assert.equal(mergedMeta.trip.crownPass?.toMemberId, "b")
+  assert.equal(mergedMeta.trip.emergencyLog?.[0]?.memberId, "m-old")
+  const staleJoin = mergedMeta.trip.seatRequests?.find((request) => request.id === "jr-stale-mel")
+  assert.equal(staleJoin?.memberId, "m-old")
+  assert.equal(staleJoin?.status, "rejected")
+  assert.equal(staleJoin?.resolvedAt, 2400)
+  checkTrip(mergedMeta.trip, "metadata merge")
+  assert.equal(JSON.stringify(mergedMeta.trip.expenses).includes("m-new"), false)
+
+  const collapsedPass = applySeatRestore(
+    { ...before, crownPass: { id: "cp-self", fromMemberId: "m-new", toMemberId: "m-old", ts: 175, status: "pending" } },
+    "m-old",
+    "m-new",
+    "a",
+    2410
+  )
+  assert.equal(collapsedPass.ok, true)
+  if (!collapsedPass.ok) throw new Error("expected pass collapse merge")
+  assert.equal(collapsedPass.trip.crownPass, undefined)
+  checkTrip(collapsedPass.trip, "collapsed crown pass merge")
+
+  // Restore on its own, closing a pending rejoin request from the same account.
+  const removedOnly: Trip = {
+    ...before,
+    members: before.members.filter((member) => member.id !== "m-new"),
+    expenses: before.expenses.filter((expense) => expense.id === "e-old"),
+    payments: before.payments.filter((payment) => payment.id.startsWith("p-old")),
+    seatRequests: [
+      {
+        id: "sr-rejoin",
+        kind: "rejoin",
+        status: "pending",
+        requesterUid: "uid-mel",
+        removedMemberId: "m-old",
+        name: "Mel",
+        gcash: "",
+        ts: 600,
+      },
+    ],
+  }
+  delete removedOnly.nudges
+  delete removedOnly.activityLog
+  checkTrip(removedOnly, "removed mel only")
+  assert.equal(suggestedRestoreSourceId(removedOnly, "m-old"), null)
+  const restoredOnly = applySeatRestore(removedOnly, "m-old", null, "a", 2000)
+  assert.equal(restoredOnly.ok, true)
+  if (!restoredOnly.ok) throw new Error("expected plain seat restore")
+  assert.equal(restoredOnly.trip.members.find((member) => member.id === "m-old")?.leftAt, undefined)
+  assert.equal(restoredOnly.trip.seatRequests?.[0]?.status, "approved")
+  assert.equal(restoredOnly.trip.seatRequests?.[0]?.resolvedAt, 2000)
+  assert.equal(restoredOnly.trip.mergedMemberIds, undefined)
+  checkTrip(restoredOnly.trip, "restored mel only")
+
+  // Same-name member under another account blocks a plain restore, but can be merged explicitly.
+  const nameCollision: Trip = {
+    ...removedOnly,
+    members: [...removedOnly.members, { id: "m-copy", name: "Mel", gcash: "", claimedByUid: "uid-copy" }],
+  }
+  const blockedName = buildSeatRestorePlan(nameCollision, "m-old", null, "a")
+  assert.equal(blockedName.ok, false)
+  if (blockedName.ok) throw new Error("expected name_taken")
+  assert.equal(blockedName.code, "name_taken")
+  assert.equal(blockedName.detail, "Mel")
+  const mergedOtherAccount = applySeatRestore(nameCollision, "m-old", "m-copy", "a", 2100)
+  assert.equal(mergedOtherAccount.ok, true)
+  if (!mergedOtherAccount.ok) throw new Error("expected different-account merge")
+  assert.equal(mergedOtherAccount.plan.retireSourceUid, "uid-copy")
+  const retiredCopy = mergedOtherAccount.trip.members.find((member) => member.id === "m-copy")
+  assert.equal(retiredCopy?.leftAt, 2100)
+  assert.equal(retiredCopy?.claimedByUid, "uid-copy")
+  assert.equal(mergedOtherAccount.trip.members.find((member) => member.id === "m-old")?.claimedByUid, "uid-mel")
+  assert.equal(viewerRemovedFromTrip(mergedOtherAccount.trip, "uid-copy"), true)
+  assert.equal(viewerRemovedFromTrip(mergedOtherAccount.trip, "uid-mel"), false)
+  assert.equal(mergedOtherAccount.trip.mergedMemberIds?.["m-copy"], "m-old")
+  checkTrip(mergedOtherAccount.trip, "merged different account mel")
+
+  // Unclaimed old seat adopts the active seat's account.
+  const unclaimedOld: Trip = {
+    ...removedOnly,
+    members: [
+      ...removedOnly.members.map((member) =>
+        member.id === "m-old" ? { ...member, claimedByUid: undefined } : member
+      ),
+      { id: "m-new", name: "Mel", gcash: "", claimedByUid: "uid-new" },
+    ],
+  }
+  const adopted = applySeatRestore(unclaimedOld, "m-old", "m-new", "a", 2200)
+  assert.equal(adopted.ok, true)
+  if (!adopted.ok) throw new Error("expected adopted account merge")
+  assert.equal(adopted.plan.adoptedSourceUid, true)
+  assert.equal(adopted.trip.members.find((member) => member.id === "m-old")?.claimedByUid, "uid-new")
+  assert.equal(adopted.trip.members.some((member) => member.id === "m-new"), false)
+  checkTrip(adopted.trip, "unclaimed old adopted account")
+
+  // A treasurer may merge their own seat only when the old seat keeps the same account or was unclaimed.
+  const treasurerOtherAccount: Trip = {
+    ...before,
+    treasurer: "m-new",
+    members: before.members.map((member) =>
+      member.id === "m-new" ? { ...member, claimedByUid: "uid-other" } : member
+    ),
+  }
+  const guard = buildSeatRestorePlan(treasurerOtherAccount, "m-old", "m-new", "m-new")
+  assert.equal(guard.ok, false)
+  if (guard.ok) throw new Error("expected treasurer_guard")
+  assert.equal(guard.code, "treasurer_guard")
+  const selfTreasurerTrip: Trip = {
+    ...unclaimedOld,
+    treasurer: "m-new",
+  }
+  const selfMerge = applySeatRestore(selfTreasurerTrip, "m-old", "m-new", "m-new", 2300)
+  assert.equal(selfMerge.ok, true)
+  if (!selfMerge.ok) throw new Error("expected self treasurer merge")
+  assert.equal(selfMerge.trip.treasurer, "m-old")
+  assert.equal(selfMerge.trip.members.find((member) => member.id === "m-old")?.claimedByUid, "uid-new")
+  checkTrip(selfMerge.trip, "treasurer self merge")
+
+  // Invalid states and collision guards.
+  const alreadyActive = buildSeatRestorePlan(merged, "m-old", "m-new", "a")
+  assert.equal(alreadyActive.ok, false)
+  if (alreadyActive.ok) throw new Error("expected old_not_removed")
+  assert.equal(alreadyActive.code, "old_not_removed")
+  const missingOld = buildSeatRestorePlan(before, "missing", null, "a")
+  assert.equal(missingOld.ok, false)
+  if (missingOld.ok) throw new Error("expected old_missing")
+  assert.equal(missingOld.code, "old_missing")
+  const missingSource = buildSeatRestorePlan(before, "m-old", "missing", "a")
+  assert.equal(missingSource.ok, false)
+  if (missingSource.ok) throw new Error("expected source_missing")
+  assert.equal(missingSource.code, "source_missing")
+  const inactiveSource = buildSeatRestorePlan(
+    { ...before, members: before.members.map((member) => (member.id === "m-new" ? { ...member, leftAt: 900 } : member)) },
+    "m-old",
+    "m-new",
+    "a"
+  )
+  assert.equal(inactiveSource.ok, false)
+  if (inactiveSource.ok) throw new Error("expected source_not_active")
+  assert.equal(inactiveSource.code, "source_not_active")
+
+  const collidedExpense: Trip = {
+    ...before,
+    expenses: [
+      ...before.expenses,
+      {
+        id: "e-both",
+        title: "Both seats",
+        amount: 3000,
+        sc: false,
+        payer: "a",
+        method: "even",
+        ex: [],
+        items: [],
+        addedBy: "a",
+        status: "approved",
+        ts: 950,
+        at: 950,
+        splitVersion: 2,
+        participants: ["a", "m-new", "m-old"],
+      },
+    ],
+  }
+  const blockedExpense = buildSeatRestorePlan(collidedExpense, "m-old", "m-new", "a")
+  assert.equal(blockedExpense.ok, false)
+  if (blockedExpense.ok) throw new Error("expected expense collision")
+  assert.equal(blockedExpense.code, "collision")
+  assert.equal(blockedExpense.detail, "Both seats")
+  const blockedPayment = buildSeatRestorePlan(
+    {
+      ...before,
+      payments: [
+        ...before.payments,
+        { id: "p-both", from: "m-new", to: "m-old", amount: 100, status: "sent", ts: 960, daysLate: 0 },
+      ],
+    },
+    "m-old",
+    "m-new",
+    "a"
+  )
+  assert.equal(blockedPayment.ok, false)
+  if (blockedPayment.ok) throw new Error("expected payment collision")
+  assert.equal(blockedPayment.code, "collision")
+  assert.equal(blockedPayment.detail, "payment")
+
+  assert.deepEqual(canonicalMemberAliases({ a: "b" }, { b: "c" }), { a: "c", b: "c" })
+  assert.deepEqual(mergeMemberAliasMaps({ x: "a" }, { x: "b" }), { x: "b" })
+  assert.deepEqual(mergeMemberAliasMaps({ x: "a" }, {}), { x: "a" })
+  const normalizedAlias = sanitizeTrip({ ...before, mergedMemberIds: { "m-new": "m-old" } })
+  assert.equal(normalizedAlias.members.some((member) => member.id === "m-new"), false)
+  assert.deepEqual(normalizedAlias.members.map((member) => member.id), ["a", "m-old", "b"])
+  assert.equal(normalizedAlias.expenses.find((expense) => expense.id === "e-new-custom")?.payer, "m-old")
+  assert.deepEqual(normalizedAlias.mergedMemberIds, { "m-new": "m-old" })
+  console.log("ok  member seat restore: merge, guards, stale aliases, account cases")
 }
 
 {
@@ -4745,6 +5236,134 @@ console.log("ok  expense summary routes")
     assert.equal(nonTreasurerJoinApprove.message, t("en", "onlyT"))
     const guardAfterNonTreasurer = useBarkadaStore.getState().state.lakads[0]
     assert.equal(guardAfterNonTreasurer.seatRequests?.find((row) => row.id === "jr-join")?.status, "pending")
+
+    // Treasurer restores a removed seat and merges the active duplicate into it.
+    const restoreStoreTrip = makeTrip("t-restore-store", {
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-old", name: "Mel", gcash: "", claimedByUid: "uid-mel", leftAt: 100 },
+        { id: "m-new", name: "Mel", gcash: "", claimedByUid: "uid-mel" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      ],
+      expenses: [
+        {
+          id: "e-old-store",
+          title: "Old bill",
+          amount: 3000,
+          sc: false,
+          payer: "m-a",
+          method: "even",
+          ex: [],
+          items: [],
+          addedBy: "m-a",
+          status: "approved",
+          ts: 10,
+          at: 10,
+          splitVersion: 2,
+          participants: ["m-a", "m-old", "m-b"],
+        },
+        {
+          id: "e-new-store",
+          title: "New bill",
+          amount: 1500,
+          sc: false,
+          payer: "m-a",
+          method: "even",
+          ex: [],
+          items: [],
+          addedBy: "m-new",
+          status: "approved",
+          ts: 200,
+          at: 200,
+          splitVersion: 2,
+          participants: ["m-a", "m-new", "m-b"],
+        },
+      ],
+      payments: [
+        { id: "p-old-store", from: "m-old", to: "m-a", amount: 1000, status: "confirmed", ts: 50, daysLate: 0 },
+        { id: "p-new-store", from: "m-new", to: "m-a", amount: 500, status: "confirmed", ts: 300, daysLate: 0 },
+      ],
+      seatRequests: [
+        {
+          id: "sr-old-store",
+          kind: "rejoin",
+          status: "pending",
+          requesterUid: "uid-mel",
+          removedMemberId: "m-old",
+          name: "Mel",
+          gcash: "",
+          ts: 250,
+        },
+      ],
+    })
+    const pinOldKey = "t-restore-store:m-old"
+    const pinNewKey = "t-restore-store:m-new"
+
+    setStore({
+      as: "m-b",
+      authUid: "uid-b",
+      lakads: [restoreStoreTrip],
+      activeId: restoreStoreTrip.id,
+      pinHashes: { [pinNewKey]: "hash-new" },
+    })
+    const nonTreasurerRestore = useBarkadaStore.getState().restoreMemberSeat("m-old", "m-new")
+    assert.equal(nonTreasurerRestore.ok, false)
+    assert.equal(nonTreasurerRestore.message, t("en", "onlyT"))
+    assert.equal(useBarkadaStore.getState().state.lakads[0].members.some((m) => m.id === "m-new"), true)
+
+    setStore({
+      as: "m-a",
+      authUid: "uid-a",
+      lakads: [restoreStoreTrip],
+      activeId: restoreStoreTrip.id,
+      pinHashes: { [pinNewKey]: "hash-new" },
+    })
+    const restoreResult = useBarkadaStore.getState().restoreMemberSeat("m-old", "m-new")
+    assert.equal(restoreResult.ok, true)
+    assert.equal(restoreResult.message, t("en", "seatRestoredMerged").replace("{name}", "Mel"))
+    const restoredState = useBarkadaStore.getState().state
+    const restoredStoreTrip = restoredState.lakads[0]
+    assert.equal(restoredStoreTrip.members.some((member) => member.id === "m-new"), false)
+    assert.equal(restoredStoreTrip.members.find((member) => member.id === "m-old")?.leftAt, undefined)
+    assert.equal(restoredStoreTrip.mergedMemberIds?.["m-new"], "m-old")
+    assert.equal(restoredStoreTrip.seatRequests?.[0]?.status, "approved")
+    assert.ok(restoredStoreTrip.activityLog?.[0]?.id.startsWith("al-mrestore-m-old-"))
+    assert.ok(restoredStoreTrip.activityLog?.[0]?.message.includes("merged the new seat"))
+    assert.equal(restoredState.pinHashes[pinOldKey], "hash-new")
+    assert.equal(restoredState.pinHashes[pinNewKey], undefined)
+    assert.ok(restoredState.dirtyIds.includes("t-restore-store"))
+    checkTrip(restoredStoreTrip, "store restore merge")
+
+    // Treasurer merging their own current seat into an unclaimed old seat switches viewer + treasurer.
+    const selfRestoreTrip = makeTrip("t-restore-self", {
+      treasurer: "m-new",
+      members: [
+        { id: "m-a", name: "Ana", gcash: "", claimedByUid: "uid-a" },
+        { id: "m-old", name: "Mel", gcash: "", leftAt: 100 },
+        { id: "m-new", name: "Mel", gcash: "", claimedByUid: "uid-t" },
+        { id: "m-b", name: "Ben", gcash: "", claimedByUid: "uid-b" },
+      ],
+    })
+    const selfOldPin = "t-restore-self:m-old"
+    const selfNewPin = "t-restore-self:m-new"
+    setStore({
+      as: "m-new",
+      authUid: "uid-t",
+      lakads: [selfRestoreTrip],
+      activeId: selfRestoreTrip.id,
+      pinHashes: { [selfOldPin]: "old-pin", [selfNewPin]: "new-pin" },
+    })
+    const selfRestore = useBarkadaStore.getState().restoreMemberSeat("m-old", "m-new")
+    assert.equal(selfRestore.ok, true)
+    assert.equal(selfRestore.message, t("en", "seatRestoredMerged").replace("{name}", "Mel"))
+    const afterSelf = useBarkadaStore.getState().state
+    const afterSelfTrip = afterSelf.lakads[0]
+    assert.equal(afterSelf.as, "m-old")
+    assert.equal(afterSelfTrip.treasurer, "m-old")
+    assert.equal(afterSelfTrip.members.find((member) => member.id === "m-old")?.claimedByUid, "uid-t")
+    assert.equal(afterSelf.pinHashes[selfOldPin], "old-pin")
+    assert.equal(afterSelf.pinHashes[selfNewPin], undefined)
+    checkTrip(afterSelfTrip, "store self restore merge")
 
     console.log("ok  removed read-only, seat request actions, crown pass actions, and attention")
   } finally {

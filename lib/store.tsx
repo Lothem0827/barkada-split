@@ -14,6 +14,7 @@ import {
   logSeatClaimed,
   memberRemovedActivity,
   memberRenamedActivity,
+  memberRestoredActivity,
   membersAddedActivity,
   openModeActivity,
   paymentConfirmedActivity,
@@ -37,6 +38,7 @@ import { bindSeat, matchesGcashLast4, profileFromClaimedSeats, resetMemberLock, 
 import { hydrateState } from "@/lib/hydrate"
 import { t, takenNicknameMessage } from "@/lib/i18n"
 import { makeJoinCode } from "@/lib/join-code"
+import { applySeatRestore, seatRestoreErrorMessage } from "@/lib/member-restore"
 import { titleCaseName } from "@/lib/member-names"
 import { baselineOf, isSeedTripId, mergeSeatRequests, mergeTrip, omitExpense, shouldClearDirty } from "@/lib/merge-trip"
 import {
@@ -440,6 +442,7 @@ type BarkadaStore = {
   rejectJoinRequest: (requestId: string, tripId?: string) => Promise<ActionResult>
   editMember: (id: string, name: string, gcash: string) => ActionResult
   removeMember: (id: string) => ActionResult
+  restoreMemberSeat: (oldMemberId: string, sourceMemberId?: string, tripId?: string) => ActionResult
   setGcash: (gcash: string) => ActionResult
   renameTrip: (name: string) => ActionResult
   setTripPhotos: (
@@ -1867,6 +1870,64 @@ export const useBarkadaStore = create<BarkadaStore>()(
             },
           })
           return { ok: true, message: t(state.lang, "removedMember").replace("{name}", name) }
+        },
+        restoreMemberSeat: (oldMemberId, sourceMemberId, tripId) => {
+          const { state } = get()
+          const lang = state.lang
+          const active = targetTrip(state, tripId)
+          const blocked = removedBlock(state, active)
+          if (blocked) return blocked
+          if (!active) return { ok: false, message: t(lang, "onlyT") }
+          const viewer = viewerSeatFor(state, active, !!tripId)
+          if (!isTreasurer({ as: viewer }, active)) return { ok: false, message: t(lang, "onlyT") }
+          const sourceId = sourceMemberId?.trim() || null
+          const now = nowTs(state)
+          const oldName = memberName(active, oldMemberId)
+          const checked = applySeatRestore(active, oldMemberId, sourceId, viewer, now)
+          if (!checked.ok) return { ok: false, message: seatRestoreErrorMessage(lang, checked, oldName) }
+          const source = checked.plan.sourceMember
+          let pinHashes = state.pinHashes
+          if (source) {
+            const sourceKey = pinKey(active.id, source.id)
+            const oldKey = pinKey(active.id, oldMemberId)
+            if (pinHashes[sourceKey]) {
+              const next = { ...pinHashes }
+              if (!next[oldKey]) next[oldKey] = next[sourceKey]
+              delete next[sourceKey]
+              pinHashes = next
+            }
+          }
+          const affectsActiveViewer = !tripId || state.activeId === active.id
+          set({
+            state: {
+              ...withTrip(state, active.id, (trip) => {
+                const applied = applySeatRestore(trip, oldMemberId, sourceId, viewer, now)
+                if (!applied.ok) return trip
+                const actorId = applied.plan.sourceMember?.id === viewer ? oldMemberId : viewer
+                return logActivity(
+                  applied.trip,
+                  memberRestoredActivity(
+                    memberName(trip, viewer),
+                    actorId,
+                    memberName(trip, oldMemberId),
+                    oldMemberId,
+                    {
+                      expenses: applied.plan.movedExpenseCount,
+                      payments: applied.plan.movedPaymentCount,
+                    },
+                    now
+                  )
+                )
+              }),
+              pinHashes,
+              as: affectsActiveViewer && source && viewer === source.id ? oldMemberId : state.as,
+            },
+          })
+          const name = titleCaseName(checked.plan.oldMember.name)
+          return {
+            ok: true,
+            message: t(lang, source ? "seatRestoredMerged" : "seatRestored").replace("{name}", name),
+          }
         },
         setGcash: (gcash) => {
           const { state } = get()

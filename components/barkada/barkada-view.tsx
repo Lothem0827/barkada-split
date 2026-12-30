@@ -5,6 +5,7 @@ import { UserPlusIcon } from "lucide-react"
 
 import { FriendRow } from "@/components/barkada/friend-row"
 import { MembershipSummaryBanner } from "@/components/barkada/membership-summary-banner"
+import { RestoreSeatSheet } from "@/components/barkada/restore-seat-sheet"
 import { MemberSheet } from "@/components/barkada/sheets"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -12,8 +13,9 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { Separator } from "@/components/ui/separator"
 import { toast } from "@/components/ui/toast"
 import { avatarToneAt } from "@/lib/avatar-tones"
-import { memberCanRemove } from "@/lib/calc"
+import { fmtDate, memberCanRemove } from "@/lib/calc"
 import { t } from "@/lib/i18n"
+import { memberExpenseCount } from "@/lib/member-restore"
 import { titleCaseName } from "@/lib/member-names"
 import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
@@ -95,6 +97,7 @@ export function BarkadaView({
   const [friendId, setFriendId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [hiddenId, setHiddenId] = useState<string | null>(null)
+  const [restoreOldId, setRestoreOldId] = useState<string | null>(null)
   const [resolvingId, setResolvingId] = useState<string | null>(null)
   const pendingRemove = useRef<{ id: string; timer: number } | null>(null)
 
@@ -124,6 +127,13 @@ export function BarkadaView({
       )
     : []
   const hasPendingJoin = pendingSeatRequests.some((request) => request.kind === "join")
+  const mergedAway = live.mergedMemberIds || {}
+  const removedSeats = canManage
+    ? live.members
+        .filter((member) => !!member.leftAt && !mergedAway[member.id])
+        .slice()
+        .sort((a, b) => (b.leftAt || 0) - (a.leftAt || 0))
+    : []
 
   function notify(message: string, timeout = 1800) {
     toast.add({ title: message, timeout })
@@ -207,6 +217,11 @@ export function BarkadaView({
               const displayName = titleCaseName(request.name)
               const isJoin = request.kind === "join"
               const busy = resolvingId === request.id
+              const canRestoreOld =
+                !isJoin &&
+                live.members.some(
+                  (member) => member.id === request.removedMemberId && !!member.leftAt
+                )
               return (
                 <Card key={request.id} size="sm">
                   <CardContent className="flex items-center justify-between gap-3">
@@ -253,9 +268,19 @@ export function BarkadaView({
                         </>
                       ) : (
                         <>
+                          {canRestoreOld ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => setRestoreOldId(request.removedMemberId || null)}
+                            >
+                              {t(lang, "restoreOldSeat")}
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             size="sm"
+                            variant={canRestoreOld ? "outline" : "default"}
                             onClick={() => createSeatForRequest(request.id)}
                           >
                             {t(lang, "createNewSeat")}
@@ -330,7 +355,67 @@ export function BarkadaView({
         </div>
       </section>
 
+      {removedSeats.length ? (
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1 px-2">
+            <h2 className="font-heading text-lg font-bold text-foreground">
+              {`${t(lang, "removedSeatsTitle")} (${removedSeats.length})`}
+            </h2>
+            <p className="text-sm font-medium text-muted-foreground">
+              {t(lang, "removedSeatsHint")}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 px-2">
+            {removedSeats.map((member) => (
+              <Card key={member.id} size="sm">
+                <CardContent className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-foreground">
+                      {titleCaseName(member.name)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {t(lang, "removedAt").replace(
+                        "{date}",
+                        member.leftAt ? fmtDate(member.leftAt) : ""
+                      )}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {t(lang, "oldExpensesCount").replace(
+                        "{n}",
+                        String(memberExpenseCount(live, member.id))
+                      )}
+                      {" · "}
+                      {member.claimedByUid ? t(lang, "linkedAccount") : t(lang, "unclaimed")}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => setRestoreOldId(member.id)}
+                  >
+                    {t(lang, "putBackOnSeat")}
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <MemberSheet open={friendOpen} memberId={friendId} onOpenChange={setFriendOpen} />
+      {restoreOldId ? (
+        <RestoreSeatSheet
+          key={restoreOldId}
+          open
+          oldMemberId={restoreOldId}
+          trip={live}
+          viewerId={as}
+          onOpenChange={(next) => {
+            if (!next) setRestoreOldId(null)
+          }}
+        />
+      ) : null}
       <FriendActionsSheet
         member={live.members.find((member) => member.id === menuId) ?? null}
         canEdit={!readOnly && !!menuId && (treasurer || menuId === as)}
