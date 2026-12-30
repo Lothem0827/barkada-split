@@ -36,6 +36,7 @@ import { isSeedTripId } from "@/lib/merge-trip"
 import { useBarkada } from "@/lib/store"
 import {
   activeMembers,
+  canDeleteExpense,
   canEditExpense,
   canReviewExpenseEdit,
   isRemovedViewer,
@@ -178,10 +179,8 @@ export function GastosView({
   const menuProps = menuExpense ? itemProps(menuExpense) : null
 
   function itemProps(expense: Expense) {
-    const mine = expense.addedBy === as
     const proposal = !readOnly && expense.status === "approved" && !!expense.pendingEdit
     const canReview = proposal && canReviewExpenseEdit(state, active, expense)
-    const recoverable = !readOnly && expense.status === "rejected" && (mine || treasurer)
     return {
       trip: active,
       expense,
@@ -209,19 +208,10 @@ export function GastosView({
         : !readOnly && canEditExpense(state, active, expense)
           ? () => onEdit(expense.id)
           : undefined,
-      onDelete: readOnly || proposal
-        ? undefined
-        : expense.status === "rejected"
-          ? recoverable
-            ? () => onDelete(expense.id)
-            : undefined
-          : expense.status === "pending"
-            ? mine || treasurer
-              ? () => onDelete(expense.id)
-              : undefined
-            : treasurer
-              ? () => onDelete(expense.id)
-              : undefined,
+      onDelete:
+        !readOnly && canDeleteExpense(state, active, expense)
+          ? () => onDelete(expense.id)
+          : undefined,
     }
   }
 

@@ -870,6 +870,12 @@ export function canEditExpense(state: Pick<AppState, "as">, trip: Trip, expense:
   return expense.addedBy === state.as
 }
 
+export function canDeleteExpense(state: Pick<AppState, "as">, trip: Trip, expense: Expense) {
+  if (!isActiveMember(trip, state.as) && !isTreasurer(state, trip)) return false
+  if (expense.status === "approved" && expense.pendingEdit) return false
+  return isTreasurer(state, trip) || expense.addedBy === state.as
+}
+
 export function canReviewExpenseEdit(state: Pick<AppState, "as">, trip: Trip, expense: Expense) {
   if (expense.status !== "approved" || !expense.pendingEdit) return false
   return isTreasurer(state, trip) || expense.addedBy === state.as

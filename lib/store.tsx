@@ -82,6 +82,7 @@ import {
   STORAGE_KEY,
   activeMembers,
   activeTrip,
+  canDeleteExpense,
   canReviewExpenseEdit,
   claimMember,
   collectUniqueNicknames,
@@ -1404,11 +1405,11 @@ export const useBarkadaStore = create<BarkadaStore>()(
           const blocked = removedBlock(state, active)
           if (blocked) return blocked
           const expense = active?.expenses.find((item) => item.id === id)
-          const ownPending = !!(expense && expense.addedBy === state.as && expense.status === "pending")
-          const ownRejected = !!(expense && expense.addedBy === state.as && expense.status === "rejected")
-          if (!active || (!isTreasurer(state, active) && !ownPending && !ownRejected)) {
-            return { ok: false, message: t(state.lang, "onlyT") }
+          if (!active) return { ok: false, message: t(state.lang, "onlyT") }
+          if (!expense || !canDeleteExpense(state, active, expense)) {
+            return { ok: false, message: t(state.lang, "onlyOwnerOrTreasurer") }
           }
+          const ownPending = expense.addedBy === state.as && expense.status === "pending"
           const ts = nowTs(state)
           set({
             state: withTrip(state, active.id, (trip) => {
